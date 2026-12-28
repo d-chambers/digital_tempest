@@ -60,8 +60,13 @@ test('trading back and forth never makes money', () => {
       const { machine: id } = order(ctx, state, { type: 'buy', chassis: type.id });
       const machine = state.machines.find((each) => each.id === id);
       const { weapons, devices } = structuredClone(machine);
-      order(ctx, state, { type: 'fit', machine: id, weapons: [weapons[0], ...weapons.slice(1).map(() => null)], devices: [] });
-      order(ctx, state, { type: 'fit', machine: id, weapons, devices });
+      machine.growth = 999;
+      machine.structure = 0.5;
+      const repair = repairPrice(ctx, state, machine);
+      assert.ok(order(ctx, state, { type: 'fit', machine: id, weapons: [weapons[0], ...weapons.slice(1).map(() => null)], devices: [] }).ok);
+      assert.equal(repairPrice(ctx, state, machine), repair);
+      assert.ok(order(ctx, state, { type: 'fit', machine: id, weapons, devices }).ok);
+      machine.structure = 1;
       assert.ok(state.credits <= before - buyPrice(ctx, state, type.id));
       assert.ok(order(ctx, state, { type: 'sell', machine: id }).ok);
       assert.ok(state.credits <= before, `${type.id} ${state.credits - before}`);
@@ -108,7 +113,8 @@ test('nobody can sell or dismiss their way into a dead end', () => {
   assert.equal(isStranded(ctx, state), false);
   const poor = newCampaign(ctx, { faction: 'caldian', seed: 3 });
   Object.assign(poor, { credits: 0, machines: poor.machines.slice(2, 3), pilots: poor.pilots.slice(2, 3) });
-  poor.machines[0].structure = 0.2;
+  // Nothing left on it to sell for another pilot.
+  Object.assign(poor.machines[0], { structure: 0.2, weapons: ['autocannon'], devices: [] });
   const before = save(poor);
   assert.equal(order(ctx, poor, { type: 'sell', machine: poor.machines[0].id }).reason, 'would_strand');
   assert.equal(order(ctx, poor, { type: 'dismiss', pilot: poor.pilots[0].id }).reason, 'would_strand');
@@ -153,7 +159,11 @@ test('the dead stay dead, and a proxy’s claim passes on', () => {
   const [dead] = state.fallen;
   assert.ok(dead);
   assert.ok(!state.pilots.some((pilot) => pilot.name === dead.name));
-  assert.ok(state.recruits.some((recruit) => recruit.heirOf === dead.name && recruit.saying === dead.saying));
+  state.credits = 9999;
+  const { id } = state.recruits.at(-1);
+  assert.ok(order(ctx, state, { type: 'hire', pilot: id }).ok);
+  const heir = state.pilots.find((pilot) => pilot.id === id);
+  assert.deepEqual([heir.heirOf, heir.saying], [dead.name, dead.saying]);
 });
 
 test('named pilots bring their traits to battle', () => {
@@ -253,4 +263,23 @@ test('there are words for everything', () => {
     const joins = campaign.story.findIndex((mission) => mission.id === after) + 1;
     assert.ok(story.named[id].later.every((each) => each.chapter >= joins && each.chapter < campaign.story.length), `${id} speaks before joining or after the end`);
   }
+});
+
+test('running away earns nothing', () => {
+  const state = newCampaign(ctx, { faction: 'hive', seed: 3 });
+  const { setup } = embark(ctx, state, state.offers.find((offer) => !offer.story).id);
+  const growth = state.machines.map((machine) => machine.growth);
+  const report = settle(ctx, state, { ...decide(setup, 1, () => 1), units: createBattle(content, setup).units.map((unit) => (unit.side === 0 ? { ...unit, alive: false, left: true } : unit)) });
+  assert.equal(report.pay + report.bounty, 0);
+  assert.deepEqual(state.machines.map((machine) => machine.growth), growth);
+});
+
+test('a machine that could be stripped to pay a pilot is not the end', () => {
+  const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
+  Object.assign(state, { credits: 0, pilots: [], machines: state.machines.slice(0, 1) });
+  state.machines[0].pilot = null;
+  assert.equal(isStranded(ctx, state), false);
+  state.machines[0].weapons = ['autocannon', null, null];
+  state.machines[0].devices = [];
+  assert.equal(isStranded(ctx, state), true);
 });

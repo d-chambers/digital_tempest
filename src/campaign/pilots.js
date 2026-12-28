@@ -15,7 +15,7 @@ export function inBattle(ctx, pilot) {
   return { id, name, named: pilot.named ?? null, gunnery, handling, nerve, mods };
 }
 
-/** An ordinary pilot for hire, with its price. A lost pilot's claim, when one is waiting, passes to it. */
+/** An ordinary pilot for hire, with its price. */
 export function createPilot(ctx, state) {
   const { rng } = state;
   const faction = ctx.rules.factions[state.faction];
@@ -30,7 +30,6 @@ export function createPilot(ctx, state) {
   }
   pilot.job = pick(rng, words.jobs);
   pilot.saying = pick(rng, words.sayings);
-  if (state.claims.length) Object.assign(pilot, state.claims.shift());
   for (const skill of SKILLS) {
     pilot[skill] = clamp(randomInt(rng, ...faction.skill) + (gives[skill] ?? 0), 5, 95);
     pilot.cap[skill] = clamp(randomInt(rng, ...faction.cap) + (gives[skill] ?? 0), pilot[skill], 99);

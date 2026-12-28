@@ -9,7 +9,7 @@ Code is in `src/campaign/` and never touches the page. Numbers are in `src/data/
 1. **Base.** Repair, buy, sell and fit machines; hire, train and assign pilots.
 2. **Contract.** Pick a mission. Each shows its goal, enemy strength, pay, merit and how many months it takes.
 3. **Battle.** Squads are limited by rank, in points and in machines.
-4. **Return.** Pay, a bounty for each enemy destroyed, wounds, experience and graves. Then the months pass: bills, healing, age.
+4. **Return.** Pay, a bounty for each enemy destroyed (a failed mission pays only for harm done), wounds, experience and graves. Then the months pass: bills, healing, age.
 
 Damage carries over. A destroyed machine is sometimes dragged home as a wreck, and its pilot sometimes gets out. Otherwise both are gone for good.
 

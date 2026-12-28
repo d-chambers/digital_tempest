@@ -90,7 +90,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
     debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
-    folded: false, relayed: false, fired: false, moved: false, left: false,
+    folded: false, relayed: false, fired: false, moved: false, left: false, slept: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
@@ -171,7 +171,7 @@ function startTurn(content, battle) {
     unit.fresh = false;
     for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false });
     for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
-    Object.assign(unit, { moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, fired: false });
+    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, fired: false });
   }
   for (const unit of living(battle, side)) {
     tend(content, battle, unit);
@@ -195,8 +195,12 @@ function progress(content, battle, side) {
     battle.events.push({ type: 'seam', side, score: battle.score[side] });
     if (battle.score[side] >= rules.seamWin) finish(battle, side);
   }
-  if (side !== 0) return;
-  if (mission.type === 'survive' && battle.round > mission.rounds) finish(battle, 0);
+}
+
+/** Ore is gathered by whoever ends the turn on it. */
+function dig(content, battle) {
+  const { mission } = battle;
+  const { rules } = content;
   if (mission.type === 'mine') {
     for (const unit of living(battle, 0)) {
       if (unit.crouched || !hexAt(battle, unit).ore) continue;
@@ -215,7 +219,6 @@ export function goalsOf(battle, side) {
   if (mission.type === 'mine') goals = Object.values(battle.hexes).filter((hex) => hex.ore);
   if (mission.type === 'recon') goals = mission.sites.filter((site, i) => !battle.visited.includes(i));
   if (mission.type === 'base') goals = living(battle, 1).filter((unit) => unit.building);
-  if (mission.type === 'survive') goals = living(battle, 0).filter((unit) => side === 1 || unit.building);
   return goals.length ? goals : [battle.seam];
 }
 
@@ -395,7 +398,9 @@ function look(content, battle, from, to) {
   return covered ? 1 : 2;
 }
 
+/** Buildings stand on everybody's map. Anything else must be in sight of somebody. */
 export function sideSees(content, battle, side, target) {
+  if (target.building) return true;
   return living(battle, side).some((unit) => distance(unit, target) <= seenFrom(content, battle, unit, target) && sight(content, battle, unit, target) > 0);
 }
 
@@ -484,18 +489,19 @@ function pay(content, battle, unit, amount) {
 }
 
 /** What a shot costs. `via` is the machine it is relayed through, if any. */
-export const shotCost = (content, unit, slot, via = null) => (slot.free ? 0 : content.weapons[slot.id].energy * unit.stats.energyCost * (via ? unit.stats.relayCost || content.rules.relayCost : 1));
-export const answerCost = (content, unit, slot) => content.weapons[slot.id].energy * unit.stats.energyCost * content.rules.answerCost;
+const thrift = (content, battle, unit) => unit.stats.energyCost + mood(content, battle, unit, 'energyCost');
+export const shotCost = (content, battle, unit, slot, via = null) => (slot.free ? 0 : content.weapons[slot.id].energy * thrift(content, battle, unit) * (via ? unit.stats.relayCost || content.rules.relayCost : 1));
+export const answerCost = (content, battle, unit, slot) => content.weapons[slot.id].energy * thrift(content, battle, unit) * content.rules.answerCost;
 
 /** Reactions have shots of their own, so what limits them is the power kept back. */
 export function canAnswer(content, battle, unit, index) {
   const slot = unit.weapons[index];
-  return slot.react && slot.answers > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= answerCost(content, unit, slot);
+  return slot.react && slot.answers > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= answerCost(content, battle, unit, slot);
 }
 
 export function canFire(content, battle, unit, index, via = null) {
   const slot = unit.weapons[index];
-  return Boolean(slot) && slot.shots > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= shotCost(content, unit, slot, via);
+  return Boolean(slot) && slot.shots > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= shotCost(content, battle, unit, slot, via);
 }
 
 /** Half of every wound is permanent: `ceiling` is as far as the unit can mend. */
@@ -504,17 +510,17 @@ function wound(unit, amount) {
   unit.ceiling -= amount / 2;
 }
 
-function destroyIfDead(content, battle, unit, by) {
+function destroyIfDead(content, battle, unit, by, credit = by) {
   if (unit.structure > 0) return;
   unit.structure = 0;
   unit.alive = false;
-  if (by.side !== unit.side) by.kills += 1;
+  if (credit.side !== unit.side) credit.kills += 1;
   battle.events.push({ type: 'destroyed', unit: unit.id, by: by.id });
   if (unit.faction === 'hive' && by.side !== unit.side && by.alive && content.rules.lunge) lunge(content, battle, unit, by);
 }
 
 /** Damage to one unit, and everything that follows from it. */
-function harm(content, battle, target, weaponId, side, scale, by) {
+function harm(content, battle, target, weaponId, side, scale, by, credit = by) {
   const { rules } = content;
   const result = strike(content, target, weaponId, side, undefined, scale);
   const arc = target.shields.length === 6 ? side : 0;
@@ -530,7 +536,7 @@ function harm(content, battle, target, weaponId, side, scale, by) {
     for (const other of linked(content, battle, target).filter((each) => !each.stats.sheltered)) other.shields[0] = Math.max(0, other.shields[0] - rules.feedbackLoss);
     battle.events.push({ type: 'feedback', unit: target.id });
   }
-  destroyIfDead(content, battle, target, by);
+  destroyIfDead(content, battle, target, by, credit);
   return result;
 }
 
@@ -569,13 +575,23 @@ export function concert(content, battle, unit, target) {
   return 1 + rules.concert * Math.min(rules.concertMax, linked(content, battle, unit).filter((other) => target.struckBy.includes(other.id)).length);
 }
 
+/** How much harder than usual a hit is: from hiding, on borrowed power, down a covered lane, or in concert. */
+export function forceOf(content, battle, unit, slot, target, reaction = null) {
+  const { rules } = content;
+  let force = concert(content, battle, unit, target);
+  if (unit.faction === 'hive' && unit.crouched && (unit.slept || reaction !== null)) force *= rules.ambush;
+  if (slot.free && reaction === null) force *= rules.redlineForce;
+  if (unit.lane !== null && reaction !== null) force *= rules.laneForce;
+  return force;
+}
+
 function shoot(content, battle, unit, index, target, reaction, via = null) {
   const slot = unit.weapons[index];
   const from = via ?? unit;
   const hit = hitChance(content, battle, slot.id, from, target, reaction !== null);
   // A lunge's bite is pure rage and costs nothing.
-  if (reaction !== 'lunge') pay(content, battle, unit, reaction === null ? shotCost(content, unit, slot, via) : answerCost(content, unit, slot));
-  const force = (unit.faction === 'hive' && unit.crouched ? content.rules.ambush : 1) * concert(content, battle, unit, target);
+  if (reaction !== 'lunge') pay(content, battle, unit, reaction === null ? shotCost(content, battle, unit, slot, via) : answerCost(content, battle, unit, slot));
+  const force = forceOf(content, battle, unit, slot, target, reaction);
   if (unit.faction === 'hive') unit.crouched = false;
   if (reaction === null) {
     unit.fired = true;
@@ -592,11 +608,11 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   if (isHit || content.weapons[slot.id].area) {
     event.side = isHit ? sideFacing(target, from) : randomInt(battle.rng, 0, 5);
     const eyeUp = target.shields.length === 1 && target.shields[0] > 0;
-    Object.assign(event, harm(content, battle, target, slot.id, event.side, force * (isHit ? 1 : content.rules.nearMiss), from));
+    Object.assign(event, harm(content, battle, target, slot.id, event.side, force * (isHit ? 1 : content.rules.nearMiss), from, unit));
     if (isHit && unit.stats.leech && content.weapons[slot.id].bite) unit.structure = Math.max(unit.structure, Math.min(unit.ceiling, unit.structure + event.structure * unit.stats.leech));
     if (isHit && unit.stats.splash && !content.weapons[slot.id].bite) {
       const beside = living(battle, target.side).find((other) => other !== target && distance(other, target) === 1);
-      if (beside) harm(content, battle, beside, slot.id, sideFacing(beside, target), unit.stats.splash, from);
+      if (beside) harm(content, battle, beside, slot.id, sideFacing(beside, target), unit.stats.splash, from, unit);
     }
     if (eyeUp && content.rules.discharge && content.weapons[slot.id].bite) {
       const shocked = target.stats.static ? living(battle, from.side).filter((other) => distance(other, target) === 1) : [from];
@@ -751,7 +767,7 @@ export function issue(content, battle, command) {
       const slot = unit.weapons[command.weapon];
       if (!slot || !content.weapons[slot.id].delayed || !canFire(content, battle, unit, command.weapon)) return no('cannot_fire');
       if (!hexAt(battle, command) || distance(unit, command) > rangeOf(content, slot.id, unit)) return no('no_shot');
-      pay(content, battle, unit, shotCost(content, unit, slot));
+      pay(content, battle, unit, shotCost(content, battle, unit, slot));
       slot.shots -= 1;
       unit.fired = true;
       battle.storms.push({ side: unit.side, unit: unit.id, weapon: slot.id, q: command.q, r: command.r });
@@ -806,8 +822,11 @@ export function foldProblem(content, battle, unit, to) {
 const no = (reason) => ({ ok: false, reason });
 
 function endTurn(content, battle) {
+  if (battle.active === 0) dig(content, battle);
+  if (battle.winner !== null) return undefined;
   battle.active = enemyOf(battle.active);
   if (battle.active === battle.first) battle.round += 1;
+  if (battle.mission.type === 'survive' && battle.round > battle.mission.rounds) return finish(battle, 0);
   if (battle.round > (battle.mission.maxRounds ?? content.rules.maxRounds)) {
     // Whoever has a task and has not done it in time has failed.
     if (['mine', 'recon', 'base'].includes(battle.mission.type)) return finish(battle, 1);

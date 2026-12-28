@@ -34,7 +34,7 @@ const paragraphs = (lines) => lines.map((line) => h('p', {}, line));
 const bar = (share) => h('div', { class: `bar${share < 0.35 ? ' low' : ''}` }, h('i', { style: `width:${Math.round(share * 100)}%` }));
 const number = (value) => Math.round(value).toLocaleString('en');
 
-/** options: { playBattle(setup) -> Promise<battle> } */
+/** options: { playBattle(setup, { saved, keep }) -> Promise<battle> }, where keep(battle) saves it and saved is one kept earlier, or null. */
 export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   let state = null;
   let tab = 'contracts';
@@ -49,6 +49,20 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   };
   const stored = () => {
     try { return load(ctx, localStorage.getItem(SLOT)); } catch { return null; }
+  };
+
+  // The battle in progress is saved after every order, so reloading cannot take anything back.
+  const keep = (mission, battle) => {
+    try { localStorage.setItem(`${SLOT}-battle`, JSON.stringify({ mission, month: state.month, lost: state.lost, battle })); } catch { /* As above. */ }
+  };
+  const forgetBattle = () => {
+    try { localStorage.removeItem(`${SLOT}-battle`); } catch { /* As above. */ }
+  };
+  const keptBattle = (mission) => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(`${SLOT}-battle`));
+      return kept?.mission === mission && kept.month === state.month && kept.lost === state.lost ? kept.battle : null;
+    } catch { return null; }
   };
 
   function show(...nodes) {
@@ -271,6 +285,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   function depart(id) {
     const result = embark(ctx, state, id);
     if (!result.ok) return notice(REASONS[result.reason]);
+    forgetBattle();
     store();
     return fight(result.setup);
   }
@@ -280,7 +295,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     page('In the field', null, ['Waiting for word.']);
     let battle;
     try {
-      battle = await playBattle(setup);
+      battle = await playBattle(setup, { saved: keptBattle(here.pending), keep: (now) => keep(here.pending, now) });
     } catch (error) {
       console.error(error);
       page('No word came back', null, ['The battle could not be finished. The mission is still signed, and you can try it again.'], h('button', { class: 'main', onclick: () => fight(pendingSetup(ctx, here)) }, 'Try again'), h('button', { onclick: title }, 'Leave'));
@@ -290,6 +305,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const report = settle(ctx, state, battle);
     offerId = null;
     store();
+    forgetBattle();
     debrief(report);
   }
 

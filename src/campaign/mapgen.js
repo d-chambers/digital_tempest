@@ -1,7 +1,7 @@
 // Seeded battle maps: heights 0 to 9, rubble and ore. The ground is the same turned half a circle, so both edges get equal terms.
 import { createRng, random, randomInt } from '../core/rng.js';
 import { offsetToAxial } from '../sim/battle.js';
-import { neighbour } from '../sim/hex.js';
+import { distance, neighbour } from '../sim/hex.js';
 
 /** Smooth noise from 0 to 1 over a grid of random points `cell` hexes apart. */
 function noise(rng, columns, rows, cell) {
@@ -123,7 +123,7 @@ export function generateMap(content, options, rules) {
     const place = [randomInt(rng, Math.floor(columns * rules.sitesFrom), columns - 1 - rules.startColumns), randomInt(rng, 1, rows - 2)];
     const hex = offsetToAxial(...place);
     const apart = Math.max(3, Math.floor(rows * 0.45) - Math.floor(tries / 400));
-    if (reached(place) && sites.every((other) => (Math.abs(other.q - hex.q) + Math.abs(other.r - hex.r) + Math.abs(other.q + other.r - hex.q - hex.r)) / 2 >= apart)) sites.push(hex);
+    if (reached(place) && sites.every((other) => distance(other, hex) >= apart)) sites.push(hex);
   }
   return { id: `${style}-${options.seed}`, name: options.name ?? style, heights: heights.map((line) => line.join('')), terrain: terrain.map((line) => line.join('')), ore, sites };
 }

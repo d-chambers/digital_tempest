@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { concert, batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
+import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
 
 const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
 
@@ -251,7 +251,7 @@ test('a strike from hiding does more, and a lunge ends in a free bite', () => {
     b.weapons[0].react = false;
     a.crouched = crouched;
     for (;;) {
-      Object.assign(a, { reactor: 99, crouched });
+      Object.assign(a, { reactor: 99, crouched, slept: crouched });
       a.weapons[0].shots = 1;
       b.hide = null;
       battle.events.length = 0;
@@ -266,4 +266,14 @@ test('a strike from hiding does more, and a lunge ends in a free bite', () => {
   while (victim.alive) { killer.reactor = 99; killer.weapons[0].shots = 1; order({ type: 'fire', unit: killer.id, weapon: 0, target: victim.id }); }
   assert.equal(battle.events.filter((event) => event.reaction === 'lunge').length, 1);
   assert.equal(friend.reactor, 0);
+});
+
+test('borrowed shots and covered lanes hit harder', () => {
+  const { battle, units: [a, b] } = scene([['drover', 2, 4, 0]], [['knell', 6, 4, 3]]);
+  const [slot] = a.weapons;
+  assert.equal(forceOf(flat, battle, a, slot, b), 1);
+  assert.equal(forceOf(flat, battle, a, { ...slot, free: true }, b), content.rules.redlineForce);
+  a.lane = 0;
+  assert.equal(forceOf(flat, battle, a, slot, b, 'return'), content.rules.laneForce);
+  assert.equal(forceOf(flat, battle, a, slot, b), 1);
 });

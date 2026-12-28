@@ -12,7 +12,7 @@ const weapons = {
   autocannon: { id: 'autocannon', faction: 'caldian', size: 1, cost: 10, name: 'Autocannon', kind: 'kinetic', range: 10, accuracy: 88, falloff: 6, shots: 2, energy: 6, ammo: 24, shield: 0, armor: 62, penetrating: 8 },
   fluxlance: { id: 'fluxlance', faction: 'caldian', size: 1, cost: 16, name: 'Flux lance', kind: 'penetrating', range: 5, accuracy: 90, falloff: 4, shots: 2, energy: 36, shield: 0, armor: 0, penetrating: 58 },
   mortar: { id: 'mortar', faction: 'caldian', size: 3, cost: 26, name: 'Plasma mortar', kind: 'energy', range: 12, minRange: 3, accuracy: 78, falloff: 4, shots: 1, energy: 42, shield: 85, armor: 50, penetrating: 0, indirect: true, area: true },
-  longrifle: { id: 'longrifle', faction: 'caldian', size: 3, cost: 30, name: 'Long rifle', kind: 'kinetic', range: 18, accuracy: 94, falloff: 4, shots: 1, energy: 34, ammo: 12, shield: 20, armor: 120, penetrating: 14 },
+  longrifle: { id: 'longrifle', faction: 'caldian', size: 3, cost: 30, name: 'Long rifle', kind: 'kinetic', range: 18, accuracy: 94, falloff: 4, shots: 1, energy: 28, ammo: 12, shield: 20, armor: 120, penetrating: 14 },
   ram: { id: 'ram', faction: 'caldian', size: 3, cost: 24, name: 'Pile ram', kind: 'kinetic', bite: true, only: 'breaker', range: 1, accuracy: 96, falloff: 0, shots: 2, energy: 30, shield: 110, armor: 125, penetrating: 24 },
   // The Hiveswarm
   jaws: { id: 'jaws', faction: 'hive', size: 1, cost: 8, name: 'Jaws', kind: 'kinetic', bite: true, range: 1, accuracy: 95, falloff: 0, shots: 2, energy: 20, shield: 60, armor: 72, penetrating: 10 },
@@ -32,16 +32,16 @@ const weapons = {
 const chassis = {
   // Caldian
   lampman: { id: 'lampman', name: 'Lampman', faction: 'caldian', cost: 45, reactor: 105, battery: 80, move: 9, turn: 3, climb: 4, crouch: 5, sensor: 17, structure: 424, shield: 944, regen: 53, upkeep: 6, arcs: 6, armor: { front: 9, rear: 5 }, prefer: 8, mounts: [1], slots: 3 },
-  courier: { id: 'courier', name: 'Courier', faction: 'caldian', cost: 55, reactor: 110, battery: 110, move: 11, turn: 4, climb: 5, crouch: 6, sensor: 14, structure: 357, arcs: 6, shield: 855, regen: 43, upkeep: 6, armor: { front: 12, rear: 6 }, prefer: 5, mounts: [2, 1], slots: 2 },
-  sexton: { id: 'sexton', name: 'Sexton', faction: 'caldian', cost: 80, reactor: 135, battery: 140, move: 15, turn: 5, climb: 6, crouch: 7, sensor: 12, structure: 410, shield: 934, regen: 47, upkeep: 8, arcs: 6, armor: { front: 14, rear: 8 }, prefer: 7, support: true, mounts: [2, 1], slots: 3 },
-  drover: { id: 'drover', name: 'Drover', faction: 'caldian', cost: 85, reactor: 140, battery: 150, move: 17, turn: 6, climb: 7, crouch: 8, sensor: 12, structure: 439, arcs: 6, shield: 995, regen: 47, upkeep: 8, armor: { front: 17, rear: 8 }, prefer: 6, mounts: [2, 1, 1], slots: 2 },
-  steeplejack: { id: 'steeplejack', name: 'Steeplejack', faction: 'caldian', cost: 90, reactor: 130, battery: 150, move: 20, turn: 6, climb: 4, crouch: 8, sensor: 14, structure: 471, shield: 1029, regen: 55, upkeep: 8, arcs: 6, armor: { front: 12, rear: 7 }, prefer: 12, mounts: [3, 1], slots: 2 },
+  courier: { id: 'courier', name: 'Courier', faction: 'caldian', cost: 55, reactor: 110, battery: 110, move: 11, turn: 4, climb: 5, crouch: 6, sensor: 14, structure: 346, arcs: 6, shield: 855, regen: 43, upkeep: 6, armor: { front: 12, rear: 6 }, prefer: 5, mounts: [2, 1], slots: 2 },
+  sexton: { id: 'sexton', name: 'Sexton', faction: 'caldian', cost: 80, reactor: 135, battery: 140, move: 15, turn: 5, climb: 6, crouch: 7, sensor: 12, structure: 430, shield: 934, regen: 47, upkeep: 8, arcs: 6, armor: { front: 14, rear: 8 }, prefer: 7, support: true, mounts: [2, 1], slots: 3 },
+  drover: { id: 'drover', name: 'Drover', faction: 'caldian', cost: 85, reactor: 140, battery: 150, move: 17, turn: 6, climb: 7, crouch: 8, sensor: 12, structure: 413, arcs: 6, shield: 945, regen: 47, upkeep: 8, armor: { front: 17, rear: 8 }, prefer: 6, mounts: [2, 1, 1], slots: 2 },
+  steeplejack: { id: 'steeplejack', name: 'Steeplejack', faction: 'caldian', cost: 90, reactor: 130, battery: 150, move: 20, turn: 6, climb: 4, crouch: 8, sensor: 14, structure: 495, shield: 1111, regen: 55, upkeep: 8, arcs: 6, armor: { front: 12, rear: 7 }, prefer: 12, mounts: [3, 1], slots: 2 },
   breaker: { id: 'breaker', name: 'Breaker', faction: 'caldian', cost: 95, reactor: 165, battery: 130, move: 16, turn: 5, climb: 8, crouch: 9, sensor: 10, structure: 404, shield: 748, regen: 33, upkeep: 8, arcs: 6, armor: { front: 30, rear: 8 }, prefer: 1, mounts: [3, 1, 1], slots: 2 },
   overburden: { id: 'overburden', name: 'Overburden', faction: 'caldian', cost: 115, reactor: 170, battery: 190, move: 26, turn: 9, climb: 10, crouch: 10, sensor: 11, structure: 485, arcs: 6, shield: 1039, regen: 47, upkeep: 10, armor: { front: 22, rear: 11 }, prefer: 7, mounts: [3, 3, 2, 1], slots: 3 },
   foreman: { id: 'foreman', name: 'Foreman', faction: 'caldian', cost: 170, reactor: 225, battery: 260, move: 34, turn: 12, climb: 13, crouch: 14, sensor: 12, structure: 811, shield: 1563, regen: 67, upkeep: 13, arcs: 6, armor: { front: 28, rear: 16 }, prefer: 7, mounts: [3, 3, 2, 2, 1], slots: 4 },
   // Hiveswarm
-  tick: { id: 'tick', name: 'Tick', faction: 'hive', cost: 25, reactor: 80, move: 5, turn: 1, climb: 2, crouch: 4, sensor: 15, structure: 231, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 6, rear: 4 }, prefer: 5, mounts: [1], slots: 2 },
-  rasp: { id: 'rasp', name: 'Rasp', faction: 'hive', cost: 30, reactor: 88, battery: 0, move: 7, turn: 2, climb: 3, crouch: 5, sensor: 10, structure: 398, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 10, rear: 6 }, prefer: 1, mounts: [1], slots: 1 },
+  tick: { id: 'tick', name: 'Tick', faction: 'hive', cost: 25, reactor: 80, move: 5, turn: 1, climb: 2, crouch: 4, sensor: 15, structure: 243, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 6, rear: 4 }, prefer: 5, mounts: [1], slots: 2 },
+  rasp: { id: 'rasp', name: 'Rasp', faction: 'hive', cost: 30, reactor: 88, battery: 0, move: 7, turn: 2, climb: 3, crouch: 5, sensor: 10, structure: 418, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 10, rear: 6 }, prefer: 1, mounts: [1], slots: 1 },
   hiss: { id: 'hiss', name: 'Hiss', faction: 'hive', cost: 50, reactor: 112, move: 12, turn: 3, climb: 5, crouch: 6, sensor: 12, structure: 471, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 11, rear: 7 }, prefer: 8, mounts: [1, 1], slots: 2 },
   retch: { id: 'retch', name: 'Retch', faction: 'hive', cost: 55, reactor: 116, battery: 0, move: 11, turn: 3, climb: 5, crouch: 6, sensor: 11, structure: 638, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 15, rear: 9 }, prefer: 3, mounts: [1, 1], slots: 2 },
   hum: { id: 'hum', name: 'Hum', faction: 'hive', cost: 60, reactor: 110, move: 12, turn: 3, climb: 5, crouch: 6, sensor: 11, structure: 904, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 12, rear: 10 }, prefer: 5, support: true, mounts: [1], slots: 3 },
@@ -51,7 +51,7 @@ const chassis = {
   // Imperion
   scud: { id: 'scud', name: 'Scud', faction: 'imperion', cost: 55, reactor: 100, battery: 75, move: 7, turn: 1, sensor: 18, structure: 357, shield: 538, regen: 102, upkeep: 5, climb: 0, crouch: 0, arcs: 1, armor: { front: 6, rear: 6 }, prefer: 7, mounts: [1], slots: 2 },
   cirrus: { id: 'cirrus', name: 'Cirrus', faction: 'imperion', cost: 70, reactor: 116, battery: 70, move: 9, turn: 2, climb: 0, crouch: 0, sensor: 16, structure: 400, arcs: 1, shield: 548, regen: 94, upkeep: 6, armor: { front: 8, rear: 8 }, prefer: 7, mounts: [2], slots: 2 },
-  pileus: { id: 'pileus', name: 'Pileus', faction: 'imperion', cost: 95, reactor: 140, battery: 95, move: 16, turn: 4, sensor: 12, structure: 444, shield: 620, regen: 105, upkeep: 8, climb: 0, crouch: 0, arcs: 1, armor: { front: 9, rear: 9 }, prefer: 12, mounts: [2, 2], slots: 2 },
+  pileus: { id: 'pileus', name: 'Pileus', faction: 'imperion', cost: 95, reactor: 140, battery: 95, move: 16, turn: 4, sensor: 12, structure: 457, shield: 620, regen: 105, upkeep: 8, climb: 0, crouch: 0, arcs: 1, armor: { front: 9, rear: 9 }, prefer: 12, mounts: [2, 2], slots: 2 },
   virga: { id: 'virga', name: 'Virga', faction: 'imperion', cost: 110, reactor: 162, battery: 93, move: 15, turn: 3, climb: 0, crouch: 0, sensor: 13, structure: 452, arcs: 1, shield: 629, regen: 105, upkeep: 9, armor: { front: 12, rear: 12 }, prefer: 7, mounts: [2, 2, 1], slots: 2 },
   stratus: { id: 'stratus', name: 'Stratus', faction: 'imperion', cost: 95, reactor: 145, battery: 130, move: 15, turn: 4, sensor: 12, structure: 355, shield: 592, regen: 88, upkeep: 9, climb: 0, crouch: 0, arcs: 1, armor: { front: 12, rear: 12 }, prefer: 8, support: true, mounts: [2, 1], slots: 3 },
   nimbus: { id: 'nimbus', name: 'Nimbus', faction: 'imperion', cost: 115, reactor: 170, battery: 85, move: 13, turn: 3, sensor: 11, structure: 439, shield: 693, regen: 98, upkeep: 10, climb: 0, crouch: 0, arcs: 1, armor: { front: 18, rear: 18 }, prefer: 2, mounts: [2, 2], slots: 2 },
@@ -208,7 +208,7 @@ export const content = {
     // The seam in the middle of the map: hold it alone at the start of your turn for a point.
     seamRound: 4, seamRange: 2, seamWin: 8,
     // Caldian
-    redline: true, redlineDebt: 0.5, lane: true, laneCost: 10,
+    redline: true, redlineDebt: 0.5, redlineForce: 1.5, lane: true, laneCost: 10, laneForce: 1.25,
     // The Hiveswarm
     mend: true, mendRate: 0.5, mendMax: 40, hide: true, hideShare: 0.6, dormant: true, dormantSeen: 2, ambush: 1.5, sleepMends: 2, lungeBites: true, lunge: true, lungeRange: 3, lungeSteps: 2,
     brood: true, broodCost: 150, broodRange: 4, broodChild: 'rasp', sideLimit: 10,

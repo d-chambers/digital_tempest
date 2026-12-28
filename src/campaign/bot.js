@@ -1,7 +1,7 @@
 // Plays the campaign by the same orders as a person, to measure the economy and to look for dead ends.
 import { HABITS, playTurn } from '../sim/ai.js';
 import { createBattle } from '../sim/battle.js';
-import { buyPrice, buyable, changeCost, devicesFor, pointsOf, rankOf, repairPrice, unlockRank } from './gear.js';
+import { buyPrice, buyable, changeCost, devicesFor, pointsOf, rankOf, repairPrice, stripValue, strippedGear, unlockRank } from './gear.js';
 import { SKILLS, trainPrice } from './pilots.js';
 import { embark, monthlyBill, order, settle, unitLimit } from './state.js';
 
@@ -38,6 +38,8 @@ export function manage(ctx, state) {
       // No pilots at all and no money for one: a machine has to go.
       const worst = [...state.machines].sort((a, b) => pointsOf(ctx, a) * a.structure - pointsOf(ctx, b) * b.structure)[0];
       if (!state.pilots.length && does({ type: 'sell', machine: worst.id })) continue;
+      // The last one can still give up its gear.
+      if (!state.pilots.length && stripValue(ctx, state, worst) > 0 && does({ type: 'fit', machine: worst.id, ...strippedGear(ctx, worst) })) continue;
     }
     break;
   }

@@ -1,6 +1,6 @@
 // A campaign is plain JSON. `order` is the only way to change it between battles; `embark` and `settle` stand before and after one.
 import { chance, createRng } from '../core/rng.js';
-import { buyPrice, buyable, changeCost, factionOf, gearProblem, pointsOf, rankOf, repairPrice, sellPrice, standard } from './gear.js';
+import { buyPrice, buyable, changeCost, factionOf, gearProblem, pointsOf, rankOf, repairPrice, sellPrice, stripValue, standard } from './gear.js';
 import { battleSetup, nextStory, refreshOffers } from './missions.js';
 import { SKILLS, age, bury, createPilot, learn, namedPilot, train, trainPrice, traitOf, wageOf } from './pilots.js';
 
@@ -69,9 +69,9 @@ export function isStranded(ctx, state) {
   if (state.machines.length && state.pilots.length) return false;
   const pilot = state.pilots.length ? 0 : Math.min(...state.recruits.map((recruit) => recruit.price));
   if (state.machines.length) {
-    // Everything but one machine could be sold to pay a pilot.
-    const sales = state.machines.map((machine) => sellPrice(ctx, state, machine)).sort((a, b) => a - b);
-    return state.credits + sum(sales.slice(1)) < pilot;
+    // Everything but one machine could be sold to pay a pilot, and that one stripped to a single weapon.
+    const most = Math.max(...state.machines.map((kept) => stripValue(ctx, state, kept) + sum(state.machines.filter((other) => other !== kept).map((other) => sellPrice(ctx, state, other)))));
+    return state.credits + most < pilot;
   }
   return state.credits < pilot + Math.min(...buyable(ctx, state).map((type) => buyPrice(ctx, state, type.id)));
 }
@@ -146,6 +146,8 @@ function apply(ctx, state, command) {
       if (state.pilots.length >= ctx.rules.roster.pilots) return no('no_room');
       if (!pay(recruit.price)) return no('no_credits');
       state.recruits = state.recruits.filter((each) => each !== recruit);
+      // The next one hired takes over what the last one was owed.
+      if (state.claims.length) Object.assign(recruit, state.claims.shift());
       state.pilots.push(recruit);
       const empty = state.machines.find((each) => !each.pilot);
       if (empty) empty.pilot = recruit.id;
@@ -219,8 +221,10 @@ export function settle(ctx, state, battle) {
     return { unit, machine, pilot: state.pilots.find((each) => each.id === machine.pilot) };
   });
   const beaten = battle.units.filter((unit) => unit.side === 1 && !unit.alive && !unit.left && !unit.born);
-  report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare));
-  report.bounty = Math.round(sum(beaten.map((unit) => ctx.content.chassis[unit.chassis].cost)) * contracts.bounty);
+  const worth = (units) => sum(units.map((unit) => ctx.content.chassis[unit.chassis].cost));
+  // A failed mission pays for the harm done, so that running away earns nothing.
+  report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare * worth(beaten) / worth(battle.units.filter((unit) => unit.side === 1 && !unit.born))));
+  report.bounty = Math.round(worth(beaten) * contracts.bounty);
   report.bonus = won ? Math.round(offer.pay * sum(crew.map(({ pilot }) => traitOf(ctx, pilot).pay ?? 0))) : 0;
   for (const each of crew) report.machines.push(comeHome(ctx, state, each, won));
   state.credits += report.pay + report.bounty + report.bonus;
@@ -261,6 +265,8 @@ function comeHome(ctx, state, { unit, machine, pilot }, won) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
     line.after = machine.structure;
+    // Nobody learns from a battle they left without doing anything.
+    if (unit.left && !kills && !won) return line;
     machine.growth += growth.survive + kills * growth.kill;
     machine.missions += 1;
     machine.kills += kills;

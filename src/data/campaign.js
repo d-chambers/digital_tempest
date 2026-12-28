@@ -159,7 +159,7 @@ export const campaign = {
     pay: 2, // per point of the rank's limit
     storyPay: 2.5, storyMerit: 3,
     bounty: 1.2, // per point of enemy destroyed
-    lostShare: 0.15, // of the pay, when the goal is missed
+    lostShare: 0.3, // of the pay when the goal is missed, for destroying every enemy; less for fewer
     // Chance that a destroyed machine is dragged home as a wreck, and what is left of it.
     wrecks: { won: 0.6, lost: 0.5, structure: 0.1 },
     // Low-risk enemies shrink with what the player can field, so that a beaten company can recover.

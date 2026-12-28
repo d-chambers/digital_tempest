@@ -117,6 +117,7 @@ if (!isMainThread) {
 } else {
   const battles = Number(process.argv[2] ?? 300);
   const budget = Number(process.argv[3] ?? 400);
+  if (budget < 200) throw new Error('A budget below 200 leaves some factions without a squad');
   const base = Number(process.env.SEED ?? 1000);
   const started = Date.now();
   const games = [];

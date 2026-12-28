@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { createBattle, hitChance, issue, linked, shotCost, sideSees, statsOf, stepCost, strike } from '../../src/sim/battle.js';
+import { answerCost, createBattle, hitChance, issue, linked, shotCost, sideSees, statsOf, stepCost, strike } from '../../src/sim/battle.js';
 
 const heights = Array(9).fill('1'.repeat(16));
 const map = { id: 'flat', heights, terrain: Array(9).fill('.'.repeat(16)) };
@@ -61,6 +61,11 @@ test('devices change numbers, and pilots change aim, evasion and walking', () =>
   const { battle, units: [good, plain] } = scene([[bare('drover', { pilot: { handling: 90 } }), 2, 4, 0], [bare('drover'), 2, 6, 0]], [['drover', 10, 4, 3]]);
   const step = (unit) => stepCost(content, battle, unit, unit, { q: unit.q + 1, r: unit.r });
   assert.ok(step(good) < step(plain));
+});
+
+test('a thrifty pilot pays less for every shot and reaction', () => {
+  const { battle, units: [a, b] } = scene([[bare('drover', { pilot: { mods: [{ energyCost: -0.1 }] } }), 2, 4, 0], ['drover', 2, 6, 0]], [['drover', 10, 4, 3]]);
+  for (const cost of [shotCost, answerCost]) assert.ok(Math.abs(cost(content, battle, a, a.weapons[0]) - cost(content, battle, b, b.weapons[0]) * 0.9) < 1e-9);
 });
 
 test('a pilot trait counts only while its condition holds', () => {
@@ -165,7 +170,7 @@ test('Imperion signatures', () => {
   const web = scene([['cirrus', 0, 4, 0], ['virga', rules.linkRange + 3, 4, 0], ['pileus', 0, 5, 0]], [['drover', 13, 4, 3]]);
   assert.ok(linked(content, web.battle, web.units[0]).includes(web.units[1]));
   assert.equal(linked(content, web.battle, web.units[2]).includes(web.units[1]), false);
-  const relayed = (unit) => shotCost(content, unit, unit.weapons[0], web.units[0]) / shotCost(content, unit, unit.weapons[0]);
+  const relayed = (unit) => shotCost(content, web.battle, unit, unit.weapons[0], web.units[0]) / shotCost(content, web.battle, unit, unit.weapons[0]);
   assert.deepEqual([relayed(web.units[2]), relayed(web.units[1])], [1, rules.relayCost]);
   // Virga is unharmed by a broken Eye nearby, Cirrus is not.
   const loss = scene([['drover', 2, 4, 0]], [['stratus', 6, 4, 3], ['virga', 7, 4, 3], ['cirrus', 7, 5, 3]]);

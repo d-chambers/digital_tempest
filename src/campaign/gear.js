@@ -21,7 +21,8 @@ export function valueOf(ctx, state, machine) {
 }
 
 export const buyPrice = (ctx, state, chassisId) => valueOf(ctx, state, { ...standard(ctx, chassisId), chassis: chassisId });
-export const repairPrice = (ctx, state, machine) => Math.ceil(valueOf(ctx, state, machine) * (1 - machine.structure) * factionOf(ctx, state).repair);
+/** By the machine, not by what hangs on it, so that stripping it first saves nothing. */
+export const repairPrice = (ctx, state, machine) => Math.ceil(ctx.content.chassis[machine.chassis].cost * factionOf(ctx, state).price * (1 - machine.structure) * factionOf(ctx, state).repair);
 export const sellPrice = (ctx, state, machine) => Math.max(0, Math.floor(valueOf(ctx, state, machine) * factionOf(ctx, state).scrap) - repairPrice(ctx, state, machine));
 
 const makerOf = (ctx, id) => (ctx.content.weapons[id] ?? ctx.content.devices[id]).faction;
@@ -59,6 +60,16 @@ export function changeCost(ctx, state, machine, gear) {
   if (faction.mutates) return { credits: 0, growth: Math.ceil(Math.max(0, more) * ctx.rules.growth.perCost) };
   return { credits: Math.round(more * faction.price * (more < 0 ? faction.scrap : 1)), growth: 0 };
 }
+
+/** A machine's gear with everything gone but its cheapest weapon. */
+export function strippedGear(ctx, machine) {
+  const [least] = machine.weapons.filter(Boolean).sort((a, b) => partCost(ctx, a) - partCost(ctx, b));
+  const keep = machine.weapons.indexOf(least);
+  return { weapons: machine.weapons.map((id, mount) => (mount === keep ? id : null)), devices: [] };
+}
+
+/** What stripping a machine brings in. */
+export const stripValue = (ctx, state, machine) => Math.max(0, -changeCost(ctx, state, machine, strippedGear(ctx, machine)).credits);
 
 /** Why this gear cannot go on this machine, or null. */
 export function gearProblem(ctx, state, machine, gear) {

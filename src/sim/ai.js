@@ -1,6 +1,6 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { answerCost, batteryLeft, canFire, canRetreat, concert, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
@@ -43,7 +43,7 @@ function attackShots(content, battle, unit, place, enemies, habit) {
       if (hit === null || hit < habit.minHit) continue;
       best = Math.max(best, shotValue(content, unit, enemy, slot.id, hit, place));
     }
-    if (best > 0) for (let i = 0; i < slot.shots; i++) shots.push({ value: best, cost: shotCost(content, unit, slot) });
+    if (best > 0) for (let i = 0; i < slot.shots; i++) shots.push({ value: best, cost: shotCost(content, battle, unit, slot) });
   });
   return shots.sort(byThrift);
 }
@@ -65,7 +65,7 @@ function answerShots(content, battle, unit, place, enemies, habit) {
       const hit = hitChance(content, battle, slot.id, place, enemy, true) ?? 55;
       if (hit < unit.reactAt) continue;
       const value = shotValue(content, unit, enemy, slot.id, hit, place) * habit.trust;
-      const cost = answerCost(content, unit, slot);
+      const cost = answerCost(content, battle, unit, slot);
       if (!best || value > best.value) best = { value, cost };
     }
     if (best) answers.push(best);
@@ -188,7 +188,8 @@ function* places(content, battle, unit) {
 
 function choosePlace(content, battle, unit, enemies, habit) {
   const flees = unit.structure < unit.stats.structure * (habit.fleesAt ?? 0) && !unit.building;
-  const hunts = !enemies.length && battle.round >= 4 && (battle.mission.type === 'destroy' || (unit.side === 1 && ['survive', 'recon', 'mine'].includes(battle.mission.type)));
+  const { type: task } = battle.mission;
+  const hunts = !enemies.some((enemy) => !enemy.building) && ((battle.round >= 4 && (task === 'destroy' || (unit.side === 1 && ['recon', 'mine'].includes(task)))) || (unit.side === 1 && task === 'survive'));
   const goals = flees ? [homeOf(battle, unit)] : hunts ? [huntingGround(battle, unit)] : goalsOf(battle, unit.side);
   const nearestOf = (place, list) => list.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b));
   const helps = unit.stats.support ? living(battle, unit.side).filter((other) => other !== unit) : [];
@@ -262,14 +263,14 @@ function bestShot(content, battle, unit, enemies, habit) {
     if (slot.shots <= 0 || slot.ammo === 0) return;
     if (habit.holdBack && unit.weapons.reduce((total, other) => total + (other.ammo === 0 ? 0 : other.shots), 0) <= 1) return;
     for (const via of [null, ...(content.weapons[slot.id].relay ? friends : [])]) {
-      const cost = shotCost(content, unit, slot, via);
+      const cost = shotCost(content, battle, unit, slot, via);
       if (cost > energy || (cost > 5 && energy - cost < reserve)) continue;
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
         const from = via ?? unit;
         const hit = hitChance(content, battle, slot.id, from, enemy);
         if (hit === null || hit < habit.minHit) continue;
-        let worth = shotValue(content, unit, enemy, slot.id, hit, from) * concert(content, battle, unit, enemy);
+        let worth = shotValue(content, unit, enemy, slot.id, hit, from) * forceOf(content, battle, unit, slot, enemy);
         if (content.rules.discharge && enemy.shields.length === 1 && enemy.shields[0] > 0 && distance(from, enemy) === 1) worth -= content.rules.dischargeDamage * 0.7;
         if (worth <= 0) continue;
         const value = worth / (cost + 5);
@@ -289,7 +290,7 @@ function overtime(content, battle, unit, enemies, habit) {
       if (!enemy.alive) continue;
       const hit = hitChance(content, battle, slot.id, unit, enemy);
       if (hit === null) continue;
-      const worth = shotValue(content, unit, enemy, slot.id, hit);
+      const worth = shotValue(content, unit, enemy, slot.id, hit) * content.rules.redlineForce;
       if (!best || worth > best.worth) best = { index, target: enemy.id, worth };
     }
   });

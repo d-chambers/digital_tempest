@@ -112,6 +112,6 @@ Side 0 has the task. Time running out counts as failure for ore, scouting and ra
 - **Seam:** hold the middle, as above.
 - **Destroy:** leave nothing standing.
 - **Survive:** last a number of rounds.
-- **Mine:** end turns upright on ore hexes. An extractor gathers much faster than bare hands.
+- **Mine:** end your turns upright on ore hexes. An extractor gathers much faster than bare hands.
 - **Recon:** set foot on every marked site.
-- **Base:** destroy every building. Winning needs nothing else.
+- **Base:** destroy every building. Winning needs nothing else. Buildings are on everybody's map from the start.

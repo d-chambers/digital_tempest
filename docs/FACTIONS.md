@@ -23,8 +23,8 @@ The ore is the Hiveswarm asleep. Caldian burns it in every reactor and grows its
 Ugly, rented and insured. Everything has a serial number, including the crew. Machines are named for work. The ledger has become scripture: debt is sin, interest is prayed over, and every hull carries tally marks and votive lamps.
 
 - **Battery.** Unused reactor power is stored for firing, never for movement.
-- **Redline.** Once, a frame may fire a spent weapon one more time for free. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
-- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
+- **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits half as hard again. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
+- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit a quarter harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
 - **Pilots: proxies.** Grown, short-lived, numbered. Each has a job title and one petty clause it cares about ("owed eleven minutes' leave"), and its replacement inherits the claim.
 
 *Look:* boxes on two legs. Top-heavy blocks, mismatched arms, chipped orange and bone paint, small warm lamps. Stomps, settles, recoils.
@@ -35,9 +35,9 @@ Not animals and not an army: one appetite with many mouths. Beasts are named for
 
 - **Mend or brood.** No battery. Unspent power mends flesh at the start of the next turn, though half of every wound is permanent. Near a Knell a beast can feed her instead, and enough power births a Rasp.
 - **Hide.** The first hit each turn decides what the hide hardens against: 40% less damage from that kind until a turn that opens with another. Open with your weakest kind.
-- **Lie dormant.** Instead of crouching, a beast becomes an ore outcrop. It is seen only from two hexes away, mends twice as fast, and its first strike from hiding does half as much damage again.
+- **Lie dormant.** Instead of crouching, a beast becomes an ore outcrop. It is seen only from two hexes away, mends twice as fast, and a strike does half as much damage again if it has slept since the turn before.
 - **Lunge.** When a beast is killed, others close by rush the killer and bite for free if they reach it.
-- **Pilots: rhythms.** Not individuals. A rhythm is an instinct the player can hear, shared by every beast that carries it. It learns a beat from whatever killed its carriers and plays it back.
+- **Pilots: rhythms.** Not individuals. A rhythm is an instinct the player can hear, carried by whichever beast it is given to. Each was learned from something that hurt the body long ago.
 
 *Look:* a low, wide crawl. Overlapping rust-black mineral plates over pale flesh, many short legs, one vertical mouth, no head or eyes.
 
@@ -51,7 +51,7 @@ It was built to keep everyone safe and on schedule. It still is. Machines are na
 - **Relay.** Once a turn a machine may fire through a linked one, for a quarter more power.
 - **Fold.** Vanish and reappear up to five hexes away on ground your side can see, for battery power. Not after firing or forecasting, and no reactions or regeneration until next turn.
 - **Forecast.** Mark a hex. At your next turn everything within one hex is struck, friend or foe. Both sides see the mark.
-- **Pilots: echoes.** Every machine runs a copy of one mind and speaks only in forecasts. When one dies, its echo and its last wrong prediction pass to the nearest linked machine.
+- **Pilots: echoes.** Every machine runs a copy of one mind and speaks only in forecasts. When one dies, the others keep part of what it knew.
 
 *Look:* a tall thing that never touches the ground. A slim mast under a flat canopy with trailing vanes, white ceramic and black glass, one cold strip of light.
 
