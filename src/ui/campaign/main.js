@@ -327,7 +327,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const { offer, won } = report;
     const lines = offer.story ? story.missions[offer.id][state.faction][won ? 'won' : 'lost'] : [];
     const fates = { home: 'Home', rescued: 'Pulled out alive', dead: 'Dead' };
-    const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Scavenger bonus', report.bonus], ['Bills', -(report.months?.costs ?? 0)]].filter(([, value]) => value);
+    const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Wrecks eaten in battle', report.eaten], ['Scraps eaten afterwards', report.scraps], ['Scavenger bonus', report.bonus], ['Bills', -(report.months?.costs ?? 0)]].filter(([, value]) => value);
     const joined = report.joined && story.named[report.joined];
     page(`${wordsFor(offer).title}: ${won ? 'done' : 'failed'}`, words().voice, lines,
       h('table', {}, h('tr', {}, ['', words().pilot, '', 'Kills', 'Hull'].map((label) => h('th', {}, label))), report.machines.map((line) => h('tr', {}, h('td', {}, `${typeName(line.chassis)} ${line.number}`), h('td', { class: line.named ? 'read' : null }, line.pilot),

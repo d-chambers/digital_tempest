@@ -5,14 +5,14 @@ import { createBattleView } from '../art/battleview.js';
 import { content } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
 import {
-  batteryLeft, canFire, canRetreat, forceOf, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
-  sideFacing, stepsTo, strike, sum, unitAt, unitById, visibleEnemies,
+  batteryLeft, callable, canFire, canRetreat, forceOf, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
+  mealAt, sideFacing, stepsTo, strike, sum, swapProblem, unitAt, unitById, visibleEnemies,
 } from '../sim/battle.js';
 import { directionTo, distance } from '../sim/hex.js';
 
 const $ = (id) => document.getElementById(id);
 const ME = 0;
-const REASONS = { not_home: 'Retreat from your own edge of the map', no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up or wake up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Your side can’t see the target', no_shot: 'Out of range, outside the firing arc or blocked by terrain', no_relay: 'No linked machine can relay this shot', cannot: 'Not possible now', battle_over: 'The battle is over' };
+const REASONS = { not_home: 'Retreat from your own edge of the map', no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up or wake up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Your side can’t see the target', no_shot: 'Out of range, outside the firing arc or blocked by terrain', no_relay: 'No linked machine can relay this shot', no_link: 'It can only swap with a linked machine', nothing_spent: 'No frame nearby has fired yet', cannot: 'Not possible now', battle_over: 'The battle is over' };
 
 let battle = null;
 let selected = null; // unit id
@@ -207,6 +207,9 @@ function drain() {
     else if (event.type === 'bump') say(`${label(event.unit)} reveals a hidden unit on contact: ${label(event.into)}!`, '#ffb347');
     else if (event.type === 'discharge' && isKnown(event.unit)) say(`${label(event.unit)} is shocked by the Eye it bit`);
     else if (event.type === 'lunge' && isKnown(event.unit)) say(`${label(event.unit)} lunges at the killer`, '#ffb347');
+    else if (event.type === 'eat' && isKnown(event.unit)) say(`${label(event.unit)} eats a wreck${event.mended >= 1 ? ` and mends ${Math.round(event.mended)} body` : ''}`, '#a8c860');
+    else if (event.type === 'call' && isKnown(event.unit)) say(`${label(event.unit)} calls in the debt: ${event.frames.length === 1 ? '1 frame reloads' : `${event.frames.length} frames reload`}`, '#ffb347');
+    else if (event.type === 'swap' && isKnown(event.unit)) say(`${label(event.unit)} and ${label(event.with)} swap places`);
     else if (event.type === 'born' && isKnown(event.unit)) say(`${label(event.unit)} is born`);
     else if (event.type === 'ore' && event.total) say(`Ore gathered: ${event.total}${battle.mission.ore ? ` of ${battle.mission.ore}` : ''}`, '#8fb7d9');
     else if (event.type === 'site') say(`Site ${event.site + 1} reached`, '#8fb7d9');
@@ -317,6 +320,10 @@ function refresh() {
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id })));
         extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${more(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
+        if (type.calls && rules.call && !unit.called) {
+          const called = callable(content, battle, unit);
+          extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied and fires it once more for no power, with ${more(rules.redlineForce)} more damage. Their reactors produce half power next turn.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
+        }
         unit.weapons.forEach((slot, index) => {
           if (slot.shots === 0 && !unit.debt && (!unit.repaying || unit.stats.redlineAgain)) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { title: `Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. The reactor produces half power next turn.` }));
         });
@@ -327,6 +334,7 @@ function refresh() {
       }
       if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery power. Fold before firing. Folding prevents reactions and skips the next shield recharge.` }));
       if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine once per turn, normally for ${more(rules.relayCost)} extra power. Relay is automatic if you have no direct shot.` }));
+      if (type.swaps && rules.swap) extra.push(button('Swap', () => { mode = 'swap'; refresh(); }, { on: mode === 'swap', off: !linked(content, battle, unit).some((other) => !swapProblem(content, battle, unit, other)), title: `Once per turn, trade places with a linked machine for ${rules.swapCost} battery power. Both can still fire.` }));
       if (canRetreat(battle, unit)) extra.push(button('Retreat', () => { if (command({ type: 'retreat', unit: unit.id })) nextUnit(); }, { title: 'Withdraw safely for the rest of this battle.' }));
       const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'is enabled for' : 'is disabled for'} reactions` })]));
       const threshold = document.createElement('select');
@@ -355,6 +363,11 @@ function explain() {
   const here = hover && hexAt(battle, hover);
   const lines = [];
   if (here) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? ', ore' : ''}`);
+  const wrecks = here ? battle.wrecks.filter((wreck) => wreck.q === here.q && wreck.r === here.r) : [];
+  if (wrecks.length) {
+    lines.push(`Wreck: ${wrecks.map((wreck) => content.chassis[wreck.chassis].name).join(', ')}`);
+    if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`End the turn here to eat it. Mends up to ${Math.round(mealAt(content, battle, here))} body, even permanent wounds.`);
+  }
   if (unit?.alive && unit.side === ME) {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
@@ -362,6 +375,7 @@ function explain() {
       else lines.push('Click a lit hex to move or click an enemy to inspect it.');
     } else if (mode === 'fold') lines.push(`Click a lit hex to fold there facing ${['right', 'down right', 'down left', 'left', 'up left', 'up right'][foldFacing]}. Use Q or E to change facing.`);
     else if (mode === 'forecast') lines.push('Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies.');
+    else if (mode === 'swap') lines.push('Click a marked machine to trade places with it.');
     else if (mode === 'guard') lines.push('Click a hex to shift shields toward it.');
     else if (mode === 'lane') lines.push('Click a hex to cover that direction.');
     else if (target && target.side !== ME && canSee(target)) {
@@ -427,6 +441,7 @@ $('field').onclick = (event) => {
   const mine = unit?.alive && unit.side === ME;
   if (mine && mode === 'fold') { if (command({ type: 'fold', unit: unit.id, ...hex, facing: foldFacing })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'forecast') { if (command({ type: 'forecast', unit: unit.id, weapon: unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed), ...hex })) { mode = 'move'; refresh(); } return; }
+  if (mine && mode === 'swap') { if (there && there !== unit && command({ type: 'swap', unit: unit.id, with: there.id })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'guard') { if (distance(unit, hex)) guard(unit, hex); return; }
   if (mine && mode === 'lane') { if (command({ type: 'lane', unit: unit.id, direction: directionTo(unit, hex, unit.facing) })) { mode = 'move'; refresh(); } return; }
   if (there && canSee(there)) {
@@ -469,13 +484,17 @@ const same = (a, b) => a && b && a.q === b.q && a.r === b.r;
 function mark() {
   const unit = unitById(battle, selected);
   const hexes = [];
+  const partners = mode === 'swap' && unit?.alive ? linked(content, battle, unit).filter((other) => !swapProblem(content, battle, unit, other)) : [];
+  const food = unit?.alive && unit.side === ME && unit.faction === 'hive' ? battle.wrecks : [];
   for (const hex of Object.values(battle.hexes)) {
     const lit = !busy && ((mode === 'move' && places.get(`${hex.q},${hex.r}`)?.cost > 0) || (mode === 'fold' && unit && !foldProblem(content, battle, unit, hex)));
+    const partner = partners.some((other) => same(other, hex));
     const site = battle.mission.type === 'recon' && battle.mission.sites.some((at, i) => same(at, hex) && !battle.visited.includes(i));
     const seam = battle.mission.type === 'seam' && distance(hex, battle.seam) <= content.rules.seamRange;
-    const wash = lit ? '#ffffff' : hex.ore ? '#d08a2c' : site || seam ? '#58c98a' : null;
-    const edge = same(hover, hex) ? '#ffffff' : lit ? '#c8d4dc' : site ? '#58c98a' : null;
-    if (wash || edge) hexes.push({ q: hex.q, r: hex.r, wash, edge, strength: lit ? 0.35 : 0.3 });
+    const meal = food.some((wreck) => same(wreck, hex));
+    const wash = partner ? '#ffd24a' : meal ? '#9bc53d' : lit ? '#ffffff' : hex.ore ? '#d08a2c' : site || seam ? '#58c98a' : null;
+    const edge = same(hover, hex) ? '#ffffff' : partner ? '#ffd24a' : meal ? '#9bc53d' : lit ? '#c8d4dc' : site ? '#58c98a' : null;
+    if (wash || edge) hexes.push({ q: hex.q, r: hex.r, wash, edge, strength: partner ? 1 : lit ? 0.35 : 0.3 });
   }
   view.setMarks({ hexes, selected, storms: battle.storms.map(({ q, r }) => ({ q, r })) });
 }

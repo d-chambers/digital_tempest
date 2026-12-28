@@ -38,7 +38,7 @@ const chassis = {
   steeplejack: { id: 'steeplejack', name: 'Steeplejack', faction: 'caldian', cost: 90, reactor: 130, battery: 150, move: 20, turn: 6, climb: 4, crouch: 8, sensor: 14, structure: 545, shield: 1223, regen: 61, upkeep: 8, arcs: 6, armor: { front: 12, rear: 7 }, prefer: 12, mounts: [3, 1], slots: 2 },
   breaker: { id: 'breaker', name: 'Breaker', faction: 'caldian', cost: 95, reactor: 165, battery: 130, move: 16, turn: 5, climb: 8, crouch: 9, sensor: 10, structure: 384, shield: 710, regen: 32, upkeep: 8, arcs: 6, armor: { front: 30, rear: 8 }, prefer: 1, mounts: [3, 1, 1], slots: 2 },
   overburden: { id: 'overburden', name: 'Overburden', faction: 'caldian', cost: 115, reactor: 170, battery: 190, move: 26, turn: 9, climb: 10, crouch: 10, sensor: 11, structure: 485, arcs: 6, shield: 1039, regen: 47, upkeep: 10, armor: { front: 22, rear: 11 }, prefer: 7, mounts: [3, 3, 2, 1], slots: 3 },
-  foreman: { id: 'foreman', name: 'Foreman', faction: 'caldian', cost: 170, reactor: 225, battery: 260, move: 34, turn: 12, climb: 13, crouch: 14, sensor: 12, structure: 830, shield: 1601, regen: 69, upkeep: 13, arcs: 6, armor: { front: 28, rear: 16 }, prefer: 7, mounts: [3, 3, 2, 2, 1], slots: 4 },
+  foreman: { id: 'foreman', name: 'Foreman', faction: 'caldian', cost: 170, reactor: 225, battery: 260, move: 34, turn: 12, climb: 13, crouch: 14, sensor: 12, structure: 830, shield: 1601, regen: 69, upkeep: 13, arcs: 6, armor: { front: 28, rear: 16 }, prefer: 7, calls: true, mounts: [3, 3, 2, 2, 1], slots: 4 },
   // Hiveswarm
   tick: { id: 'tick', name: 'Tick', faction: 'hive', cost: 25, reactor: 80, move: 5, turn: 1, climb: 2, crouch: 4, sensor: 15, structure: 309, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 6, rear: 4 }, prefer: 5, mounts: [1], slots: 2 },
   rasp: { id: 'rasp', name: 'Rasp', faction: 'hive', cost: 30, reactor: 88, battery: 0, move: 7, turn: 2, climb: 3, crouch: 5, sensor: 10, structure: 476, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 10, rear: 6 }, prefer: 1, mounts: [1], slots: 1 },
@@ -50,7 +50,7 @@ const chassis = {
   dirge: { id: 'dirge', name: 'Dirge', faction: 'hive', cost: 165, reactor: 225, move: 30, turn: 9, climb: 12, crouch: 14, sensor: 11, structure: 1715, battery: 0, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 28, rear: 18 }, prefer: 3, mounts: [3, 3, 1, 1], slots: 4 },
   // Imperion
   scud: { id: 'scud', name: 'Scud', faction: 'imperion', cost: 55, reactor: 100, battery: 75, move: 7, turn: 1, sensor: 18, structure: 357, shield: 538, regen: 102, upkeep: 5, climb: 0, crouch: 0, arcs: 1, armor: { front: 6, rear: 6 }, prefer: 7, mounts: [1], slots: 2 },
-  cirrus: { id: 'cirrus', name: 'Cirrus', faction: 'imperion', cost: 70, reactor: 116, battery: 70, move: 9, turn: 2, climb: 0, crouch: 0, sensor: 16, structure: 412, arcs: 1, shield: 564, regen: 97, upkeep: 6, armor: { front: 8, rear: 8 }, prefer: 7, mounts: [2], slots: 2 },
+  cirrus: { id: 'cirrus', name: 'Cirrus', faction: 'imperion', cost: 70, reactor: 116, battery: 70, move: 9, turn: 2, climb: 0, crouch: 0, sensor: 16, structure: 412, arcs: 1, shield: 564, regen: 97, upkeep: 6, armor: { front: 8, rear: 8 }, prefer: 7, swaps: true, mounts: [2], slots: 2 },
   pileus: { id: 'pileus', name: 'Pileus', faction: 'imperion', cost: 95, reactor: 140, battery: 95, move: 16, turn: 4, sensor: 12, structure: 475, shield: 645, regen: 109, upkeep: 8, climb: 0, crouch: 0, arcs: 1, armor: { front: 9, rear: 9 }, prefer: 12, mounts: [2, 2], slots: 2 },
   virga: { id: 'virga', name: 'Virga', faction: 'imperion', cost: 110, reactor: 162, battery: 93, move: 15, turn: 3, climb: 0, crouch: 0, sensor: 13, structure: 452, arcs: 1, shield: 629, regen: 105, upkeep: 9, armor: { front: 12, rear: 12 }, prefer: 7, mounts: [2, 2, 1], slots: 2 },
   stratus: { id: 'stratus', name: 'Stratus', faction: 'imperion', cost: 95, reactor: 145, battery: 130, move: 15, turn: 4, sensor: 12, structure: 332, shield: 554, regen: 82, upkeep: 9, climb: 0, crouch: 0, arcs: 1, armor: { front: 12, rear: 12 }, prefer: 8, support: true, mounts: [2, 1], slots: 3 },
@@ -208,11 +208,13 @@ export const content = {
     // The seam in the middle of the map: hold it alone at the start of your turn for a point.
     seamRound: 4, seamRange: 2, seamWin: 8,
     // Caldian
-    redline: true, redlineDebt: 0.5, redlineForce: 1.35, lane: true, laneCost: 10, laneForce: 1.1,
+    redline: true, redlineDebt: 0.5, redlineForce: 1.35, lane: true, laneCost: 10, laneForce: 1.1, call: true, callRange: 3,
     // The Hiveswarm
     mend: true, mendRate: 0.5, mendMax: 40, hide: true, hideShare: 0.6, dormant: true, dormantSeen: 2, ambush: 1.5, sleepMends: 2, lungeBites: true, lunge: true, lungeRange: 3, lungeSteps: 2,
     brood: true, broodCost: 150, broodRange: 4, broodChild: 'rasp', sideLimit: 10,
+    // What a wreck mends, for each point the machine cost.
+    eat: true, eatMends: 2,
     // Imperion
-    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, feedback: true, feedbackLoss: 40, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 40,
+    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 40,
   },
 };

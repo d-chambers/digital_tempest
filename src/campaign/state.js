@@ -224,10 +224,15 @@ export function settle(ctx, state, battle) {
   const worth = (units) => sum(units.map((unit) => ctx.content.chassis[unit.chassis].cost));
   // A failed mission pays for the harm done, so that running away earns nothing.
   report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare * worth(beaten) / worth(battle.units.filter((unit) => unit.side === 1 && !unit.born))));
-  report.bounty = Math.round(worth(beaten) * contracts.bounty);
+  // The swarm is not paid for a kill. It lives on what it eats: in battle, or at leisure from the field it has won.
+  const { eats } = ctx.rules.factions[state.faction];
+  const eaten = beaten.filter((unit) => battle.eaten.some((meal) => meal.unit === unit.id && meal.side === 0));
+  report.bounty = eats ? 0 : Math.round(worth(beaten) * contracts.bounty);
+  report.eaten = eats ? Math.round(worth(eaten) * eats.fresh) : 0;
+  report.scraps = eats && won ? Math.round(worth(beaten.filter((unit) => !eaten.includes(unit))) * eats.scraps) : 0;
   report.bonus = won ? Math.round(offer.pay * sum(crew.map(({ pilot }) => traitOf(ctx, pilot).pay ?? 0))) : 0;
   for (const each of crew) report.machines.push(comeHome(ctx, state, each, won));
-  state.credits += report.pay + report.bounty + report.bonus;
+  state.credits += report.pay + report.bounty + report.eaten + report.scraps + report.bonus;
   state[won ? 'won' : 'lost'] += 1;
   if (won) {
     state.merit += offer.merit;

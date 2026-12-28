@@ -1,6 +1,6 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { answerCost, batteryLeft, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, callable, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, mealAt, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, swapProblem, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
@@ -223,6 +223,11 @@ function choosePlace(content, battle, unit, enemies, habit) {
     if (helps.length) score -= Math.max(0, distance(place, nearestOf(place, helps)) - 1) * 12;
     if (friends.length && !friends.some((other) => distance(other, place) <= content.rules.linkRange)) score -= 30;
     if (battle.storms.some((storm) => distance(storm, place) <= 1)) score -= 70;
+    // A wreck is worth the flesh it mends, and to a company its price as well.
+    if (unit.faction === 'hive' && content.rules.eat && battle.wrecks.length) {
+      const meal = mealAt(content, battle, place);
+      if (meal) score += Math.min(meal, unit.stats.structure - unit.structure) * 0.5 + (habit.fleesAt ? meal * 0.15 : 0);
+    }
     if (left < reserve) score -= (reserve - left) * 2;
     options.push({ score, place, entry });
   }
@@ -313,6 +318,28 @@ function stormPoint(content, battle, unit, index, enemies) {
   return best;
 }
 
+/** Fires everything worth firing. Says whether anything was. */
+function* volley(content, battle, unit, habit) {
+  const { rules } = content;
+  let enemies = visibleEnemies(content, battle, unit.side);
+  let fired = false;
+  for (let guard = 0; guard < 30; guard++) {
+    let shot = bestShot(content, battle, unit, enemies, habit);
+    if (!shot && unit.faction === 'caldian' && rules.redline && !unit.debt && (!unit.repaying || unit.stats.redlineAgain) && battle.round < rules.maxRounds && habit.reserve < 2) {
+      shot = overtime(content, battle, unit, enemies, habit);
+      if (!shot) break;
+      yield { type: 'redline', unit: unit.id, weapon: shot.index };
+    }
+    if (!shot) break;
+    fired = true;
+    yield { type: 'fire', unit: unit.id, weapon: shot.index, target: shot.target, via: shot.via };
+    if (!unit.alive || battle.winner !== null) break;
+    // A shot can cost a spotter or set beasts running, so look again.
+    enemies = visibleEnemies(content, battle, unit.side);
+  }
+  return fired;
+}
+
 /** Plays one whole unit, yielding commands for the caller to issue. */
 export function* unitOrders(content, battle, unit, habit) {
   const { rules } = content;
@@ -346,21 +373,9 @@ export function* unitOrders(content, battle, unit, habit) {
     if (!point) break;
     yield { type: 'forecast', unit: unit.id, weapon: storm, q: point.q, r: point.r };
   }
-  let fired = false;
-  for (let guard = 0; guard < 30; guard++) {
-    let shot = bestShot(content, battle, unit, enemies, habit);
-    if (!shot && unit.faction === 'caldian' && rules.redline && !unit.debt && (!unit.repaying || unit.stats.redlineAgain) && battle.round < rules.maxRounds && habit.reserve < 2) {
-      shot = overtime(content, battle, unit, enemies, habit);
-      if (!shot) break;
-      yield { type: 'redline', unit: unit.id, weapon: shot.index };
-    }
-    if (!shot) break;
-    fired = true;
-    yield { type: 'fire', unit: unit.id, weapon: shot.index, target: shot.target, via: shot.via };
-    if (over()) return;
-    // A shot can cost a spotter or set beasts running, so look again.
-    enemies = visibleEnemies(content, battle, unit.side);
-  }
+  const fired = yield* volley(content, battle, unit, habit);
+  if (over()) return;
+  enemies = visibleEnemies(content, battle, unit.side);
   yield* faceShields(unit, enemies);
   if (!enemies.length) return;
   const nearest = enemies.reduce((a, b) => (distance(unit, a) <= distance(unit, b) ? a : b));
@@ -393,6 +408,47 @@ export function* turnOrders(content, battle, habit) {
     const unit = unitById(battle, waiting.pop());
     if (unit.alive) yield* unitOrders(content, battle, unit, habit);
   }
+  for (const unit of living(battle, side)) {
+    if (battle.winner !== null) return;
+    if (!unit.alive) continue;
+    if (unit.stats.calls && content.rules.call) yield* callDebts(content, battle, unit, habit);
+    if (unit.stats.swaps && content.rules.swap) yield* changePlaces(content, battle, unit);
+  }
+}
+
+/** A Foreman's call, once enough of what has been fired would hit again. */
+function* callDebts(content, battle, foreman, habit) {
+  const enemies = visibleEnemies(content, battle, foreman.side);
+  const frames = callable(content, battle, foreman);
+  const again = (frame, slot) => Math.max(0, ...enemies.map((enemy) => {
+    const hit = hitChance(content, battle, slot.id, frame, enemy);
+    return hit === null ? 0 : shotValue(content, frame, enemy, slot.id, hit) * content.rules.redlineForce;
+  }));
+  const worth = sum(frames.map(({ frame, slots }) => sum(slots.map((slot) => again(frame, slot))) - 45));
+  if (frames.length < 2 || worth < 60 * frames.length) return;
+  yield { type: 'call', unit: foreman.id };
+  for (const { frame } of frames) if (frame.alive && battle.winner === null) yield* volley(content, battle, frame, habit);
+}
+
+/** Trades places with a linked machine when that saves more than it risks. */
+function* changePlaces(content, battle, unit) {
+  const enemies = visibleEnemies(content, battle, unit.side);
+  if (!enemies.length) return;
+  const { rules } = content;
+  // Losing a machine costs its price as well.
+  const risk = (machine, { q, r }) => {
+    const harm = danger(content, battle, machine, { ...machine, q, r }, enemies);
+    const left = machine.structure + sum(machine.shields) * SHIELD_VALUE;
+    const dear = content.chassis[machine.chassis].cost;
+    return harm < left ? harm * dear / 100 : left + dear * 3;
+  };
+  let best = null;
+  for (const other of linked(content, battle, unit)) {
+    if (swapProblem(content, battle, unit, other)) continue;
+    const saves = risk(other, other) + risk(unit, unit) - risk(other, unit) - risk(unit, other);
+    if (!best || saves > best.saves) best = { with: other.id, saves };
+  }
+  if (best && best.saves > rules.swapCost * 2) yield { type: 'swap', unit: unit.id, with: best.with };
 }
 
 export function playTurn(content, battle, habit) {

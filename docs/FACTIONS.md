@@ -25,6 +25,7 @@ Ugly, rented and insured. Everything has a serial number, including the crew. Ma
 - **Battery.** Unused reactor power is stored for firing, never for movement.
 - **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits 35% harder. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
 - **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit 10% harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
+- **Call in the debt.** Once per battle a Foreman lets every frame within three hexes reload each weapon it has emptied and fire it once more, on the terms of a redline: free, 35% harder, and half the reactor next turn. A frame that had already redlined owes for both.
 - **Pilots: proxies.** Grown, short-lived, numbered. Each has a job title and one petty clause it cares about ("owed eleven minutes' leave"), and its replacement inherits the claim.
 
 *Look:* boxes on two legs. Top-heavy blocks, mismatched arms, chipped orange and bone paint, small warm lamps. Stomps, settles, recoils.
@@ -36,6 +37,7 @@ Not animals and not an army: one appetite with many mouths. Beasts are named for
 - **Mend or brood.** No battery. Unspent power mends flesh at the start of the next turn, though half of every wound is permanent. Near a Knell a beast can feed her instead, and enough power births a Rasp.
 - **Hide.** The first hit each turn decides what the hide hardens against: 40% less damage from that kind until a turn that opens with another. Open with your weakest kind.
 - **Lie dormant.** Instead of crouching, a beast becomes an ore outcrop. It is seen only from two hexes away, mends twice as fast, and a strike does half as much damage again if it has slept since the turn before. It must sleep again before the next one.
+- **Eat.** A destroyed machine leaves a wreck where it fell. A beast that ends its turn on one eats it and mends two points of body for each point the machine cost, the only thing that closes a permanent wound. In a campaign the swarm earns no bounty for a kill; it lives on what it eats.
 - **Lunge.** When a beast is killed, others close by rush the killer and bite for free if they reach it.
 - **Pilots: rhythms.** Not individuals. A rhythm is an instinct the player can hear, carried by whichever beast it is given to. Each was learned from something that hurt the body long ago.
 
@@ -49,6 +51,7 @@ It was built to keep everyone safe and on schedule. It still is. Machines are na
 - **Link.** Machines within four hexes share batteries.
 - **Concert.** Each linked machine that has already hit a target this turn makes the next one's hits 15% harder, up to 45%.
 - **Relay.** Once a turn a machine may fire through a linked one, for a quarter more power.
+- **Swap.** Once a turn a Cirrus trades places with a machine it is linked to, for 30 battery power. Both can still act.
 - **Fold.** Vanish and reappear up to five hexes away on ground your side can see, for battery power. Not after firing or forecasting, and no reactions or regeneration until next turn.
 - **Forecast.** Mark a hex. At your next turn everything within one hex is struck, friend or foe. Both sides see the mark.
 - **Pilots: echoes.** Every machine runs a copy of one mind and speaks only in forecasts. When one dies, the others keep part of what it knew.

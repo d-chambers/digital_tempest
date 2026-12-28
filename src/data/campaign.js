@@ -49,6 +49,8 @@ export const campaign = {
       heal: 0.12, scrap: 0.4,
       // Mutations are not bought: a beast pays for them with what it has eaten (see growth).
       mutates: true,
+      // What an enemy wreck brings for each point it cost, eaten during the battle or from the field afterwards. In place of the bounty.
+      eats: { fresh: 2, scraps: 1 },
       hire: 0.7, wage: 5, span: [30, 46], skill: [40, 56], cap: [64, 80], learn: 1.1,
     },
     imperion: {

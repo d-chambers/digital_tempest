@@ -32,7 +32,7 @@ export function createBattle(content, options) {
   const battle = {
     map: map.id, mission: { type: 'seam', ...options.mission }, ore: 0, visited: [], columns, rows, hexes,
     rng: createRng(options.seed ?? 1),
-    round: 1, first: options.first ?? 0, active: options.first ?? 0, winner: null, units: [], storms: [], events: [], score: [0, 0], seam: offsetToAxial(columns >> 1, rows >> 1),
+    round: 1, first: options.first ?? 0, active: options.first ?? 0, winner: null, units: [], storms: [], wrecks: [], eaten: [], events: [], score: [0, 0], seam: offsetToAxial(columns >> 1, rows >> 1),
   };
   options.squads.forEach((squad, side) => {
     const start = Math.max(0, Math.floor((rows - (squad.length * 2 - 1)) / 2));
@@ -90,7 +90,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
     debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
-    folded: false, relayed: false, fired: false, moved: false, left: false, slept: false, fought: false,
+    folded: false, relayed: false, swapped: false, called: false, fired: false, moved: false, left: false, slept: false, fought: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
@@ -171,7 +171,7 @@ function startTurn(content, battle) {
     unit.fresh = false;
     for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false });
     for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
-    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, fired: false });
+    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, swapped: false, fired: false });
   }
   for (const unit of living(battle, side)) {
     tend(content, battle, unit);
@@ -209,6 +209,25 @@ function dig(content, battle) {
       battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore });
     }
     if (battle.ore >= mission.ore) finish(battle, 0);
+  }
+}
+
+/** What eating the wrecks on a hex would mend. A wreck is the only thing that closes a permanent wound. */
+export const mealAt = (content, battle, hex) => sum(battle.wrecks.filter((wreck) => wreck.q === hex.q && wreck.r === hex.r).map((wreck) => content.chassis[wreck.chassis].cost * content.rules.eatMends));
+
+/** Beasts eat the wrecks they end their turn on. */
+function eat(content, battle, side) {
+  if (!content.rules.eat) return;
+  for (const unit of living(battle, side)) {
+    const meal = unit.faction === 'hive' && !unit.building ? mealAt(content, battle, unit) : 0;
+    if (!meal) continue;
+    const before = unit.structure;
+    unit.ceiling = Math.min(unit.stats.structure, unit.ceiling + meal);
+    unit.structure = Math.min(unit.ceiling, unit.structure + meal);
+    const eaten = battle.wrecks.filter((wreck) => wreck.q === unit.q && wreck.r === unit.r).map((wreck) => wreck.unit);
+    battle.wrecks = battle.wrecks.filter((wreck) => !eaten.includes(wreck.unit));
+    for (const id of eaten) battle.eaten.push({ unit: id, side });
+    battle.events.push({ type: 'eat', unit: unit.id, wrecks: eaten, mended: unit.structure - before });
   }
 }
 
@@ -252,7 +271,7 @@ function recover(content, battle, unit) {
     }
   }
   unit.battery = Math.min(type.battery, unit.battery + spare);
-  unit.reactor = type.reactor - type.upkeep - unit.debt;
+  unit.reactor = Math.max(0, type.reactor - type.upkeep - unit.debt);
   unit.repaying = unit.debt > 0;
   unit.debt = 0;
   if (!unit.folded) unit.shields = spreadShields(content, unit, unit.shields, Math.min(type.shield, sum(unit.shields) + type.regen + mood(content, battle, unit, 'regen')));
@@ -516,6 +535,7 @@ function destroyIfDead(content, battle, unit, by, credit = by) {
   unit.alive = false;
   if (credit.side !== unit.side) credit.kills += 1;
   battle.events.push({ type: 'destroyed', unit: unit.id, by: by.id });
+  if (!unit.building) battle.wrecks.push({ unit: unit.id, chassis: unit.chassis, q: unit.q, r: unit.r });
   if (unit.faction === 'hive' && by.side !== unit.side && by.alive && content.rules.lunge) lunge(content, battle, unit, by);
 }
 
@@ -735,6 +755,30 @@ export function issue(content, battle, command) {
       battle.events.push({ type: 'redline', unit: unit.id });
       return { ok: true };
     }
+    case 'call': {
+      const called = callable(content, battle, unit);
+      if (!called.length) return no(unit.stats.calls && !unit.called ? 'nothing_spent' : 'cannot');
+      unit.called = true;
+      for (const { frame, slots } of called) {
+        for (const slot of slots) Object.assign(slot, { shots: 1, free: true });
+        frame.debt += frame.stats.reactor * content.rules.redlineDebt;
+      }
+      battle.events.push({ type: 'call', unit: unit.id, frames: called.map(({ frame }) => frame.id) });
+      return { ok: true };
+    }
+    case 'swap': {
+      const other = unitById(battle, command.with);
+      const reason = swapProblem(content, battle, unit, other);
+      if (reason) return no(reason);
+      drainBatteries(content, battle, unit, content.rules.swapCost);
+      const [here, there] = [unit, other].map(({ q, r }) => ({ q, r }));
+      Object.assign(unit, there, { swapped: true, moved: true });
+      Object.assign(other, here, { moved: true });
+      battle.events.push({ type: 'swap', unit: unit.id, with: other.id, from: here, to: there });
+      visit(battle, unit);
+      if (battle.winner === null) visit(battle, other);
+      return { ok: true };
+    }
     case 'lane':
       if (unit.faction !== 'caldian' || !content.rules.lane || unit.building) return no('cannot');
       if (![0, 1, 5].includes((command.direction - unit.facing + 6) % 6)) return no('no_shot');
@@ -821,9 +865,25 @@ export function foldProblem(content, battle, unit, to) {
   return sideSees(content, battle, unit.side, place) ? null : 'not_seen';
 }
 
+/** The frames a Foreman's call would reach, each with the weapons it has spent. Empty when it cannot call. */
+export function callable(content, battle, unit) {
+  const { rules } = content;
+  if (!rules.call || !unit.stats.calls || unit.called || battle.round >= rules.maxRounds) return [];
+  return living(battle, unit.side).filter((frame) => !frame.building && distance(frame, unit) <= rules.callRange)
+    .map((frame) => ({ frame, slots: frame.weapons.filter((slot) => slot.shots === 0 && slot.ammo !== 0) })).filter(({ slots }) => slots.length);
+}
+
+/** Why a machine cannot change places with another, or null when it can. */
+export function swapProblem(content, battle, unit, other) {
+  if (!content.rules.swap || !unit.stats.swaps || unit.swapped) return 'cannot';
+  if (!other || !linked(content, battle, unit).includes(other)) return 'no_link';
+  return batteryLeft(content, battle, unit) < content.rules.swapCost ? 'no_energy' : null;
+}
+
 const no = (reason) => ({ ok: false, reason });
 
 function endTurn(content, battle) {
+  eat(content, battle, battle.active);
   if (battle.active === 0) dig(content, battle);
   if (battle.winner !== null) return undefined;
   battle.active = enemyOf(battle.active);

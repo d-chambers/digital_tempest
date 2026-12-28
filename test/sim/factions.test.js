@@ -294,3 +294,85 @@ test('an ambush needs a night asleep, and each sleep is good for one', () => {
   assert.ok(order({ type: 'crouch', unit: a.id }).ok);
   assert.equal(force(), 1);
 });
+
+/** Kills a unit where it stands, by a real shot. */
+function shootDead(order, shooter, target) {
+  target.structure = 0.01;
+  target.shields.fill(0);
+  shooter.stats.aim = 900;
+  assert.ok(order({ type: 'fire', unit: shooter.id, weapon: 0, target: target.id }).ok);
+  assert.equal(target.alive, false);
+}
+
+test('a beast that ends its turn on a wreck eats it, which closes even permanent wounds', () => {
+  const { battle, units: [beast, prey, other], order } = scene([['retch', 4, 4, 0]], [['courier_gun', 5, 4, 3], ['drover', 9, 4, 3]]);
+  battle.round = 1; // too early for reactions
+  shootDead(order, beast, prey);
+  assert.deepEqual(battle.wrecks.map(({ unit, q, r }) => [unit, q, r]), [[prey.id, 5, 4]]);
+  Object.assign(beast, { structure: 100, ceiling: 120, reactor: 99, crouched: false });
+  assert.ok(order({ type: 'step', unit: beast.id, step: 'forward' }).ok);
+  assert.deepEqual([beast.q, beast.r], [5, 4]);
+  assert.equal(battle.wrecks.length, 1);
+  order({ type: 'endTurn' });
+  const meal = content.chassis.courier.cost * content.rules.eatMends;
+  assert.deepEqual([beast.structure, beast.ceiling], [Math.min(120 + meal, 100 + meal), 120 + meal]);
+  assert.deepEqual([battle.wrecks, battle.eaten], [[], [{ unit: prey.id, side: 0 }]]);
+  assert.ok(other.alive);
+});
+
+test('nobody else eats, and a building leaves nothing to eat', () => {
+  const { battle, units: [frame, prey], order } = scene([['drover', 4, 4, 0]], [['retch', 5, 4, 3], ['rasp', 12, 4, 3]]);
+  shootDead(order, frame, prey);
+  Object.assign(frame, { q: 5, r: 4 });
+  order({ type: 'endTurn' });
+  assert.equal(battle.wrecks.length, 1);
+  assert.deepEqual(battle.eaten, []);
+});
+
+test('a Foreman calls in the debt once: every spent weapon near it fires again, and next turn is short of power', () => {
+  const { units: [foreman, near, idle, far, enemy], order } = scene([['foreman', 2, 4, 0], ['drover', 3, 3, 0], ['drover', 1, 5, 0], ['drover', 9, 1, 0]], [['knell', 6, 4, 3]]);
+  assert.equal(order({ type: 'call', unit: foreman.id }).reason, 'nothing_spent');
+  for (const unit of [near, far]) for (const slot of unit.weapons) slot.shots = 0;
+  near.weapons[1].ammo = 0;
+  assert.equal(order({ type: 'call', unit: near.id }).reason, 'cannot');
+  assert.ok(order({ type: 'call', unit: foreman.id }).ok);
+  assert.deepEqual(near.weapons.map(({ shots, free }) => [shots, free]), [[1, true], [0, false], [1, true]]);
+  assert.deepEqual([idle, foreman, far].map((unit) => unit.debt), [0, 0, 0]);
+  assert.ok(far.weapons.every((slot) => slot.shots === 0));
+  const { reactor } = near;
+  assert.ok(order({ type: 'fire', unit: near.id, weapon: 0, target: enemy.id }).ok);
+  assert.equal(near.reactor, reactor);
+  assert.equal(order({ type: 'redline', unit: near.id, weapon: 0 }).reason, 'cannot');
+  passBoth(order);
+  const type = content.chassis.drover;
+  assert.equal(near.reactor, type.reactor - type.upkeep - type.reactor * content.rules.redlineDebt);
+  for (const slot of near.weapons) slot.shots = 0;
+  assert.equal(order({ type: 'call', unit: foreman.id }).reason, 'cannot');
+});
+
+test('a frame that redlined before the call owes for both and never less than nothing', () => {
+  const { units: [foreman, frame], order } = scene([['foreman', 2, 4, 0], ['drover', 3, 3, 0]], [['knell', 9, 4, 3]]);
+  for (const slot of frame.weapons) slot.shots = 0;
+  assert.ok(order({ type: 'redline', unit: frame.id, weapon: 0 }).ok);
+  assert.ok(order({ type: 'call', unit: foreman.id }).ok);
+  passBoth(order);
+  assert.equal(frame.reactor, 0);
+});
+
+test('a Cirrus trades places with a linked machine once a turn, for battery power', () => {
+  const { battle, units: [cirrus, friend, far], order } = scene([['cirrus', 2, 4, 0], ['virga', 5, 4, 2], ['virga', 14, 1, 0]], [['knell', 12, 7, 3]]);
+  const power = batteryLeft(flat, battle, cirrus);
+  assert.equal(order({ type: 'swap', unit: friend.id, with: cirrus.id }).reason, 'cannot');
+  assert.equal(order({ type: 'swap', unit: cirrus.id, with: far.id }).reason, 'no_link');
+  assert.equal(order({ type: 'swap', unit: cirrus.id, with: cirrus.id }).reason, 'no_link');
+  assert.ok(order({ type: 'swap', unit: cirrus.id, with: friend.id }).ok);
+  assert.deepEqual([cirrus.q, cirrus.r, cirrus.facing, friend.q, friend.r, friend.facing], [5, 4, 0, 2, 4, 2]);
+  assert.ok(Math.abs(batteryLeft(flat, battle, cirrus) - (power - content.rules.swapCost)) < 1e-9);
+  assert.equal(order({ type: 'swap', unit: cirrus.id, with: friend.id }).reason, 'cannot');
+  passBoth(order);
+  assert.ok(order({ type: 'swap', unit: cirrus.id, with: friend.id }).ok);
+  for (const unit of [cirrus, friend]) unit.battery = 0;
+  passBoth(order);
+  for (const unit of [cirrus, friend]) unit.battery = 0;
+  assert.equal(order({ type: 'swap', unit: cirrus.id, with: friend.id }).reason, 'no_energy');
+});

@@ -56,7 +56,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: paused });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('This view needs WebGL 2 with floating point pictures');
   const machines = createMachines(gl, { ppu: spritePpu, live });
-  const actors = new Map(), running = new Set(); // machines on screen, and effects being played
+  const actors = new Map(), wrecks = new Map(), running = new Set(); // machines on screen, and effects being played
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
   let now = 0, waiters = [], queue = Promise.resolve(), skipping = false, frame = 0, freed = false, game = 0;
   let levels = [10], level = 0, eye = [0, 0], goal = null;
@@ -219,8 +219,41 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       a.dead = { start: now, look: { tint: [1, 1, 1], show: 1, sink: 0, state: {} } };
       run(DEATH, (t, out) => { a.dead.look = drawDeath({ at: a.at, faction: a.faction, size, seed }, t, out); });
       scene.scorch(a.at, size * 1.3, a.faction === 'imperion' ? 0.5 : 0.95);
-      later(DEATH, () => { if (actors.get(a.id) === a) actors.delete(a.id); });
+      later(DEATH, () => {
+        if (actors.get(a.id) !== a) return;
+        actors.delete(a.id);
+        litter();
+      });
       await wait(0.75);
+    },
+    async eat(e) {
+      const a = actors.get(e.unit);
+      const eaten = e.wrecks.map((id) => wrecks.get(id)).filter(Boolean);
+      for (const wreck of eaten) wreck.eaten = now;
+      if (!a) return;
+      const seed = now;
+      run(1, (t, out) => { drawDust(a.at, seed, t, out); drawFlare(middle(a), [0.45, 0.9, 0.12], 3.5, t, out); });
+      await wait(0.6);
+    },
+    async call(e) {
+      const by = actors.get(e.unit), frames = e.frames.map((id) => actors.get(id)).filter(Boolean);
+      if (by) run(1.1, (t, out) => out.effects.push({ kind: 'wave', at: by.at, size: 32, colour: [1, 0.45, 0.08], lit: [t * 34, 0, 0, 0], power: 0.9 * Math.max(0, 1 - t) }));
+      await wait(0.35);
+      for (const a of frames) run(1, (t, out) => drawFlare(middle(a), [1, 0.25, 0.03], 5, t, out));
+      await wait(0.5);
+    },
+    async swap(e, seen) {
+      const pair = [e.unit, e.with].map((id) => actors.get(id)).filter(Boolean);
+      for (const a of pair) { const { at } = a, size = sizeOf(a); run(0.45, (t, out) => drawFold(at, size, t, out)); a.fade = -1; }
+      await wait(0.3);
+      for (const [id, hex] of [[e.unit, e.to], [e.with, e.from]]) {
+        actors.delete(id);
+        const unit = seen.get(id);
+        if (!unit) continue;
+        const b = enter(unit, place(hex)), size = sizeOf(b);
+        run(0.45, (t, out) => drawFold(b.at, size, t, out));
+      }
+      await wait(0.45);
     },
     async feedback(e) { const a = actors.get(e.unit); if (!a) return; run(0.9, (t, out) => { drawFlare(middle(a), [0.35, 0.7, 1], sizeOf(a) * 2.2, t, out); out.effects.push({ kind: 'wave', at: a.at, size: 26, colour: [0.2, 0.55, 0.9], lit: [t * 34, 0, 0, 0], power: 0.8 * Math.max(0, 1 - t / 0.8) }); }); await wait(0.35); },
     async discharge(e) { const a = actors.get(e.unit), by = actors.get(e.by); if (!a) return; run(0.35, (t, out) => drawArc(by ? middle(by) : add(middle(a), [0, 6, 0]), middle(a), 5, t, out)); await wait(0.2); },
@@ -228,6 +261,19 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     async redline(e) { const a = actors.get(e.unit); if (!a) return; run(1, (t, out) => drawFlare(middle(a), [1, 0.2, 0.03], 5, t, out)); await wait(0.3); },
   };
   const drawAt = run;
+
+  /** Leaves a burnt shell wherever the battle has a wreck and nothing is dying there any more, and clears away the eaten ones. */
+  function litter() {
+    const lying = new Map(battle.wrecks?.map((wreck) => [wreck.unit, wreck]) ?? []);
+    for (const id of wrecks.keys()) if (!lying.has(id) && !wrecks.get(id).eaten) wrecks.delete(id);
+    for (const [id, wreck] of lying) {
+      if (wrecks.has(id) || actors.get(id)) continue;
+      const sprites = machines.of(wreck.chassis), { faction } = content.chassis[wreck.chassis], { radius } = sprites.model.body, unit = battle.units.find((each) => each.id === id);
+      const { tint, state } = drawDeath({ at: [0, 0, 0], faction, size: radius[0], seed: 1 }, DEATH, { lights: [], effects: [] });
+      const turn = facingTurn(unit?.facing ?? 0);
+      wrecks.set(id, { sprites, at: add(place(wreck), [0, -radius[1] * (faction === 'hive' ? 0.45 : 1), 0]), tint: tint.map((v) => v * 0.55), faction, own: unit?.side === me, state: { turn, aim: turn + 0.7, travelled: null, time: 0, crouched: false, ...state }, eaten: null });
+    }
+  }
 
   function settle(seen) {
     for (const a of [...actors.values()]) {
@@ -240,6 +286,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       Object.assign(a, { unit, face: facingTurn(unit.facing) });
     }
     for (const unit of seen.values()) if (!actors.has(unit.id)) enter(unit);
+    litter();
   }
 
   function play(events, units) {
@@ -257,7 +304,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   function setBattle(next, units = []) {
     battle = next;
     game += 1;
-    actors.clear(); running.clear();
+    actors.clear(); running.clear(); wrecks.clear();
     waiters.splice(0).forEach((w) => w.resolve());
     shift = [-(battle.columns >> 1), -((battle.rows >> 1) & ~1)];
     const { rules } = content, cells = [], apart = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
@@ -374,6 +421,11 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     scene.setView(view);
     const out = { lights: [], effects: [] }, rings = [], bars = [], units = [];
     for (const e of running) if (now >= e.start) e.draw(now - e.start, out);
+    for (const [id, wreck] of wrecks) {
+      const gone = wreck.eaten === null ? 0 : Math.min(1, (now - wreck.eaten) / 0.8);
+      if (gone === 1) { wrecks.delete(id); continue; }
+      units.push({ sprites: wreck.sprites, at: add(wreck.at, [0, -2 * gone, 0]), state: wreck.state, team: wreck.own ? PAINT[wreck.faction] : ENEMY_PAINT, tint: wreck.tint, show: 1 - gone });
+    }
     for (const a of actors.values()) {
       const { unit, model } = a, own = unit.side === me, type = content.chassis[unit.chassis], state = stateOf(a), at = standing(a), { mounts } = model;
       units.push({ sprites: a.sprites, at, state, team: own ? PAINT[a.faction] : ENEMY_PAINT, tint: a.dead?.look.tint ?? a.tint, show: a.show * (a.dead?.look.show ?? 1) });

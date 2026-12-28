@@ -15,7 +15,7 @@ Every machine needs a job that no other in its faction does as well, and a reaso
 | `breaker` | Close assault | Wide shoulders behind a door-like front plate, one huge ram | **Pile ram:** a heavy blow at one hex |
 | `steeplejack` | Long-range marksman | Tall splayed legs, one very long barrel | **Plumb line:** no loss of accuracy with distance when it has not moved |
 | `overburden` | Heavy line and siege | Four-square and slab-sided, guns on both shoulders | **Tithe battery:** a much larger store of power |
-| `foreman` | Late super-heavy | A walking chapel of industry, with chimneys, bell and balcony | **Muster bell:** neighbours react more accurately |
+| `foreman` | Late super-heavy | A walking chapel of industry, with chimneys, bell and balcony | **Muster bell:** neighbours react more accurately. The Foreman itself can call in the debt |
 
 ## Hiveswarm: named for noises
 
@@ -35,7 +35,7 @@ Every machine needs a job that no other in its faction does as well, and a reaso
 | Id | Role | Silhouette | Signature |
 |---|---|---|---|
 | `scud` | Scout | A single small blade, tilted | **Slipstream:** folding costs little |
-| `cirrus` | Light | A thin pair of swept wings on a short mast | **Long thread:** links reach farther |
+| `cirrus` | Light | A thin pair of swept wings on a short mast | **Long thread:** links reach farther. The Cirrus itself can swap places with a linked machine |
 | `pileus` | Long-range relay | A small cap high on a very tall needle | **Clear air:** relayed shots cost nothing extra |
 | `virga` | Medium | The existing model | **Rainshadow:** feedback does not reach it |
 | `stratus` | Support | A broad flat slab, very low, barely clear of the ground | **Overcast:** restores neighbours' Eyes |
