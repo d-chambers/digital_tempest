@@ -35,7 +35,7 @@ Not animals and not an army: one appetite with many mouths. Beasts are named for
 
 - **Mend or brood.** No battery. Unspent power mends flesh at the start of the next turn, though half of every wound is permanent. Near a Knell a beast can feed her instead, and enough power births a Rasp.
 - **Hide.** The first hit each turn decides what the hide hardens against: 40% less damage from that kind until a turn that opens with another. Open with your weakest kind.
-- **Lie dormant.** Instead of crouching, a beast becomes an ore outcrop. It is seen only from two hexes away, mends twice as fast, and a strike does half as much damage again if it has slept since the turn before.
+- **Lie dormant.** Instead of crouching, a beast becomes an ore outcrop. It is seen only from two hexes away, mends twice as fast, and a strike does half as much damage again if it has slept since the turn before. It must sleep again before the next one.
 - **Lunge.** When a beast is killed, others close by rush the killer and bite for free if they reach it.
 - **Pilots: rhythms.** Not individuals. A rhythm is an instinct the player can hear, carried by whichever beast it is given to. Each was learned from something that hurt the body long ago.
 

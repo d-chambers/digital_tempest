@@ -61,15 +61,16 @@ export function changeCost(ctx, state, machine, gear) {
   return { credits: Math.round(more * faction.price * (more < 0 ? faction.scrap : 1)), growth: 0 };
 }
 
-/** A machine's gear with everything gone but its cheapest weapon. */
-export function strippedGear(ctx, machine) {
-  const [least] = machine.weapons.filter(Boolean).sort((a, b) => partCost(ctx, a) - partCost(ctx, b));
-  const keep = machine.weapons.indexOf(least);
-  return { weapons: machine.weapons.map((id, mount) => (mount === keep ? id : null)), devices: [] };
+/** The least a machine can carry: one weapon, the cheapest it has or could have. */
+export function strippedGear(ctx, state, machine) {
+  const { mounts } = ctx.content.chassis[machine.chassis];
+  const [least] = mounts.flatMap((_, mount) => [machine.weapons[mount], ...weaponsFor(ctx, state, machine.chassis, mount).map((weapon) => weapon.id).filter((id) => unlocked(ctx, state, id))]
+    .filter(Boolean).map((id) => ({ id, mount }))).sort((a, b) => partCost(ctx, a.id) - partCost(ctx, b.id));
+  return { weapons: mounts.map((_, mount) => (mount === least.mount ? least.id : null)), devices: [] };
 }
 
 /** What stripping a machine brings in. */
-export const stripValue = (ctx, state, machine) => Math.max(0, -changeCost(ctx, state, machine, strippedGear(ctx, machine)).credits);
+export const stripValue = (ctx, state, machine) => Math.max(0, -changeCost(ctx, state, machine, strippedGear(ctx, state, machine)).credits);
 
 /** Why this gear cannot go on this machine, or null. */
 export function gearProblem(ctx, state, machine, gear) {

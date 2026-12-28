@@ -15,8 +15,13 @@ export function createMachines(gl, { ppu = SPRITE_PPU, live = ppu !== SPRITE_PPU
     ppu,
     of(chassis) {
       const model = models[chassis] ?? standin;
-      if (!sets.has(model.id)) sets.set(model.id, !live && index[model.id] ? createBaked(gl, model, budget) : createSprites(gl, model, { ppu }));
+      if (!sets.has(model.id)) sets.set(model.id, !live && index[model.id] ? createBaked(gl, model, budget, ppu) : createSprites(gl, model, { ppu }));
       return sets.get(model.id);
+    },
+    /** Lets go of every machine that is not one of these chassis. */
+    keep(kinds) {
+      const ids = new Set([...kinds].map((chassis) => (models[chassis] ?? standin).id));
+      for (const [id, s] of sets) if (!ids.has(id)) { s.free(); sets.delete(id); }
     },
     /** Resolves when every picture asked for so far is there. */
     ready: () => Promise.all([...sets.values()].map((s) => s.ready())),

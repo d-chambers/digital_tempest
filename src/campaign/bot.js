@@ -39,7 +39,7 @@ export function manage(ctx, state) {
       const worst = [...state.machines].sort((a, b) => pointsOf(ctx, a) * a.structure - pointsOf(ctx, b) * b.structure)[0];
       if (!state.pilots.length && does({ type: 'sell', machine: worst.id })) continue;
       // The last one can still give up its gear.
-      if (!state.pilots.length && stripValue(ctx, state, worst) > 0 && does({ type: 'fit', machine: worst.id, ...strippedGear(ctx, worst) })) continue;
+      if (!state.pilots.length && stripValue(ctx, state, worst) > 0 && does({ type: 'fit', machine: worst.id, ...strippedGear(ctx, state, worst) })) continue;
     }
     break;
   }

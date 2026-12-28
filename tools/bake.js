@@ -71,7 +71,7 @@ const server = http.createServer(async (request, response) => {
       else if (id === 'failed') finish.reject(new Error(body.toString()));
       else if (ids.includes(id)) await store(id, name, body);
       response.end();
-    } else if (pathname === '/') response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><script type="module" src="/src/art/bake.js"></script>');
+    } else if (pathname === '/') response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><script>onerror = (message) => fetch("/bake/failed", { method: "PUT", body: message });</script><script type="module" src="/src/art/bake.js"></script>');
     else if (/^\/src\/art\/[\w/]+\.js$/.test(pathname)) response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(await readFile(path.join(ROOT, pathname)));
     else if (pathname === '/assets/sprites/index.json') response.end('{}');
     else response.writeHead(404).end();
@@ -80,7 +80,7 @@ const server = http.createServer(async (request, response) => {
 await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
 const profile = await mkdtemp(path.join(os.tmpdir(), 'bake-'));
 const chrome = spawn(browser(), ['--headless=new', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-first-run', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/?ids=${ids.join(',')}`], { stdio: 'ignore' });
-const gone = new Promise((resolve) => { chrome.once('exit', resolve); });
+const gone = new Promise((resolve) => { chrome.once('exit', resolve); chrome.once('error', resolve); });
 gone.then(() => finish.reject(new Error('The browser closed before it was done.')));
 chrome.once('error', finish.reject);
 try { await finished; } finally { chrome.kill(); await gone; server.close(); server.closeAllConnections(); await rm(profile, { recursive: true, force: true, maxRetries: 5 }); }

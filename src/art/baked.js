@@ -2,7 +2,7 @@
 // it is there, the nearest picture that is ready stands in. The least recently used leave the graphics card.
 import { texture } from './gl.js';
 import { frameBytes, unpackFrame } from './pack.js';
-import { SHADOW_SIZE, TURNS } from './sprites.js';
+import { SHADOW_SIZE, TURNS, createSprites } from './sprites.js';
 
 const HOME = new URL('../../assets/sprites/', import.meta.url);
 /** Which machines are baked: { id: { bytes, hash } }. Empty when nothing is. */
@@ -11,24 +11,26 @@ export const index = await fetch(new URL('index.json', HOME)).then((r) => (r.ok 
 /** What all baked sprites of one view may keep on the graphics card. */
 export const createBudget = (limit = 192e6) => ({ limit, bytes: 0, live: new Set() });
 
-export function createBaked(gl, model, budget) {
+/** @param ppu the scale to draw at from the model, should the file be missing or damaged */
+export function createBaked(gl, model, budget, ppu) {
   const chunks = new Map(), sprites = new Map(), stats = { count: 0, bytes: 0, file: index[model.id].bytes };
-  let file = null, head = null, busy = 0, freed = false;
+  let file = null, head = null, busy = 0, freed = false, drawn = null;
   const idle = [];
   const track = (promise) => { busy++; return promise.finally(() => { if (--busy === 0) idle.splice(0).forEach((f) => f()); }); };
 
-  const opened = track(fetch(new URL(`${model.id}.bin`, HOME)).then((r) => { if (!r.ok) throw new Error(`No sprites for ${model.id}`); return r.arrayBuffer(); }).then((b) => {
+  const fail = (error) => { if (freed || drawn) return; console.warn(`Drawing ${model.id} from its model:`, error.message); drawn = createSprites(gl, model, { ppu }); };
+
+  track(fetch(new URL(`${model.id}.bin`, HOME)).then((r) => { if (!r.ok) throw new Error(`No sprites for ${model.id}`); return r.arrayBuffer(); }).then((b) => {
     const n = new DataView(b).getUint32(0, true);
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
     file = new Uint8Array(b, 4 + n);
-  }));
-  opened.catch((e) => console.error(e.message));
+  }).catch(fail));
 
   function want(chunk) {
     if (chunks.has(chunk)) return chunks.get(chunk);
     chunks.set(chunk, null);
     const [start, size] = head.chunks[chunk];
-    track(new Response(new Blob([file.subarray(start, start + size)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then((b) => { chunks.set(chunk, new Uint8Array(b)); }));
+    track(new Response(new Blob([file.subarray(start, start + size)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then((b) => { chunks.set(chunk, new Uint8Array(b)); }).catch(fail));
     return null;
   }
 
@@ -57,6 +59,7 @@ export function createBaked(gl, model, budget) {
     model, stats,
     /** The sprite, or the closest one ready, or null while the file is still loading. */
     get(part, turn, pose) {
+      if (drawn) return drawn.get(part, turn, pose);
       if (!head) return null;
       const exact = at(`${part}|${turn}|${pose}`);
       if (exact) return exact;
@@ -66,6 +69,6 @@ export function createBaked(gl, model, budget) {
     },
     /** Resolves when nothing asked for so far is still on its way. */
     ready: () => (busy ? new Promise((resolve) => { idle.push(resolve); }) : Promise.resolve()),
-    free() { freed = true; [...sprites.values()].forEach((s) => s.free()); chunks.clear(); },
+    free() { freed = true; drawn?.free(); [...sprites.values()].forEach((s) => s.free()); chunks.clear(); },
   };
 }

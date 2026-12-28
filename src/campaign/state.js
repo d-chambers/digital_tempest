@@ -266,7 +266,7 @@ function comeHome(ctx, state, { unit, machine, pilot }, won) {
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
     line.after = machine.structure;
     // Nobody learns from a battle they left without doing anything.
-    if (unit.left && !kills && !won) return line;
+    if (unit.left && !unit.fought) return line;
     machine.growth += growth.survive + kills * growth.kill;
     machine.missions += 1;
     machine.kills += kills;

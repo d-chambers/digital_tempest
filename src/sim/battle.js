@@ -90,7 +90,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
     debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
-    folded: false, relayed: false, fired: false, moved: false, left: false, slept: false,
+    folded: false, relayed: false, fired: false, moved: false, left: false, slept: false, fought: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
@@ -592,7 +592,8 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   // A lunge's bite is pure rage and costs nothing.
   if (reaction !== 'lunge') pay(content, battle, unit, reaction === null ? shotCost(content, battle, unit, slot, via) : answerCost(content, battle, unit, slot));
   const force = forceOf(content, battle, unit, slot, target, reaction);
-  if (unit.faction === 'hive') unit.crouched = false;
+  if (unit.faction === 'hive') Object.assign(unit, { crouched: false, slept: false });
+  unit.fought = true;
   if (reaction === null) {
     unit.fired = true;
     slot.shots -= 1;
@@ -697,6 +698,7 @@ export function issue(content, battle, command) {
       if (unit.reactor < type.crouch) return no('no_energy');
       unit.reactor -= type.crouch;
       unit.crouched = !unit.crouched;
+      unit.slept = false;
       unit.lane = null;
       battle.events.push({ type: 'crouch', unit: unit.id, crouched: unit.crouched });
       return { ok: true };

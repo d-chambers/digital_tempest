@@ -277,3 +277,20 @@ test('borrowed shots and covered lanes hit harder', () => {
   assert.equal(forceOf(flat, battle, a, slot, b, 'return'), content.rules.laneForce);
   assert.equal(forceOf(flat, battle, a, slot, b), 1);
 });
+
+test('an ambush needs a night asleep, and each sleep is good for one', () => {
+  const { battle, units: [a, b], order } = scene([['rasp', 5, 4, 0]], [['hum', 6, 4, 3]]);
+  const [slot] = a.weapons;
+  const force = () => forceOf(content, battle, a, slot, b);
+  for (const each of b.weapons) each.react = false;
+  assert.ok(order({ type: 'crouch', unit: a.id }).ok);
+  assert.equal(force(), 1);
+  order({ type: 'endTurn' });
+  order({ type: 'endTurn' });
+  assert.ok(a.alive && a.crouched);
+  assert.equal(force(), content.rules.ambush);
+  assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).ok);
+  a.reactor = 99;
+  assert.ok(order({ type: 'crouch', unit: a.id }).ok);
+  assert.equal(force(), 1);
+});

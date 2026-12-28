@@ -91,7 +91,8 @@ function command(order) {
   const result = issue(content, battle, order);
   if (!result.ok) say(REASONS[result.reason] ?? result.reason, '#ff8a70');
   drain();
-  if (result.ok) keepBattle(battle);
+  // The enemy's turn is saved as a whole: taken up again, it is thought through from its start and comes out the same.
+  if (result.ok && (battle.active === ME || order.type === 'endTurn')) keepBattle(battle);
   refresh();
   return result.ok;
 }

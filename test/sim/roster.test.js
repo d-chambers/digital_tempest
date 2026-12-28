@@ -68,6 +68,17 @@ test('a thrifty pilot pays less for every shot and reaction', () => {
   for (const cost of [shotCost, answerCost]) assert.ok(Math.abs(cost(content, battle, a, a.weapons[0]) - cost(content, battle, b, b.weapons[0]) * 0.9) < 1e-9);
 });
 
+test('a thrifty pilot’s shot really leaves more power', () => {
+  const spent = [0, -0.1].map((energyCost) => {
+    const { battle, units: [a, b], order } = scene([[bare('drover', { pilot: { mods: energyCost ? [{ energyCost }] : [] } }), 2, 4, 0]], [['drover', 6, 4, 3]]);
+    for (const slot of b.weapons) slot.react = false;
+    const before = a.reactor + a.battery;
+    assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).ok);
+    return before - a.reactor - a.battery;
+  });
+  assert.ok(Math.abs(spent[1] - spent[0] * 0.9) < 1e-9 && spent[0] > 0, String(spent));
+});
+
 test('a pilot trait counts only while its condition holds', () => {
   const pilot = { mods: [{ when: 'alone', gunnery: 50 }] };
   const { battle, units: [a, friend, foe] } = scene([[bare('drover', { pilot }), 2, 4, 0], ['drover', 3, 5, 0]], [['drover', 10, 4, 3]]);
@@ -203,11 +214,23 @@ test('missions end when their task is done, or when time runs out', () => {
   const calm = (mission, mine = [['drover', 2, 4, 0]], theirs = [['drover', 13, 4, 3]]) => scene(mine, theirs, { mission });
   const wait = ({ battle, order }) => { for (let i = 0; i < 99 && battle.winner === null; i++) order({ type: 'endTurn' }); return battle; };
   assert.equal(wait(calm({ type: 'survive', rounds: 5 })).round, 6);
+  // Both sides get as many turns, whoever begins.
+  for (const first of [0, 1]) {
+    const { battle, order } = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { mission: { type: 'survive', rounds: 3 }, first });
+    const turns = [0, 0];
+    while (battle.winner === null) { turns[battle.active] += 1; order({ type: 'endTurn' }); }
+    assert.equal(battle.winner, 0);
+    assert.ok(turns[0] > 0 && turns[0] === turns[1], String(turns));
+  }
   const mineMap = { ...map, ore: [{ q: 2, r: 4 }] };
   const dig = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 30 } });
   assert.equal(wait(dig).winner, 0);
   assert.equal(dig.battle.ore, 30);
   assert.equal(wait(calm({ type: 'mine', ore: 30, maxRounds: 6 })).winner, 1);
+  // Ore counts at the end of the very turn a machine stands on it, also in the last round.
+  const late = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 1, maxRounds: 1 } });
+  late.order({ type: 'endTurn' });
+  assert.equal(late.battle.winner, 0);
   const look = calm({ type: 'recon', sites: [{ q: 3, r: 4 }] });
   look.order({ type: 'step', unit: 'a1', step: 'forward' });
   assert.equal(look.battle.winner, 0);

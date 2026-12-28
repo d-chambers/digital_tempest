@@ -99,7 +99,7 @@ function gallery() {
   $('walk').onclick = () => { const u = now(); for (const f of [u.facing, u.facing + 2, u.facing + 4]) { const [q, r] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]][f % 6]; const to = { q: u.q + q, r: u.r + r }; Object.assign(u, to, { facing: f % 6 }); play([{ type: 'step', unit: u.id, ...to, facing: u.facing }]); } };
   $('fire').onclick = () => play([hit(now(), list[(chosen + 1) % list.length], WEAPON[content.chassis[now().chassis].faction])]);
   $('sleep').onclick = () => { now().crouched = !now().crouched; play([{ type: 'crouch', unit: now().id, crouched: now().crouched }]); };
-  $('die').onclick = () => { const u = now(); view.play([{ type: 'destroyed', unit: u.id }], list.filter((x) => x !== u)); play([]); };
+  $('die').onclick = () => { const u = now(); view.play([{ type: 'destroyed', unit: u.id }], list.filter((x) => x !== u)); setTimeout(() => play([]), 2500); };
   show('caldian');
 }
 window.sample.ready = true;

@@ -38,6 +38,8 @@ import { CAMERA, HEX, ROW, dot, hexCentre, toWorld } from './view.js';
 const OWN = '#E8E2D4', ENEMY = '#FF4A6A', DANGER = '#FF4A6A', MARGIN = 3;
 /** Extra rows under the map: high ground is drawn further up, and would show its cut edge. */
 const BELOW = 4;
+/** Thrown to stop the animations of a battle that is no longer shown. */
+const OVER = Symbol('over');
 /** Paint for your machines and for the enemy's. */
 const PAINT = { caldian: [0.7, 0.165, 0.018], hive: [0.42, 0.27, 0.05], imperion: [0.12, 0.34, 0.42] }, ENEMY_PAINT = [0.5, 0.022, 0.05];
 const NEIGHBOURS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
@@ -71,8 +73,13 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
 
   // ---- Clock
 
-  /** Resolves after that much battle time. */
-  const wait = (seconds) => new Promise((resolve) => { waiters.push({ at: now + (skipping ? 0 : seconds), resolve }); });
+  /** Resolves after that much battle time. Rejects with OVER when another battle has begun since, so that nothing goes on into it. */
+  function wait(seconds) {
+    const mine = game;
+    if (skipping || freed) return Promise.resolve();
+    return new Promise((resolve, reject) => { waiters.push({ at: now + seconds, resolve: () => (mine === game ? resolve() : reject(OVER)) }); });
+  }
+  const later = (seconds, action) => { wait(seconds).then(action, () => {}); };
   const run = (seconds, draw) => { const e = { start: now, seconds, draw }; running.add(e); return e; };
 
   function step(dt) {
@@ -203,7 +210,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
         if (splash) { const colour = faction === 'hive' ? [0.9, 0.55, 0.1] : [1, 0.42, 0.12]; run(1.8, (t, out) => drawBlast(splash, colour, 2.6, seed, t, out)); scene.scorch(splash, 5, 0.55); } else if (miss) run(0.9, (t, out) => drawMiss(miss, seed, t, out));
         await wait(struck ? 0.32 : 0.22);
       }
-      if (source) { const { attack } = source; wait(0.6).then(() => { if (source.attack === attack) source.attack = null; source.lean = null; }); }
+      if (source) { const { attack } = source; later(0.6, () => { if (source.attack === attack) source.attack = null; source.lean = null; }); }
     },
     async destroyed(e) {
       const a = actors.get(e.unit);
@@ -212,7 +219,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       a.dead = { start: now, look: { tint: [1, 1, 1], show: 1, sink: 0, state: {} } };
       run(DEATH, (t, out) => { a.dead.look = drawDeath({ at: a.at, faction: a.faction, size, seed }, t, out); });
       scene.scorch(a.at, size * 1.3, a.faction === 'imperion' ? 0.5 : 0.95);
-      wait(DEATH).then(() => { if (actors.get(a.id) === a) actors.delete(a.id); });
+      later(DEATH, () => { if (actors.get(a.id) === a) actors.delete(a.id); });
       await wait(0.75);
     },
     async feedback(e) { const a = actors.get(e.unit); if (!a) return; run(0.9, (t, out) => { drawFlare(middle(a), [0.35, 0.7, 1], sizeOf(a) * 2.2, t, out); out.effects.push({ kind: 'wave', at: a.at, size: 26, colour: [0.2, 0.55, 0.9], lit: [t * 34, 0, 0, 0], power: 0.8 * Math.max(0, 1 - t / 0.8) }); }); await wait(0.35); },
@@ -241,7 +248,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     queue = queue.then(async () => {
       for (const e of list) { if (mine !== game) return; if (Object.hasOwn(ACTS, e.type)) await ACTS[e.type](e, seen, dying); }
       if (mine === game) settle(seen);
-    }).catch((error) => console.error('Battle view:', error));
+    }).catch((error) => { if (error !== OVER) console.error('Battle view:', error); });
     return queue;
   }
 
@@ -269,7 +276,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     resize(true);
     scene.setGround(ground);
     camera.fit();
-    for (const u of [...(battle.units ?? []), ...units]) machines.of(u.chassis); // start loading
+    const kinds = new Set([...(battle.units ?? []), ...units].map((u) => u.chassis));
+    machines.keep(kinds);
+    for (const chassis of kinds) machines.of(chassis); // start loading
     settle(new Map(units.map((u) => [u.id, { ...u }])));
     for (const a of actors.values()) a.show = 1;
     setMarks({});
@@ -369,10 +378,10 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const { unit, model } = a, own = unit.side === me, type = content.chassis[unit.chassis], state = stateOf(a), at = standing(a), { mounts } = model;
       units.push({ sprites: a.sprites, at, state, team: own ? PAINT[a.faction] : ENEMY_PAINT, tint: a.dead?.look.tint ?? a.tint, show: a.show * (a.dead?.look.show ?? 1) });
       if (a.dead || a.show < 0.5) continue;
-      const share = type.shield && unit.shields?.length ? (type.arcs === 1 ? Array(6).fill(unit.shields[0] / type.shield) : unit.shields.map((v) => v / (type.shield / 3))) : [0, 0, 0, 0, 0, 0];
+      const full = (unit.stats ?? type).shield, share = full && unit.shields?.length ? (type.arcs === 1 ? Array(6).fill(unit.shields[0] / full) : unit.shields.map((v) => v / (full / 3))) : [0, 0, 0, 0, 0, 0];
       const chosen = unit.id === marks.selected;
       rings.push({ kind: 'ring', at: a.at, size: HEX * 0.6, hit: [turnAngle(a.turn), 0, 0], colour: linear(own ? OWN : ENEMY), power: 0.95, arcs: share, lit: [chosen ? 1 : 0, own ? 0 : 1, type.shield ? type.arcs : 0, 0] });
-      if (showBars) bars.push({ kind: 'bar', at: add(at, [0, model.body.centre * 2 + 1.2, 0]), size: 1, colour: own ? [0.75, 0.68, 0.52] : [0.95, 0.07, 0.13], power: Math.max(0, unit.structure / type.structure) });
+      if (showBars) bars.push({ kind: 'bar', at: add(at, [0, model.body.centre * 2 + 1.2, 0]), size: 1, colour: own ? [0.75, 0.68, 0.52] : [0.95, 0.07, 0.13], power: Math.max(0, unit.structure / (unit.stats ?? type).structure) });
       if (unit.crouched && a.faction === 'hive') continue;
       for (const lamp of mounts.lamps ?? []) { const p = fitting(a, lamp, state), k = (lamp.flicker ? 1 + 0.15 * Math.sin(now * 5 + a.at[0]) : 1) * (state.glow ?? 1); out.lights.push({ at: p, colour: lamp.colour.map((v) => v * k), reach: lamp.reach }); if (lamp.halo) out.effects.push({ kind: 'glow', at: p, size: lamp.halo, colour: lamp.colour.map((v) => v / Math.max(...lamp.colour)), power: 0.16 * k }); }
       for (const s of mounts.stacks ?? []) out.effects.push({ kind: 'smoke', at: fitting(a, s, state), size: s.size ?? 0.85, colour: [0.07, 0.068, 0.07], age: now * 1.2, seed: s.at[0] * 5 + a.at[0], power: 0.34 });
@@ -391,7 +400,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     /** Drawing asks for pictures, and a machine's file must be open before it can say which it lacks. */
     async ready() { for (let i = 0; i < 4; i++) { draw(); await machines.ready(); } },
     machines, gl,
-    free() { freed = true; cancelAnimationFrame(frame); listeners.abort(); ground?.free(); scene?.free(); machines.free(); },
+    free() { freed = true; game += 1; waiters.splice(0).forEach((w) => w.resolve()); cancelAnimationFrame(frame); listeners.abort(); ground?.free(); scene?.free(); machines.free(); },
   };
   const listeners = new AbortController();
   if (controls) {
