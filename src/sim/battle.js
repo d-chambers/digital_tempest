@@ -89,7 +89,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, named: pilot.named ?? null, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
-    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
+    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, guarding: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
     folded: false, relayed: false, swapped: false, called: false, fired: false, moved: false, left: false, slept: false, fought: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
@@ -298,6 +298,19 @@ function breakStorm(content, battle, storm) {
     harm(content, battle, unit, storm.weapon, sideFacing(unit, from), 1, unitById(battle, storm.unit));
   }
   checkEnd(battle);
+}
+
+/** How a unit shares out its shields to face these enemies: most toward the near ones, or forward when there are none. */
+export function shieldsToward(unit, enemies) {
+  if (!enemies.length) return [2, 2, 1, 1, 1, 2];
+  const weights = Array(6).fill(0.12);
+  for (const enemy of enemies) weights[sideFacing(unit, enemy)] += 1 / Math.max(3, distance(unit, enemy));
+  return weights;
+}
+
+/** Turns the shields of a unit told to keep doing so. */
+function keepGuard(content, battle, unit) {
+  if (unit.guarding) unit.shields = spreadShields(content, unit, shieldsToward(unit, visibleEnemies(content, battle, unit.side)));
 }
 
 /** Shares `total` (by default what the unit has) between the six sides by weight, never above the limit for one side. */
@@ -723,7 +736,13 @@ export function issue(content, battle, command) {
       battle.events.push({ type: 'crouch', unit: unit.id, crouched: unit.crouched });
       return { ok: true };
     case 'shields':
+      unit.guarding = false;
       unit.shields = spreadShields(content, unit, command.weights);
+      battle.events.push({ type: 'shields', unit: unit.id });
+      return { ok: true };
+    case 'guard': // keep the shields toward the enemy at the end of every turn
+      unit.guarding = command.on;
+      keepGuard(content, battle, unit);
       battle.events.push({ type: 'shields', unit: unit.id });
       return { ok: true };
     case 'reactions':
@@ -886,6 +905,7 @@ function endTurn(content, battle) {
   eat(content, battle, battle.active);
   if (battle.active === 0) dig(content, battle);
   if (battle.winner !== null) return undefined;
+  for (const unit of living(battle, battle.active)) keepGuard(content, battle, unit);
   battle.active = enemyOf(battle.active);
   if (battle.active === battle.first) battle.round += 1;
   if (battle.mission.type === 'survive' && battle.round > battle.mission.rounds) return finish(battle, 0);

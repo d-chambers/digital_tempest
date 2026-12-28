@@ -213,7 +213,7 @@ export const content = {
     mend: true, mendRate: 0.5, mendMax: 40, hide: true, hideShare: 0.6, dormant: true, dormantSeen: 2, ambush: 1.5, sleepMends: 2, lungeBites: true, lunge: true, lungeRange: 3, lungeSteps: 2,
     brood: true, broodCost: 150, broodRange: 4, broodChild: 'rasp', sideLimit: 10,
     // What a wreck mends, for each point the machine cost.
-    eat: true, eatMends: 2,
+    eat: true, eatMends: 1,
     // Imperion
     link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 40,
   },

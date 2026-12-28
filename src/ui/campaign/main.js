@@ -260,7 +260,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
         ...weaponsFor(ctx, state, machine.chassis, mount).map((weapon) => h('option', { value: weapon.id, selected: weapon.id === now, disabled: locks(weapon.id) && weapon.id !== now },
           `${weapon.name}${weapon.id === now ? '' : locks(weapon.id) ? ` (from ${words().ranks[unlockRank(ctx, weapon.id)]})` : ` (${costText(machine, { weapons: with_(weapon.id), devices: machine.devices })})`}`))];
       return h('label', { class: 'fit' }, h('span', { class: 'dim' }, `Size ${size} mount`), h('span', { class: 'stack tight' }, h('select', { onchange: (event) => act({ type: 'fit', machine: machine.id, weapons: with_(event.target.value || null) }) }, options),
-        now ? h('span', { class: 'small dim' }, weaponText(content.weapons[now])) : null));
+        now ? h('span', { class: 'small dim' }, weaponText(content.weapons[now])) : null,
+        now && locks(now) ? h('span', { class: 'small bad' }, `If you take this off, you can’t get another until you are ${words().ranks[unlockRank(ctx, now)]}.`) : null));
     });
     const devices = devicesFor(ctx, state, machine.chassis).map((device) => {
       const has = machine.devices.includes(device.id);
@@ -287,7 +288,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     return h('table', { class: 'small' }, SKILLS.map((skill) => {
       const price = trainable ? trainPrice(ctx, pilot, skill) : null;
       return h('tr', { title: SKILL_HELP[skill] }, h('th', {}, capital(skill)), h('td', { class: 'read' }, `${Math.round(pilot[skill])}`), h('td', { class: 'dim' }, `max ${Math.round(pilot.cap[skill])}`),
-        h('td', { class: 'num' }, price === null ? '' : h('button', { disabled: price > state.credits, onclick: () => act({ type: 'train', pilot: pilot.id, skill }) }, `Train (${price})`)));
+        h('td', { class: 'num' }, price === null ? '' : h('button', { disabled: price > state.credits, onclick: () => act({ type: 'train', pilot: pilot.id, skill }) }, `Train to ${Math.round(pilot[skill] + (pilot.cap[skill] - pilot[skill]) * rules.pilots.trainShare)} (${price})`)));
     }));
   }
 

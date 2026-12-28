@@ -33,6 +33,21 @@ test('the map is the same for both sides', () => {
   }
 });
 
+test('a machine told to guard turns its shields toward the enemy when its turn ends, until they are set by hand', () => {
+  const { battle, one, two } = faceOff(5);
+  Object.assign(two, { q: -2, r: 4 }); // behind it
+  issue(flat, battle, { type: 'guard', unit: one.id, on: true });
+  assert.equal(one.shields.indexOf(Math.max(...one.shields)), 3);
+  Object.assign(two, { q: 7, r: 4 });
+  const total = sum(one.shields);
+  issue(flat, battle, { type: 'endTurn' });
+  assert.equal(one.shields.indexOf(Math.max(...one.shields)), 0);
+  near(sum(one.shields), total);
+  issue(flat, battle, { type: 'endTurn' });
+  issue(flat, battle, { type: 'shields', unit: one.id, weights: [1, 1, 1, 1, 1, 1] });
+  assert.equal(one.guarding, false);
+});
+
 test('unused reactor power charges the battery, then the reactor refills less upkeep', () => {
   const { battle, one } = faceOff(12);
   const type = content.chassis.overburden;
