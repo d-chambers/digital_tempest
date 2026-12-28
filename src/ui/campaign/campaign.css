@@ -46,6 +46,7 @@ svg.mark { max-height: 130px; } .card svg.mark { height: 28px; max-width: 260px;
 table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #2a2b2e; font-weight: 400; } th { color: var(--dim); } td.num { text-align: right; }
 .scroll { max-width: 860px; margin: 0 auto; width: 100%; }
 .speech, p.serif { font-weight: 400; } .speech p { font-size: 18px; line-height: 1.6; }
-.notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2a1512; border: 1px solid var(--bad); padding: 9px 18px; }
+.notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1b1c1f; border: 1px solid var(--glow); padding: 9px 18px; } .notice.wrong { background: #2a1512; border-color: var(--bad); }
+button.ask { border-color: var(--bad); color: #ffb3a4; background: #2a1512; } .stack.tight { gap: 3px; } tr.total > * { border-top: 1px solid #55565a; border-bottom: 0; } td.num:last-child { padding-right: 0; }
 label.fit { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
 @media (max-width: 900px) { .sides, .split { grid-template-columns: 1fr; } .top { grid-template-columns: 1fr; } .cards .card.named { grid-column: 1 / -1; } .card.named { grid-template-columns: minmax(90px, 220px) 1fr; } .side { grid-template-rows: 80px auto; } h1 { font-size: 32px; } }

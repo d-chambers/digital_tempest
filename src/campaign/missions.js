@@ -109,5 +109,6 @@ export function battleSetup(ctx, state, offer, machines) {
     chassis: machine.chassis, weapons: machine.weapons.filter(Boolean), devices: machine.devices, structure: machine.structure, tag: machine.id,
     pilot: inBattle(ctx, state.pilots.find((pilot) => pilot.id === machine.pilot)),
   }));
-  return { map, squads: [mine, foes], seed: offer.seed, first: offer.seed & 1, mission };
+  // Nobody is shot at in their first battles before they have had a turn.
+  return { map, squads: [mine, foes], seed: offer.seed, first: state.rank === 0 ? 0 : offer.seed & 1, mission };
 }

@@ -242,11 +242,21 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     for (const unit of seen.values()) if (!actors.has(unit.id)) enter(unit);
   }
 
-  function play(events, units) {
+  /** Acts out what happened. `told(i)` is called as soon as the event with that number has been seen. */
+  function play(events, units, told = () => {}) {
     const list = events.map((e) => ({ ...e })), seen = new Map(units.filter((u) => u.alive !== false).map((u) => [u.id, { ...u, shields: [...(u.shields ?? [])] }])), mine = game;
     const dying = new Set(list.filter((e) => e.type === 'destroyed').map((e) => e.unit));
     queue = queue.then(async () => {
-      for (const e of list) { if (mine !== game) return; if (Object.hasOwn(ACTS, e.type)) await ACTS[e.type](e, seen, dying); }
+      for (const [i, e] of list.entries()) {
+        if (mine !== game) return;
+        if (Object.hasOwn(ACTS, e.type)) {
+          // Never let something the player can see happen off the screen.
+          const about = actors.get(e.target ?? e.unit) ?? actors.get(e.unit);
+          if (about && camera.show(about.unit, about.at)) await wait(0.3);
+          await ACTS[e.type](e, seen, dying);
+        }
+        told(i);
+      }
       if (mine === game) settle(seen);
     }).catch((error) => { if (error !== OVER) console.error('Battle view:', error); });
     return queue;
@@ -331,6 +341,15 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     },
     pan(dx, dy) { goal = null; eye = hold([eye[0] - dx / levels[level], eye[1] + dy / levels[level]]); },
     focus(hex, { at = false } = {}) { goal = hold(plane(add(place(hex), [0, 3, 0]))); if (at) { eye = goal; goal = null; } },
+    /** Moves to a hex if it is off the screen or close to the edge. Says whether it had to. */
+    show(hex, at = hex && place(hex)) {
+      if (!at || level === 0) return false;
+      const p = onCanvas(at), edge = Math.min(canvas.width, canvas.height) * 0.1;
+      if (p.x > edge && p.y > edge * 1.5 && p.x < canvas.width - edge && p.y < canvas.height - edge) return false;
+      const before = goal ?? eye;
+      goal = hold(plane(add(at, [0, 3, 0])));
+      return Math.hypot(goal[0] - before[0], goal[1] - before[1]) > 1;
+    },
     get levels() { return levels.length; },
     get level() { return level; },
     set level(v) { level = Math.max(0, Math.min(levels.length - 1, v)); eye = hold(eye); },
@@ -338,7 +357,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
 
   const onCanvas = (p) => { const s = plane(p); return { x: (s[0] - eye[0]) * levels[level] + canvas.width / 2, y: canvas.height / 2 - (s[1] - eye[1]) * levels[level] }; };
   const project = (hex, up = 0) => onCanvas(add(place(hex), [0, up, 0]));
-  const where = (id) => { const a = actors.get(id); return a && !a.dead && a.fade > 0 && a.show > 0 ? onCanvas(standing(a)) : null; };
+  /** Where a machine stands on the canvas, or the top of it. */
+  const where = (id, top = false) => { const a = actors.get(id); return a && !a.dead && a.fade > 0 && a.show > 0 ? onCanvas(add(standing(a), [0, top ? a.model.body.centre * 2 + 1.6 : 0, 0])) : null; };
 
   function pick(x, y) {
     const ppu = levels[level], sx = (x - canvas.width / 2) / ppu + eye[0], sy = (canvas.height / 2 - y) / ppu + eye[1];
@@ -417,7 +437,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       if (freed) return;
       const dt = Math.min(0.05, (time - last) / 1000);
       last = time;
-      if (battle) { step(dt * view.pace); draw(); }
+      // Nothing to do while another screen covers the battle.
+      if (battle && canvas.offsetParent !== null) { step(dt * view.pace); draw(); }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);

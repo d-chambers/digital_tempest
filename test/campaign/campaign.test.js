@@ -52,6 +52,16 @@ test('a new campaign can go to battle at once, with two or three kinds of machin
   }
 });
 
+test('at the lowest rank the player always moves first', () => {
+  const firsts = (rank) => new Set(Array.from({ length: 12 }, (_, seed) => {
+    const state = newCampaign(ctx, { faction: 'hive', seed });
+    state.rank = rank;
+    return embark(ctx, state, state.offers.find((offer) => offer.story).id).setup.first;
+  }));
+  assert.deepEqual([...firsts(0)], [0]);
+  assert.equal(firsts(1).size, 2);
+});
+
 test('trading back and forth never makes money', () => {
   for (const faction of FACTIONS) {
     const state = newCampaign(ctx, { faction, seed: 3 });
