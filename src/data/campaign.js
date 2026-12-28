@@ -38,13 +38,13 @@ export const campaign = {
   factions: {
     caldian: {
       rivals: ['hive', 'imperion'], start: ['drover', 'drover', 'courier_gun', 'courier_lance'], again: ['drover', 'courier_gun', 'courier_lance'], credits: 900,
-      foes: 0.95, price: 10, repair: 0.45, heal: 0, scrap: 1,
+      foes: 1.02, price: 10, repair: 0.45, heal: 0, scrap: 1,
       // Cheap people who do not last. The claim of a dead one passes to the next hired.
       claims: true, hire: 0.8, wage: 7, span: [22, 34], skill: [38, 58], cap: [62, 84], learn: 1,
     },
     hive: {
       rivals: ['caldian', 'imperion'], moreUnits: 3, start: ['retch', 'retch', 'retch', 'rasp', 'rasp', 'rasp', 'rasp'], again: ['retch', 'retch', 'rasp', 'rasp', 'rasp'], credits: 700,
-      foes: 1.15, price: 8, repair: 0.25,
+      foes: 1, price: 8, repair: 0.25,
       // Beasts close part of their wounds by themselves each month, and cannot be sold for what they cost.
       heal: 0.12, scrap: 0.4,
       // Mutations are not bought: a beast pays for them with what it has eaten (see growth).
@@ -53,7 +53,7 @@ export const campaign = {
     },
     imperion: {
       rivals: ['caldian', 'hive'], start: ['virga', 'virga', 'cirrus'], again: ['virga', 'cirrus'], credits: 900,
-      foes: 0.95, price: 10, repair: 0.55, heal: 0, scrap: 0.9,
+      foes: 0.93, price: 10, repair: 0.55, heal: 0, scrap: 0.9,
       // Few, dear and long-lived. When one is lost, the others keep some of what it knew.
       hire: 1.8, wage: 11, span: [60, 90], skill: [48, 62], cap: [74, 94], learn: 0.8, inherit: 0.15,
     },

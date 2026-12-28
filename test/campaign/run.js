@@ -1,4 +1,4 @@
-// Plays whole campaigns with bots and prints how they go. Usage: node test/campaign/run.js [campaigns per faction] [first seed]
+// Plays whole campaigns with bots and prints how they go. Usage: node test/campaign/run.js [campaigns per faction] [first seed]. FACTION=hive plays only that one.
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { playCampaign } from '../../src/campaign/bot.js';
@@ -30,7 +30,7 @@ function play({ faction, seed }) {
 if (!isMainThread) for (const job of workerData) parentPort.postMessage(play(job));
 else {
   const [count = 4, first = 1] = process.argv.slice(2).map(Number);
-  const jobs = Object.keys(campaign.factions).flatMap((faction) => Array.from({ length: count }, (_, i) => ({ faction, seed: first + i })));
+  const jobs = Object.keys(campaign.factions).filter((faction) => !process.env.FACTION || faction === process.env.FACTION).flatMap((faction) => Array.from({ length: count }, (_, i) => ({ faction, seed: first + i })));
   const threads = Math.min(jobs.length, Math.max(1, availableParallelism() >> 2));
   const results = [];
   await Promise.all(Array.from({ length: threads }, (_, i) => new Promise((resolve, reject) => {
