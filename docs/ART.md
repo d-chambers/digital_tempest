@@ -39,7 +39,7 @@ A sprite can hide anything up to 16 units from its middle. Keep a machine within
 
 ## Portraits
 
-`src/art/portraits/` holds a picture of each named pilot, also written as distance functions: `frame.js` has the light, the materials and the parts of a face, and each faction has a file. `node tools/portraits.js [ids...]` draws them to `assets/portraits/<id>.webp`, 640 by 800. The game does not show them yet.
+`src/art/portraits/` holds a picture of each named pilot, also written as distance functions: `frame.js` has the light, the materials and the parts of a face, and each faction has a file. `node tools/portraits.js [ids...]` draws them to `assets/portraits/<id>.webp`, 640 by 800. The campaign shows them on a pilot's card, when they join and when they die in battle.
 
 A Caldian proxy sits before a brass ring of tallies. The swarm has no individuals, so its pictures show what the rhythm remembers. An echo is a cracked porcelain mask with something of the broadcast it was copied from.
 

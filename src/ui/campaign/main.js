@@ -12,6 +12,7 @@ import { statsOf } from '../../sim/battle.js';
 
 const ctx = { content, rules, story };
 const SLOT = 'digital-tempest-campaign';
+const PORTRAITS = new URL('../../../assets/portraits/', import.meta.url);
 const REASONS = {
   no_credits: 'Not enough to pay for that', no_growth: 'It has not grown enough for that yet', no_room: 'There is no room', locked: 'Your rank does not allow that yet', no_pilot: 'It needs a pilot first',
   too_many: 'That is more machines than your rank may bring', too_heavy: 'That is more points than your rank may bring', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
@@ -32,6 +33,18 @@ function h(tag, props = {}, ...children) {
 }
 const paragraphs = (lines) => lines.map((line) => h('p', {}, line));
 const bar = (share) => h('div', { class: `bar${share < 0.35 ? ' low' : ''}` }, h('i', { style: `width:${Math.round(share * 100)}%` }));
+/** The picture of a pilot with a name, or their trace if it cannot be loaded. Kept, so that drawing a screen again does not load it again. */
+const pictures = new Map();
+function portrait(id, faction) {
+  const { name } = story.named[id];
+  const lost = () => {
+    const instead = trace(name, faction);
+    pictures.get(id).replaceWith(instead);
+    pictures.set(id, instead);
+  };
+  if (!pictures.has(id)) pictures.set(id, h('img', { class: 'portrait', src: new URL(`${id}.webp`, PORTRAITS), width: 640, height: 800, alt: `Portrait of ${name}`, onerror: lost }));
+  return pictures.get(id);
+}
 const number = (value) => Math.round(value).toLocaleString('en');
 
 /** options: { playBattle(setup, { saved, keep }) -> Promise<battle> }, where keep(battle) saves it and saved is one kept earlier, or null. */
@@ -256,12 +269,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const named = pilot.named && story.named[pilot.named];
     const trait = named ? named.trait : story.traits[pilot.trait];
     const later = named?.later.filter((line) => line.chapter <= state.chapter).at(-1);
-    return h('div', { class: 'card' }, trace(pilot.name, state.faction), h('b', { class: named ? 'read' : null }, pilot.name), h('span', { class: 'small dim' }, named ? named.title : pilot.job),
+    const about = [h('b', { class: named ? 'read' : null }, pilot.name), h('span', { class: 'small dim' }, named ? named.title : pilot.job),
       named ? h('p', { class: 'small' }, named.history) : h('span', { class: 'small' }, pilot.saying, pilot.heirOf ? h('span', { class: 'dim' }, ` (Inherited from ${pilot.heirOf})`) : null),
       later ? h('p', { class: 'serif' }, state.faction === 'hive' && pilot.named !== 'the_miners' ? later.line : `“${later.line}”`) : null,
       trait ? h('span', { class: 'small' }, h('b', {}, `${trait.name}: `), trait.text) : null,
       named ? h('span', { class: 'small dim' }, `Best in a ${typeName(byId(pilot.named).chassis)}`) : null,
-      h('span', { class: 'small dim' }, `Month ${pilot.age} of about ${pilot.span}. ${wageOf(ctx, state, pilot)} ${words().money} a month. ${pilot.missions} missions, ${pilot.kills} kills.`), ...below);
+      h('span', { class: 'small dim' }, `Month ${pilot.age} of about ${pilot.span}. ${wageOf(ctx, state, pilot)} ${words().money} a month. ${pilot.missions} missions, ${pilot.kills} kills.`), ...below];
+    return named ? h('div', { class: 'card named' }, portrait(pilot.named, state.faction), h('div', {}, about)) : h('div', { class: 'card' }, trace(pilot.name, state.faction), about);
   }
 
   function pilots() {
@@ -318,13 +332,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     page(`${wordsFor(offer).title}: ${won ? 'done' : 'failed'}`, words().voice, lines,
       h('table', {}, h('tr', {}, ['', words().pilot, '', 'Kills', 'Whole'].map((label) => h('th', {}, label))), report.machines.map((line) => h('tr', {}, h('td', {}, `${typeName(line.chassis)} ${line.number}`), h('td', { class: line.named ? 'read' : null }, line.pilot),
         h('td', { class: line.fate === 'dead' ? 'bad' : null }, fates[line.fate]), h('td', {}, String(line.kills)), h('td', {}, line.fate !== 'home' && !line.wreck ? 'Lost' : line.wreck ? 'Dragged home' : `${Math.round(line.after * 100)}%`)))),
-      report.machines.filter((line) => line.named && line.fate === 'dead').map((line) => h('p', { class: 'serif' }, `${line.pilot}: “${story.named[line.named].barks.death}”`)),
+      report.machines.filter((line) => line.named && line.fate === 'dead').map((line) => h('div', { class: 'last' }, portrait(line.named, state.faction), h('p', { class: 'serif' }, `${line.pilot}: “${story.named[line.named].barks.death}”`))),
       h('table', {}, money.map(([label, value]) => h('tr', {}, h('th', {}, label), h('td', { class: `num ${value < 0 ? 'bad' : 'read'}` }, number(value))))),
       report.months?.unpaid ? h('p', { class: 'bad' }, 'There was not enough to pay everyone, and nerves are fraying.') : null,
       report.months?.retired.length ? h('p', {}, `${report.months.retired.join(', ')}. ${words().retired}`) : null,
       report.months?.reprieve ? h('p', { class: 'bad' }, `You had nothing left. You have been given one more small squad. ${state.reprieves ? 'It can happen once more.' : 'It will not happen again.'}`) : null,
       report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. New machines and gear may be open to you.`) : null,
-      joined ? h('div', { class: 'card' }, trace(joined.name, state.faction), h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history)) : null,
+      joined ? h('div', { class: 'card named' }, portrait(report.joined, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
       h('button', { class: 'main', onclick: base }, state.status === 'active' ? 'Return' : 'Go on'));
   }
 

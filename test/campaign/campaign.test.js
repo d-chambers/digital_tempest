@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
+import { portraits } from '../../src/art/portraits/index.js';
 import { autoplay, chooseOffer, manage, playCampaign } from '../../src/campaign/bot.js';
 import { buyPrice, repairPrice, sellPrice, unlockRank } from '../../src/campaign/gear.js';
 import { embark, isStranded, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem } from '../../src/campaign/state.js';
@@ -282,4 +284,10 @@ test('a machine that could be stripped to pay a pilot is not the end', () => {
   state.machines[0].weapons = ['autocannon', null, null];
   state.machines[0].devices = [];
   assert.equal(isStranded(ctx, state), true);
+});
+
+test('every pilot with a name has a portrait', () => {
+  const ids = campaign.named.map(({ id }) => id).sort();
+  assert.deepEqual(Object.keys(portraits).sort(), ids);
+  assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), ids.map((id) => `${id}.webp`).sort());
 });
