@@ -23,7 +23,7 @@ const weapons = {
   // Imperion
   beam: { id: 'beam', faction: 'imperion', size: 2, cost: 24, name: 'Cold beam', kind: 'energy', range: 15, accuracy: 92, falloff: 4, shots: 1, energy: 45, shield: 110, armor: 66, penetrating: 0, relay: true },
   needle: { id: 'needle', faction: 'imperion', size: 1, cost: 14, name: 'Needle', kind: 'penetrating', range: 11, accuracy: 90, falloff: 5, shots: 2, energy: 31, shield: 0, armor: 0, penetrating: 48, relay: true },
-  forecast: { id: 'forecast', faction: 'imperion', size: 3, cost: 34, name: 'Forecast', kind: 'energy', range: 12, shots: 1, energy: 70, shield: 160, armor: 110, penetrating: 0, delayed: true },
+  forecast: { id: 'forecast', faction: 'imperion', size: 3, cost: 34, name: 'Forecast', kind: 'energy', range: 12, shots: 1, energy: 85, shield: 160, armor: 110, penetrating: 0, delayed: true },
   hail: { id: 'hail', faction: 'imperion', size: 1, cost: 14, name: 'Hail', kind: 'kinetic', range: 9, accuracy: 90, falloff: 5, shots: 2, energy: 20, shield: 0, armor: 64, penetrating: 6, relay: true },
   squall: { id: 'squall', faction: 'imperion', size: 2, cost: 24, name: 'Squall', kind: 'energy', range: 4, accuracy: 94, falloff: 3, shots: 2, energy: 40, shield: 120, armor: 82, penetrating: 0 },
 };
@@ -55,8 +55,8 @@ const chassis = {
   virga: { id: 'virga', name: 'Virga', faction: 'imperion', cost: 110, reactor: 162, battery: 93, move: 15, turn: 3, climb: 0, crouch: 0, sensor: 13, structure: 452, arcs: 1, shield: 629, regen: 105, upkeep: 9, armor: { front: 12, rear: 12 }, prefer: 7, mounts: [2, 2, 1], slots: 2 },
   stratus: { id: 'stratus', name: 'Stratus', faction: 'imperion', cost: 95, reactor: 145, battery: 130, move: 15, turn: 4, sensor: 12, structure: 332, shield: 554, regen: 82, upkeep: 9, climb: 0, crouch: 0, arcs: 1, armor: { front: 12, rear: 12 }, prefer: 8, support: true, mounts: [2, 1], slots: 3 },
   nimbus: { id: 'nimbus', name: 'Nimbus', faction: 'imperion', cost: 115, reactor: 170, battery: 85, move: 13, turn: 3, sensor: 11, structure: 438, shield: 691, regen: 98, upkeep: 10, climb: 0, crouch: 0, arcs: 1, armor: { front: 18, rear: 18 }, prefer: 2, mounts: [2, 2], slots: 2 },
-  anvilhead: { id: 'anvilhead', name: 'Anvilhead', faction: 'imperion', cost: 145, reactor: 198, battery: 127, move: 22, turn: 5, climb: 0, crouch: 0, sensor: 12, structure: 1015, arcs: 1, shield: 1314, regen: 178, upkeep: 12, armor: { front: 16, rear: 16 }, prefer: 8, mounts: [3, 2, 1, 1], slots: 3 },
-  arcus: { id: 'arcus', name: 'Arcus', faction: 'imperion', cost: 190, reactor: 250, battery: 165, move: 26, turn: 6, sensor: 13, structure: 1038, shield: 1365, regen: 177, upkeep: 15, climb: 0, crouch: 0, arcs: 1, armor: { front: 20, rear: 20 }, prefer: 8, mounts: [3, 2, 2, 1, 1], slots: 4 },
+  anvilhead: { id: 'anvilhead', name: 'Anvilhead', faction: 'imperion', cost: 145, reactor: 198, battery: 127, move: 22, turn: 5, climb: 0, crouch: 0, sensor: 12, structure: 900, arcs: 1, shield: 1180, regen: 165, upkeep: 12, armor: { front: 16, rear: 16 }, prefer: 8, mounts: [3, 2, 1, 1], slots: 3 },
+  arcus: { id: 'arcus', name: 'Arcus', faction: 'imperion', cost: 190, reactor: 250, battery: 165, move: 26, turn: 6, sensor: 13, structure: 920, shield: 1230, regen: 164, upkeep: 15, climb: 0, crouch: 0, arcs: 1, armor: { front: 20, rear: 20 }, prefer: 8, mounts: [3, 2, 2, 1, 1], slots: 4 },
   // Buildings, for missions. They never move.
   works: { id: 'works', name: 'Furnace works', faction: 'caldian', cost: 80, reactor: 120, battery: 120, move: 99, turn: 5, climb: 0, crouch: 0, sensor: 12, structure: 660, arcs: 6, shield: 660, regen: 60, upkeep: 0, armor: { front: 24, rear: 24 }, prefer: 9, building: true, mounts: [2, 1], slots: 0 },
   cairn: { id: 'cairn', name: 'Ore cairn', faction: 'hive', cost: 80, reactor: 120, battery: 0, move: 99, turn: 5, climb: 0, crouch: 0, sensor: 12, structure: 1320, arcs: 0, shield: 0, regen: 0, upkeep: 0, armor: { front: 24, rear: 24 }, prefer: 9, building: true, mounts: [2, 1], slots: 0 },
@@ -208,13 +208,13 @@ export const content = {
     // The seam in the middle of the map: hold it alone at the start of your turn for a point.
     seamRound: 4, seamRange: 2, seamWin: 8,
     // Caldian
-    redline: true, redlineDebt: 0.5, redlineForce: 1.35, lane: true, laneCost: 10, laneForce: 1.35, call: true, callRange: 3,
+    redline: true, redlineDebt: 0.5, redlineForce: 1.5, lane: true, laneCost: 10, laneForce: 1.35, call: true, callRange: 3,
     // The Hiveswarm
     mend: true, mendRate: 0.5, mendMax: 40, hide: true, hideShare: 0.6, dormant: true, dormantSeen: 2, ambush: 1.5, sleepMends: 2, lungeBites: true, lunge: true, lungeRange: 3, lungeSteps: 2,
     brood: true, broodCost: 150, broodRange: 4, broodChild: 'rasp', sideLimit: 10,
     // What a wreck mends, for each point the machine cost.
     eat: true, eatMends: 1,
     // Imperion
-    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, stormDrag: 3, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 80,
+    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, stormDrag: 3, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 70,
   },
 };

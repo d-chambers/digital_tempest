@@ -193,10 +193,10 @@ export const campaign = {
     seam: { small: 4, medium: 5, large: 5 },
     // Where killing is not the goal, part of the enemy comes later: shares of its points at the start and in the round given.
     relief: {
-      seam: { first: 0.8, later: 0.45, round: { small: 7, medium: 8, large: 8 } },
-      mine: { first: 0.8, later: 0.5, round: { small: 6, medium: 6, large: 6 } },
-      recon: { first: 0.85, later: 0.5, round: { small: 5, medium: 6, large: 7 } },
-      survive: { first: 0.65, later: 0.7, round: { small: 5, medium: 6, large: 6 } },
+      seam: { first: 0.75, later: 0.35, round: { small: 7, medium: 8, large: 8 } },
+      mine: { first: 0.75, later: 0.35, round: { small: 6, medium: 6, large: 6 } },
+      recon: { first: 0.75, later: 0.4, round: { small: 5, medium: 6, large: 7 } },
+      survive: { first: 0.6, later: 0.55, round: { small: 5, medium: 6, large: 6 } },
     },
     base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },
