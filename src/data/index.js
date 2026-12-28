@@ -23,7 +23,7 @@ const weapons = {
   // Imperion
   beam: { id: 'beam', faction: 'imperion', size: 2, cost: 24, name: 'Cold beam', kind: 'energy', range: 15, accuracy: 92, falloff: 4, shots: 1, energy: 45, shield: 110, armor: 66, penetrating: 0, relay: true },
   needle: { id: 'needle', faction: 'imperion', size: 1, cost: 14, name: 'Needle', kind: 'penetrating', range: 11, accuracy: 90, falloff: 5, shots: 2, energy: 31, shield: 0, armor: 0, penetrating: 48, relay: true },
-  forecast: { id: 'forecast', faction: 'imperion', size: 3, cost: 34, name: 'Forecast', kind: 'energy', range: 12, shots: 1, energy: 70, shield: 100, armor: 70, penetrating: 0, delayed: true },
+  forecast: { id: 'forecast', faction: 'imperion', size: 3, cost: 34, name: 'Forecast', kind: 'energy', range: 12, shots: 1, energy: 70, shield: 160, armor: 110, penetrating: 0, delayed: true },
   hail: { id: 'hail', faction: 'imperion', size: 1, cost: 14, name: 'Hail', kind: 'kinetic', range: 9, accuracy: 90, falloff: 5, shots: 2, energy: 20, shield: 0, armor: 64, penetrating: 6, relay: true },
   squall: { id: 'squall', faction: 'imperion', size: 2, cost: 24, name: 'Squall', kind: 'energy', range: 4, accuracy: 94, falloff: 3, shots: 2, energy: 40, shield: 120, armor: 82, penetrating: 0 },
 };
@@ -215,6 +215,6 @@ export const content = {
     // What a wreck mends, for each point the machine cost.
     eat: true, eatMends: 1,
     // Imperion
-    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 80,
+    link: true, linkRange: 4, fold: true, foldRange: 5, foldCost: 45, relay: true, relayCost: 1.25, swap: true, swapCost: 30, feedback: true, feedbackLoss: 40, stormDrag: 3, concert: 0.15, concertMax: 3, eyeEases: 0.5, discharge: true, dischargeDamage: 80,
   },
 };

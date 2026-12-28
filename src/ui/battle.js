@@ -5,8 +5,8 @@ import { createBattleView } from '../art/battleview.js';
 import { content } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
 import {
-  batteryLeft, callable, canFire, canRetreat, drainBatteries, forceOf, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, rangeOf, reachable, shieldAt, shotCost,
-  mealAt, renew, sideFacing, sideSees, stepsTo, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
+  batteryLeft, callable, canFire, canRetreat, createBattle, drainBatteries, energyLeft, foldProblem, forceOf, hexAt, hitChance, issue, linked, living, mealAt, rangeOf,
+  reachable, renew, seamPoints, shieldAt, shotCost, sideFacing, sideSees, stepsTo, stormStrike, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
 } from '../sim/battle.js';
 import { directionTo, distance, neighbour } from '../sim/hex.js';
 
@@ -72,6 +72,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   leaving = picture = null;
   used.clear();
   lastSeen.clear();
+  strain.clear();
   hover = null;
   $('bark').classList.remove('on'); // or the last line of the battle before would be spoken again
   known = new Set();
@@ -99,6 +100,9 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
 }
 
 const SEAM = `From round ${content.rules.seamRound}, you score a point at the start of each of your turns if one of your units stands on the green ground in the middle and no enemy does. Units that crouch or lie dormant do not count.`;
+// Extra power that each machine has spent so far on getting out of a storm.
+const strain = new Map();
+const TIMES = { 2: 'twice', 3: 'three times' };
 const DIRECTIONS = ['right', 'down right', 'down left', 'left', 'up left', 'up right'];
 
 /** Everything the player may see now, and nothing else. */
@@ -259,8 +263,13 @@ function drain() {
     else if (event.type === 'seam') say(`${event.side === ME ? 'You hold' : 'The enemy holds'} the seam: ${event.score}`, '#8fb7d9');
     else if (event.type === 'lane' && isKnown(event.unit)) say(`${label(event.unit)} covers a fire lane: ${DIRECTIONS[event.direction]}`);
     else if (event.type === 'stormed' && isKnown(event.unit)) say(`The storm hits ${label(event.unit, true)}: ${damage(unitById(battle, event.unit), event.shield, event.structure)}`, '#8fb7d9');
+    else if (event.type === 'step' && event.dragged) {
+      strain.set(event.unit, (strain.get(event.unit) ?? 0) + event.dragged);
+      if (event.free && isKnown(event.unit)) say(`${label(event.unit)} fights its way out of the storm. The wind costs it ${Math.round(strain.get(event.unit))} extra power.`, '#8fb7d9');
+      if (event.free) strain.delete(event.unit);
+    } else if (event.type === 'relief') say('Enemy reinforcements have arrived at the right edge of the map.', '#ffb347');
     else if (event.type === 'storm') say('The storm strikes', '#8fb7d9');
-    else if (event.type === 'forecast') say('A storm will strike when the side that called it starts its next turn.', '#ffb347');
+    else if (event.type === 'forecast') say(`A storm will strike when the side that called it starts its next turn. Until then, walking out of it takes ${TIMES[content.rules.stormDrag] ?? `${content.rules.stormDrag} times`} the usual power.`, '#ffb347');
     else if (event.type === 'feedback' && isKnown(event.unit)) say(`${label(event.unit)} loses its Eye.${hurt(event.losses.filter(({ unit }) => isKnown(unit)))}`);
     else if (event.type === 'bump') say(`${label(event.unit)} reveals a hidden unit on contact: ${label(event.into, true)}!`, '#ffb347');
     else if (event.type === 'discharge' && isKnown(event.unit)) say(`${label(event.unit)} is shocked by the Eye it struck`);
@@ -273,6 +282,7 @@ function drain() {
     else if (event.type === 'site') say('Site reached', '#8fb7d9');
     else if (event.type === 'end') say(event.winner === 'draw' ? 'A draw' : event.winner === ME ? 'You win' : 'You lose', '#ffb347');
   });
+  if (battle.events.some((event) => event.type === 'turn')) strain.clear();
   told = false;
   const mine = shown = view.play(battle.events, shownUnits(), (i) => lines[i].forEach((tell) => tell()));
   mine.then(() => {
@@ -367,8 +377,10 @@ function seamText() {
   return mine && theirs ? 'Contested' : mine ? 'You hold it' : theirs ? 'The enemy holds it' : 'Nobody on it';
 }
 
-/** The task and how far it has got. */
-function taskText() {
+/** The task, how far it has got, and what is still to come. */
+const taskText = () => `${goalText()}${battle.mission.relief ? `. Enemy reinforcements in round ${battle.mission.relief.round}` : ''}`;
+
+function goalText() {
   const { mission, score, ore, visited, round } = battle;
   const last = mission.maxRounds ?? content.rules.maxRounds;
   const left = last - round + 1, soon = left <= 8 ? ` · ${left} ${left === 1 ? 'round' : 'rounds'} left` : '';
@@ -378,7 +390,7 @@ function taskText() {
     case 'mine': return `Ore ${ore} of ${mission.ore}, by round ${last}`;
     case 'recon': return `Sites ${visited.length} of ${mission.sites.length}, by round ${last}`;
     case 'base': return `Buildings left: ${living(battle, 1 - ME).filter((unit) => unit.building).length}. Last round: ${last}`;
-    default: return `Seam ${score[ME]}–${score[1 - ME]}, first to ${content.rules.seamWin}. ${seamText()}${soon}`;
+    default: return `Seam ${score[ME]}–${score[1 - ME]}, first to ${seamPoints(content, battle)}. ${seamText()}${soon}`;
   }
 }
 
@@ -444,6 +456,7 @@ function refresh() {
     if (!mine && unit.weapons.length) panel.append(Object.assign(document.createElement('div'), { textContent: `Weapons: ${unit.weapons.map((slot) => `${content.weapons[slot.id].name} (range ${rangeOf(content, slot.id, unit)})`).join(', ')}`, className: 'hint' }));
     if (mine && unit.faction === 'hive' && unit.crouched) panel.append(Object.assign(document.createElement('div'), { textContent: unit.slept ? `Ready to ambush: ${more(rules.ambush)} more damage if it strikes from hiding.` : 'Dormant. Ready to ambush from the start of your next turn.', className: 'hint' }));
     if (mine && type.broods && rules.brood) panel.append(Object.assign(document.createElement('div'), { textContent: broodText(unit), className: 'hint' }));
+    if (mine && unit.quiet) panel.append(Object.assign(document.createElement('div'), { textContent: 'It has fired a borrowed shot, so it can’t react until your next turn.', className: 'hint' }));
     if (mine && unit.repaying) panel.append(Object.assign(document.createElement('div'), { textContent: 'Its reactor is weaker this turn, to pay for borrowed shots.', className: 'hint' }));
     if (unit.hide) panel.append(Object.assign(document.createElement('div'), { textContent: `Hide hardened against ${[unit.hide, unit.hideToo].filter(Boolean).join(' and ')} damage`, className: 'hint' }));
     if (unit.devices.length) panel.append(Object.assign(document.createElement('div'), { textContent: unit.devices.map((id) => content.devices[id].name).join(', '), title: unit.devices.map((id) => `${content.devices[id].name}: ${content.devices[id].text}`).join('\n'), className: 'hint' }));
@@ -461,14 +474,14 @@ function refresh() {
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id }), { title: `Costs ${type.crouch} power. A crouching frame is ${rules.crouchTarget}% harder to hit, and low ground can hide it. It can’t walk or turn, sees less over hills, and its own shots are ${rules.crouchShooter}% less likely to hit.` }));
-        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${more(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
+        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${more(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
         if (type.calls && rules.call && !unit.called) {
           const called = callable(content, battle, unit);
-          extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied. You then aim those shots yourself. They cost no power and do ${more(rules.redlineForce)} more damage, but a frame that fires any of them has only half its reactor next turn.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
+          extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied. You then aim those shots yourself. They cost no power and do ${more(rules.redlineForce)} more damage, but a frame that fires any of them can’t react until your next turn, and then has only half its reactor.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
         }
         unit.weapons.forEach((slot, index) => {
           const tired = unit.repaying && !unit.stats.redlineAgain;
-          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. The reactor produces half power next turn.` }));
+          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. In return, this frame can’t react until your next turn, and its reactor then produces half power.${unit.lane === null ? '' : '\nIt will also give up its fire lane.'}` }));
         });
       }
       if (unit.faction === 'hive') {
@@ -525,7 +538,7 @@ function explain() {
     lines.push(`Wreck: ${wrecks.map((wreck) => content.chassis[wreck.chassis].name).join(', ')}`);
     if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`End the turn here to eat it. Mends up to ${Math.round(mealAt(content, battle, here, ME))} body, even permanent wounds.`, ...(sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis))) ? [`Brings ${sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis)))} biomass.`] : []));
   }
-  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push('A storm is about to strike here, at the start of a turn of the side that called it.', ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
+  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push(`A storm is about to strike here, at the start of a turn of the side that called it. Leaving this hex on foot takes ${TIMES[content.rules.stormDrag] ?? `${content.rules.stormDrag} times`} the usual power.`, ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
   if (unit?.alive && unit.side === ME) {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
@@ -541,7 +554,7 @@ function explain() {
     else if (mode === 'forecast') {
       const slot = unit.weapons.find(({ id }) => content.weapons[id].delayed);
       const far = hover && distance(unit, hover) > rangeOf(content, slot.id, unit);
-      lines.push(far ? `Too far. A storm reaches ${rangeOf(content, slot.id, unit)} hexes.` : 'Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies.');
+      lines.push(far ? `Too far. A storm reaches ${rangeOf(content, slot.id, unit)} hexes.` : 'Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies. Until then, the wind makes it hard to walk out.');
       if (!far && hover) for (const each of shownUnits().filter((other) => other.alive && distance(other, hover) <= 1)) lines.push(`${label(each.id)}, if it stays: ${stormText(each, { ...hover, weapon: slot.id })}.`);
     }
     else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power. Each keeps facing the way it does now.` : 'Click a marked machine to trade places with it.');
@@ -580,7 +593,7 @@ function way(place) {
 
 /** What a storm would do to a machine under it. */
 function stormText(unit, storm) {
-  const { shield, structure } = strike(content, unit, storm.weapon, sideFacing(unit, distance(unit, storm) ? storm : neighbour(unit, unit.facing)));
+  const { shield, structure } = stormStrike(content, unit, storm);
   return damage(unit, shield, structure);
 }
 

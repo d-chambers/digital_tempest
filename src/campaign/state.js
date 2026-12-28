@@ -1,6 +1,7 @@
 // A campaign is plain JSON. `order` is the only way to change it between battles; `embark` and `settle` stand before and after one.
 import { chance, createRng } from '../core/rng.js';
 import { buyPrice, buyable, changeCost, factionOf, gearProblem, pointsOf, rankOf, repairPrice, sellPrice, stripValue, standard } from './gear.js';
+import { seamPoints } from '../sim/battle.js';
 import { battleSetup, nextStory, refreshOffers } from './missions.js';
 import { SKILLS, age, bury, createPilot, learn, namedPilot, train, trainPrice, traitOf, wageOf } from './pilots.js';
 
@@ -187,8 +188,11 @@ function apply(ctx, state, command) {
       state.chosen = others;
       return { ok: true };
     }
-    case 'wait':
-      return { ok: true, months: passMonths(ctx, state, 1) };
+    case 'wait': {
+      const idle = idleLoss(ctx, state);
+      state.credits -= idle;
+      return { ok: true, months: { ...passMonths(ctx, state, 1), idle } };
+    }
     default:
       throw new Error(`Unknown order ${command.type}`);
   }
@@ -217,7 +221,7 @@ export function settle(ctx, state, battle) {
   const won = battle.winner === 0;
   const report = { offer: { ...offer }, chapter: state.chapter, won, rounds: battle.round, machines: [], joined: null, promoted: null, ended: null };
   // Why a mission failed.
-  if (!won) report.cause = !battle.units.some((unit) => unit.side === 0 && unit.alive) ? 'gone' : battle.score[1] >= ctx.content.rules.seamWin ? 'seam' : 'time';
+  if (!won) report.cause = !battle.units.some((unit) => unit.side === 0 && unit.alive) ? 'gone' : battle.score[1] >= seamPoints(ctx.content, battle) ? 'seam' : 'time';
   const crew = battle.units.filter((unit) => unit.side === 0 && unit.tag).map((unit) => {
     const machine = state.machines.find((each) => each.id === unit.tag);
     return { unit, machine, pilot: state.pilots.find((each) => each.id === machine.pilot) };
@@ -235,7 +239,9 @@ export function settle(ctx, state, battle) {
   report.scraps = eats && won ? Math.round(worth(food.filter((unit) => !eaten.includes(unit))) * eats.scraps) : 0;
   report.bonus = won ? Math.round(offer.pay * sum(crew.map(({ pilot }) => traitOf(ctx, pilot).pay ?? 0))) : 0;
   for (const each of crew) report.machines.push(comeHome(ctx, state, each, won));
-  state.credits += report.pay + report.bounty + report.eaten + report.scraps + report.bonus;
+  // Before the pay comes in: nobody loses what they had no chance to spend.
+  report.idle = idleLoss(ctx, state);
+  state.credits += report.pay + report.bounty + report.eaten + report.scraps + report.bonus - report.idle;
   state[won ? 'won' : 'lost'] += 1;
   if (won) {
     state.merit += offer.merit;
@@ -307,6 +313,13 @@ export function monthlyBill(ctx, state) {
   const { rent, upkeep } = ctx.rules;
   return Math.round(rent + sum(state.pilots.map((pilot) => wageOf(ctx, state, pilot))) + sum(state.machines.map((machine) => pointsOf(ctx, machine))) * upkeep.perPoint);
 }
+
+/** What is lost of money that lies idle while the company is away. */
+export function idleLoss(ctx, state) {
+  const { allowance, share } = ctx.rules.idle;
+  return Math.round(Math.max(0, state.credits - idleLimit(ctx, state)) * share);
+}
+export const idleLimit = (ctx, state) => Math.round(ctx.rules.idle.allowance * rankOf(ctx, state).points);
 
 /** Months of bills, healing and age. */
 function passMonths(ctx, state, months) {

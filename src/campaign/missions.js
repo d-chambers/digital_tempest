@@ -98,6 +98,15 @@ export function guardPoints(ctx, state, offer) {
   return offer.type === 'base' ? Math.max(points * least, points * share - sum(buildingsOf(ctx, offer).map((type) => type.cost)) * counts) : points;
 }
 
+/** How the points for machines are spread over a mission: { now, later, round }. `later` is 0 when it is too little for a machine. */
+export function wavesOf(ctx, state, offer) {
+  const points = guardPoints(ctx, state, offer);
+  const relief = ctx.rules.goals.relief[offer.type];
+  const least = Math.min(...chassisFor(ctx, offer.foe).filter((type) => unlockRank(ctx, type.id) <= state.rank).map((type) => type.cost));
+  if (!relief || points * relief.later < least) return { now: Math.round(points), later: 0, round: null };
+  return { now: Math.round(points * relief.first), later: Math.round(points * relief.later), round: relief.round[offer.size] };
+}
+
 /** Everything createBattle needs. The same offer and squad always give the same battle. */
 export function battleSetup(ctx, state, offer, machines) {
   const { goals, sizes, foePilots, maps } = ctx.rules;
@@ -105,8 +114,9 @@ export function battleSetup(ctx, state, offer, machines) {
   const rng = createRng(offer.seed);
   const rank = rankOf(ctx, state);
   const mission = { type: offer.type };
-  const points = guardPoints(ctx, state, offer);
+  const { now, later, round } = wavesOf(ctx, state, offer);
   if (offer.type === 'survive') mission.rounds = goals.survive[offer.size];
+  if (offer.type === 'seam') mission.hold = goals.seam[offer.size];
   if (offer.type === 'mine') Object.assign(mission, oreGoal(ctx, state, offer));
   const map = generateMap(content, {
     ...sizes[offer.size], seed: offer.seed, style: offer.style,
@@ -115,10 +125,13 @@ export function battleSetup(ctx, state, offer, machines) {
   }, maps);
   if (offer.type === 'recon') mission.sites = map.sites;
   const skill = foePilots.from + foePilots.perRank * state.rank;
-  const foes = foeSquad(ctx, { faction: offer.foe, points, rank: state.rank, most: goals.mostFoes }, rng).map((loadout, i) => ({
-    chassis: loadout.chassis, weapons: loadout.weapons, devices: loadout.devices ?? [], structure: 1, tag: `foe${i}`,
-    pilot: { id: `foe${i}`, name: null, gunnery: skill, handling: skill, nerve: skill },
-  }));
+  let number = 0;
+  const wave = (points) => foeSquad(ctx, { faction: offer.foe, points, rank: state.rank, most: goals.mostFoes }, rng).map((loadout) => {
+    const id = `foe${number++}`;
+    return { chassis: loadout.chassis, weapons: loadout.weapons, devices: loadout.devices ?? [], structure: 1, tag: id, pilot: { id, name: null, gunnery: skill, handling: skill, nerve: skill } };
+  });
+  const foes = wave(now);
+  if (later) mission.relief = { round, squad: wave(later) };
   buildingsOf(ctx, offer).forEach(({ id }, i) => foes.push({ chassis: id, weapons: goals.base.weapons[offer.foe], devices: [], structure: 1, tag: `building${i}` }));
   const mine = machines.map((machine) => ({
     chassis: machine.chassis, weapons: machine.weapons.filter(Boolean), devices: machine.devices, structure: machine.structure, tag: machine.id,

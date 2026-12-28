@@ -12,8 +12,8 @@ export function offsetToAxial(column, row) {
  * options: { map, squads: [entry[], entry[]], seed, first, mission }
  * map: an id from content.maps, or a map object of the same shape.
  * entry: a loadout id, or { chassis, weapons, devices, pilot, structure, tag }.
- * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore, perHex: how much each ore hex holds, lift: the most a turn can bring }, `recon` { sites },
- * `base` destroy every building. Any of them can set `maxRounds`.
+ * mission: { type }, where side 0 is always the one with the task. `seam` { hold: points to win, if not the usual number } hold the middle, `destroy`, `survive` { rounds }, `mine` { ore, perHex: how much each ore hex holds, lift: the most a turn can bring }, `recon` { sites },
+ * `base` destroy every building. Any of them can set `maxRounds`, and `relief` { round, squad }: enemies that walk on from their edge at the start of their turn in that round. Until then killing all the others does not win.
  */
 export function createBattle(content, options) {
   const map = typeof options.map === 'string' ? content.maps[options.map] : options.map;
@@ -89,7 +89,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, named: pilot.named ?? null, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
-    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, guarding: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
+    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, quiet: false, guarding: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
     folded: false, relayed: false, swapped: false, called: false, fired: false, moved: false, left: false, slept: false, fought: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor - stats.upkeep, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
@@ -165,13 +165,14 @@ export const sum = (list) => list.reduce((total, value) => total + value, 0);
 
 function startTurn(content, battle) {
   const side = battle.active;
+  if (side === 1 && battle.mission.relief && battle.round >= battle.mission.relief.round) arrive(content, battle);
   for (const unit of living(battle, side)) {
     // The first turn starts with full stores and nothing to recover.
     if (!unit.fresh) recover(content, battle, unit);
     unit.fresh = false;
     for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false, owed: false });
     for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
-    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, relayed: false, swapped: false, fired: false });
+    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, quiet: false, relayed: false, swapped: false, fired: false });
   }
   for (const unit of living(battle, side)) {
     tend(content, battle, unit);
@@ -187,6 +188,23 @@ function startTurn(content, battle) {
   for (const storm of due) if (battle.winner === null) breakStorm(content, battle, storm);
 }
 
+/** The rest of the enemy walks on from its own edge: near the middle of it, but not into anybody's arms. */
+function arrive(content, battle) {
+  const { squad } = battle.mission.relief;
+  battle.mission.relief = null;
+  const middle = battle.rows >> 1;
+  const room = ({ q, r }) => Math.min(5, ...living(battle, 0).map((unit) => distance(unit, { q, r })));
+  const edge = Array.from({ length: battle.rows * 2 }, (_, i) => offsetToAxial(battle.columns - 1 - (i % 2), i >> 1)).filter((hex) => !unitAt(battle, hex))
+    .sort((a, b) => room(b) - room(a) || Math.abs(a.r - middle) - Math.abs(b.r - middle));
+  let number = battle.units.filter((unit) => unit.side === 1).length;
+  const units = squad.slice(0, edge.length).map((entry, i) => createUnit(content, entry, `b${++number}`, 1, edge[i], 3));
+  battle.units.push(...units);
+  battle.events.push({ type: 'relief', units: units.map((unit) => unit.id) });
+}
+
+/** Points at the seam that win. */
+export const seamPoints = (content, battle) => battle.mission.hold ?? content.rules.seamWin;
+
 /** What a mission counts at the start of a turn. */
 function progress(content, battle, side) {
   const { mission } = battle;
@@ -194,7 +212,7 @@ function progress(content, battle, side) {
   if (mission.type === 'seam' && battle.round >= rules.seamRound && holdsSeam(content, battle, side)) {
     battle.score[side] += 1;
     battle.events.push({ type: 'seam', side, score: battle.score[side] });
-    if (battle.score[side] >= rules.seamWin) finish(content, battle, side);
+    if (battle.score[side] >= seamPoints(content, battle)) finish(content, battle, side);
   }
 }
 
@@ -318,14 +336,23 @@ function giveBirth(content, battle, mother) {
   battle.events.push({ type: 'born', unit: child.id, by: mother.id });
 }
 
+const under = (battle, hex) => battle.storms.filter((storm) => distance(storm, hex) <= 1);
+
+/** What the storms gathering over a unit will do to it if it stays: one `strike` for each, with its side. */
+export const stormsOver = (content, battle, unit) => under(battle, unit).map((storm) => stormStrike(content, unit, storm));
+
+export function stormStrike(content, unit, storm) {
+  const side = sideFacing(unit, distance(unit, storm) ? storm : neighbour(unit, unit.facing));
+  return { side, ...strike(content, unit, storm.weapon, side) };
+}
+
 function breakStorm(content, battle, storm) {
   battle.events.push({ type: 'storm', q: storm.q, r: storm.r });
   // Everybody under it is struck at once, so nobody is saved by another's death.
   for (const unit of battle.units.filter((each) => each.alive && distance(each, storm) <= 1)) {
-    const from = distance(unit, storm) ? storm : neighbour(unit, unit.facing);
-    const { shield, structure } = strike(content, unit, storm.weapon, sideFacing(unit, from));
+    const { side, shield, structure } = stormStrike(content, unit, storm);
     battle.events.push({ type: 'stormed', unit: unit.id, shield, structure });
-    harm(content, battle, unit, storm.weapon, sideFacing(unit, from), 1, unitById(battle, storm.unit));
+    harm(content, battle, unit, storm.weapon, side, 1, unitById(battle, storm.unit));
   }
   checkEnd(content, battle);
 }
@@ -382,7 +409,8 @@ export function stepCost(content, battle, unit, from, to, backward = false) {
   if (Math.abs(climb) > content.rules.maxStep) return null;
   const type = unit.stats;
   if (unit.building) return null;
-  return (type.move * content.terrain[end.terrain].move + type.climb * Math.max(0, climb)) * (backward ? content.rules.backward : 1) * (type.moveCost + mood(content, battle, unit, 'moveCost'));
+  // The wind of a gathering storm holds on to whoever is under it.
+  return (under(battle, from).length ? content.rules.stormDrag : 1) * (type.move * content.terrain[end.terrain].move + type.climb * Math.max(0, climb)) * (backward ? content.rules.backward : 1) * (type.moveCost + mood(content, battle, unit, 'moveCost'));
 }
 
 /** Every position and facing the unit can reach with its reactor, as far as its side knows. Keys are "q,r,facing". */
@@ -611,6 +639,9 @@ function discharge(content, battle, biter, by) {
   destroyIfDead(content, battle, biter, by);
 }
 
+/** Whoever fires on borrowed power cannot react until its next turn. */
+const hush = (unit) => Object.assign(unit, { quiet: true, lane: null });
+
 /** Beasts near a death rush the killer. */
 function lunge(content, battle, dead, killer) {
   const { rules } = content;
@@ -670,6 +701,7 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
     if (slot.owed) {
       unit.debt += unit.stats.reactor * content.rules.redlineDebt;
       for (const each of unit.weapons) each.owed = false;
+      hush(unit);
     }
   } else {
     slot.answers -= 1;
@@ -701,7 +733,7 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
 
 /** The best shot `unit` could make at `target` in reaction, or null. */
 function reactionShot(content, battle, unit, target) {
-  if (unit.folded || (unit.lane !== null && directionTo(unit, target, unit.lane) !== unit.lane)) return null;
+  if (unit.folded || unit.quiet || (unit.lane !== null && directionTo(unit, target, unit.lane) !== unit.lane)) return null;
   let best = null;
   unit.weapons.forEach((slot, index) => {
     if (!canAnswer(content, battle, unit, index)) return;
@@ -762,6 +794,8 @@ function carryOut(content, battle, command) {
       }
       if (cost > unit.reactor + 1e-9) return no('no_energy');
       unit.reactor = Math.max(0, unit.reactor - cost);
+      // What a storm made this step cost on top of the usual.
+      const dragged = to && under(battle, unit).length ? cost * (1 - 1 / content.rules.stormDrag) : 0;
       if (to) {
         unit.q = to.q;
         unit.r = to.r;
@@ -771,7 +805,7 @@ function carryOut(content, battle, command) {
       } else {
         unit.facing = (unit.facing + (command.step === 'left' ? 5 : 1)) % 6;
       }
-      battle.events.push({ type: 'step', unit: unit.id, step: command.step, q: unit.q, r: unit.r, facing: unit.facing });
+      battle.events.push({ type: 'step', unit: unit.id, step: command.step, q: unit.q, r: unit.r, facing: unit.facing, dragged, free: dragged > 0 && !under(battle, unit).length });
       for (const enemy of living(battle, enemyOf(unit.side))) react(content, battle, enemy, unit, 'opportunity');
       return { ok: true };
     }
@@ -820,6 +854,7 @@ function carryOut(content, battle, command) {
       if (!slot || slot.shots > 0 || slot.ammo === 0) return no('cannot_fire');
       Object.assign(slot, { shots: 1, free: true });
       unit.debt = type.reactor * content.rules.redlineDebt;
+      hush(unit);
       battle.events.push({ type: 'redline', unit: unit.id });
       return { ok: true };
     }
@@ -847,7 +882,7 @@ function carryOut(content, battle, command) {
       return { ok: true };
     }
     case 'lane':
-      if (unit.faction !== 'caldian' || !content.rules.lane || unit.building) return no('cannot');
+      if (unit.faction !== 'caldian' || !content.rules.lane || unit.building || unit.quiet) return no('cannot');
       if (![0, 1, 5].includes((command.direction - unit.facing + 6) % 6)) return no('no_shot');
       if (unit.reactor < content.rules.laneCost) return no('no_energy');
       unit.reactor -= content.rules.laneCost;
@@ -983,7 +1018,8 @@ export function worth(content, battle, side) {
 }
 
 function checkEnd(content, battle) {
-  const [a, b] = [0, 1].map((side) => living(battle, side).length);
+  const a = living(battle, 0).length;
+  const b = living(battle, 1).length + (battle.mission.relief?.squad.length ?? 0);
   if (battle.winner !== null) return;
   if (!(a && b)) finish(content, battle, a ? 0 : b ? 1 : 'draw');
   else if (battle.mission.type === 'base' && !living(battle, 1).some((unit) => unit.building)) finish(content, battle, 0);

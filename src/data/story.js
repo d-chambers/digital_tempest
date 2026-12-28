@@ -14,10 +14,11 @@ const factions = {
     // Advice for the first battles, one at a time.
     tips: [
       'Walk first, then shoot. Shots use up the reactor, and only the reactor can walk. Autocannons are for hulls and bodies, arc lasers for shields.',
-      'An empty weapon can fire once more with Redline. The frame pays for it with half its reactor next turn.',
+      'An empty weapon can fire once more with Redline. The frame pays for it: it can’t react until your next turn, and then it has only half its reactor.',
       'An Imperion machine has a single shield, the Eye, that covers every side. Bring it down with arc lasers, then use autocannons on the hull.',
       'A fire lane covers one direction. The frame then shoots back only that way, but twice, and harder.',
     ],
+    idle: { label: 'Tax on unspent marks', why: 'The Concern taxes marks you don’t spend.' },
     bills: 'Bills', money: 'marks', machine: 'frame', machines: 'frames', pilot: 'proxy', pilots: 'proxies', base: 'The Leasehold', gear: 'Weapons and parts', growth: null, hire: 'Hire', wait: 'Wait one month',
     ranks: ['Leaseholder', 'Tally Clerk', 'Shift Warden', 'Mine Overseer', 'Bailiff', 'Debt Collector', 'Chief Auditor', 'Executor'],
     retired: 'Died of old age.',
@@ -60,6 +61,7 @@ const factions = {
       'An Imperion machine has a single shield, the Eye. Biting an open Eye hurts the beast, so bring it down with spit first.',
       'When a beast dies, the others near it rush at the killer and bite. Dormant beasts stay hidden.',
     ],
+    idle: { label: 'Rotted biomass', why: 'Biomass rots when it’s stored for long.' },
     bills: 'Feeding', money: 'biomass', machine: 'beast', machines: 'beasts', pilot: 'rhythm', pilots: 'rhythms', base: 'The Hollow', gear: 'Weapons and mutations', growth: 'growth', hire: 'Take on a rhythm', wait: 'Wait one month',
     ranks: ['First Twitch', 'Murmur', 'Steady Pulse', 'Pounding Heart', 'Shudder', 'Hunger', 'Waking', 'The Whole Body'],
     retired: 'This rhythm grew faint with age. Now we can’t feel it at all.',
@@ -102,6 +104,7 @@ const factions = {
       'Several linked machines that shoot at the same enemy do more damage with every machine that joins in.',
       'When a machine loses its Eye, the shock weakens the Eyes linked to it. Swap or fold a damaged machine out in time.',
     ],
+    idle: { label: 'Leaked energy', why: 'Stored energy leaks away.' },
     bills: 'Upkeep', money: 'energy', machine: 'instrument', machines: 'instruments', pilot: 'echo', pilots: 'echoes', base: 'The Observatory', gear: 'Weapons and parts', growth: null, hire: 'Take on an echo', wait: 'Wait one month',
     ranks: ['Local Forecaster', 'District Forecaster', 'Watch Officer', 'Regional Forecaster', 'Senior Forecaster', 'Continental Forecaster', 'Chief Forecaster', 'Director of Forecasts'],
     retired: 'I’ve switched off the echo. It no longer sounded like the person we recorded.',
@@ -367,7 +370,7 @@ const contracts = {
   },
   seam: {
     titles: ['Disputed Ground', 'Right of Way', 'Hold the Seam'],
-    caldian: ['Our deed says we own the centre of {place}. Hold it until {foe} gets the message.', 'Hold the centre at {place}. I’m sending a clerk to keep the score, and he still has enough fingers to count to eight.'],
+    caldian: ['Our deed says we own the centre of {place}. Hold it until {foe} gets the message.', 'Hold the centre at {place}. I’m sending a clerk to keep the score, and he still has enough fingers for the job.'],
     hive: ['We feel warmth in the centre of {place}. Hold the centre and keep the forces of {foe} out.', 'Our flesh is swelling under the centre of {place}. Hold that ground and keep every enemy off it.'],
     imperion: ['Please hold the centre at {place} and keep {foe} out while I take a reading.', 'Please hold the centre at {place} and keep the enemy out until the reading settles.'],
   },
@@ -399,7 +402,7 @@ const contracts = {
 
 const goals = {
   destroy: 'Destroy every enemy.',
-  seam: 'From round 4, you score 1 point at the start of each of your turns if you have an upright unit on the central seam and the enemy doesn’t. First to 8 wins.',
+  seam: 'From round 4, you score 1 point at the start of each of your turns if you have an upright unit on the central seam and the enemy doesn’t. First to {hold} wins.',
   mine: 'Gather {ore} ore. Each of your units standing on an ore hex at the end of your turn gathers 10 or more, until the hex is empty. The lift carries up to {lift} a turn. Crouching or dormant units gather nothing. The enemy can hear you dig. You have 30 rounds.',
   survive: 'Survive through round {rounds}.',
   recon: 'Visit all {sites} marked hexes.',

@@ -150,6 +150,8 @@ export const campaign = {
 
   upkeep: { perPoint: 0.25 },
   rent: 25,
+  // Of money left unspent when a mission is signed or a month waited out, everything above `allowance` per point of the rank's limit loses this share.
+  idle: { allowance: 3.2, share: 0.5 },
 
   contracts: {
     offers: 4,
@@ -186,8 +188,16 @@ export const campaign = {
     survive: { small: 9, medium: 11, large: 12 },
     // The ground holds `spread` times the ore that is asked for, shared out evenly over its hexes.
     // No turn brings up more than a share of it, one in `turns`, however many are digging.
-    mine: { orePerPoint: 0.6, spread: 1.8, turns: 5, hexes: { small: 10, medium: 14, large: 18 } },
+    mine: { orePerPoint: 0.5, spread: 1.8, turns: 5, hexes: { small: 10, medium: 14, large: 18 } },
     recon: { small: 2, medium: 3, large: 4 },
+    seam: { small: 4, medium: 5, large: 5 },
+    // Where killing is not the goal, part of the enemy comes later: shares of its points at the start and in the round given.
+    relief: {
+      seam: { first: 0.8, later: 0.45, round: { small: 7, medium: 8, large: 8 } },
+      mine: { first: 0.8, later: 0.5, round: { small: 6, medium: 6, large: 6 } },
+      recon: { first: 0.85, later: 0.5, round: { small: 5, medium: 6, large: 7 } },
+      survive: { first: 0.65, later: 0.7, round: { small: 5, medium: 6, large: 6 } },
+    },
     base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },
 };

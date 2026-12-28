@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, reachable, renew, sideSees, swapProblem, wrecksFor } from '../../src/sim/battle.js';
+import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, living, reachable, renew, sideSees, stepCost, swapProblem, unitAt, wrecksFor } from '../../src/sim/battle.js';
 import { distance } from '../../src/sim/hex.js';
 
 const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
@@ -163,6 +163,79 @@ test('a forecast storm breaks at its owner’s next turn on whoever is there', (
   assert.equal(battle.storms.length, 0);
 });
 
+test('the wind of a storm makes every step out of it dearer, until it has struck', () => {
+  const { battle, units: [, b], order } = scene([['anvilhead', 2, 4, 0]], [['knell', 9, 4, 3]]);
+  const usual = stepCost(flat, battle, b, b, { q: 8, r: 4 });
+  order({ type: 'forecast', unit: 'a1', weapon: 0, q: 9, r: 4 });
+  assert.equal(stepCost(flat, battle, b, b, { q: 8, r: 4 }), usual * content.rules.stormDrag);
+  assert.equal(stepCost(flat, battle, b, { q: 6, r: 4 }, { q: 7, r: 4 }), usual, 'only leaving a hex under it costs more');
+  order({ type: 'endTurn' });
+  const { reactor } = b;
+  assert.ok(order({ type: 'step', unit: b.id, step: 'forward' }).ok);
+  assert.ok(Math.abs(reactor - b.reactor - usual * content.rules.stormDrag) < 1e-9);
+  const [step] = battle.events.filter((event) => event.type === 'step');
+  assert.ok(Math.abs(step.dragged - usual * (content.rules.stormDrag - 1)) < 1e-9);
+  assert.equal(step.free, false, 'the hex beside the middle is still under it');
+  order({ type: 'endTurn' });
+  assert.equal(stepCost(flat, battle, b, b, { q: 7, r: 4 }), usual);
+});
+
+test('a bot walks out of a storm that would hurt it more than the walk', () => {
+  const { battle, units: [, beast], order } = scene([['anvilhead', 1, 1, 0]], [['rasp', 9, 4, 3]]);
+  order({ type: 'forecast', unit: 'a1', weapon: 0, q: 9, r: 4 });
+  order({ type: 'endTurn' });
+  playTurn(flat, battle, HABITS.judge);
+  assert.ok(!beast.alive || distance(beast, { q: 9, r: 4 }) > 1);
+});
+
+test('whoever fires on borrowed power cannot react or cover a lane until its next turn', () => {
+  const answers = (loan) => {
+    const { battle, units: [a, b], order } = scene([['drover', 2, 4, 0]], [['knell', 7, 4, 3]]);
+    if (loan) {
+      assert.ok(order({ type: 'lane', unit: a.id, direction: 0 }).ok);
+      a.weapons[1].shots = 0;
+      assert.ok(order({ type: 'redline', unit: a.id, weapon: 1 }).ok);
+      assert.equal(a.lane, null);
+      assert.equal(order({ type: 'lane', unit: a.id, direction: 0 }).reason, 'cannot');
+    }
+    order({ type: 'endTurn' });
+    for (const step of ['left', 'right']) order({ type: 'step', unit: b.id, step });
+    const count = battle.events.filter((event) => event.reaction && event.unit === a.id).length;
+    order({ type: 'endTurn' });
+    assert.equal(a.quiet, false);
+    return count;
+  };
+  assert.equal(answers(false), 1);
+  assert.equal(answers(true), 0);
+});
+
+test('enemies still to come keep a battle going, and walk on from their own edge', () => {
+  const relief = { round: 4, squad: ['rasp', 'rasp', 'retch'] };
+  const start = (type) => {
+    const battle = createBattle(flat, { map: 'flat', squads: [['drover'], ['rasp']], seed: 5, mission: { type, rounds: 9, relief } });
+    const [mine, foe] = battle.units;
+    Object.assign(foe, { q: mine.q + 1, r: mine.r, structure: 1 });
+    while (foe.alive) issue(flat, battle, { type: 'fire', unit: mine.id, weapon: mine.weapons.findIndex((slot) => slot.shots), target: foe.id });
+    return battle;
+  };
+  const battle = start('survive');
+  assert.equal(battle.winner, null);
+  while (battle.round < 4 || battle.active === 0) issue(flat, battle, { type: 'endTurn' });
+  assert.equal(battle.mission.relief, null);
+  assert.equal(relief.squad.length, 3, 'the order for the battle is left alone');
+  const fresh = living(battle, 1);
+  assert.deepEqual(fresh.map((unit) => [unit.id, unit.chassis]), [['b2', 'rasp'], ['b3', 'rasp'], ['b4', 'retch']]);
+  for (const unit of fresh) {
+    assert.ok(unit.q + (unit.r - (unit.r & 1)) / 2 >= battle.columns - 2);
+    assert.equal(unitAt(battle, unit), unit, 'nobody shares a hex');
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(battle)), battle);
+  // Losing everybody loses at once, whoever is still to come.
+  const lost = start('survive');
+  issue(flat, lost, { type: 'retreat', unit: 'a1' });
+  assert.equal(lost.winner, 1);
+});
+
 test('a storm strikes everybody at once, so it can end in a draw', () => {
   const { battle, order } = scene([['anvilhead', 5, 4, 0]], [['rasp', 6, 4, 3]]);
   order({ type: 'forecast', unit: 'a1', weapon: 0, q: 5, r: 4 });
@@ -213,6 +286,7 @@ test('the seam scores from round 4, only when held alone by somebody upright', (
   const held = setUp(() => {});
   assert.equal(held.winner, 0);
   assert.equal(held.round, content.rules.seamRound + content.rules.seamWin - 1);
+  assert.equal(setUp((battle) => { battle.mission.hold = 4; }).round, content.rules.seamRound + 3);
   assert.deepEqual(setUp((battle) => { battle.units[0].crouched = true; }).score, [0, 0]);
   assert.deepEqual(setUp((battle) => { Object.assign(battle.units[1], { q: battle.seam.q + 1, r: battle.seam.r }); }).score, [0, 0]);
 });

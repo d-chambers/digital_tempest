@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { portraits } from '../../src/art/portraits/index.js';
 import { autoplay, chooseOffer, manage, playCampaign } from '../../src/campaign/bot.js';
 import { buyPrice, repairPrice, sellPrice, unlockRank } from '../../src/campaign/gear.js';
-import { foePoints } from '../../src/campaign/missions.js';
-import { embark, isStranded, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem } from '../../src/campaign/state.js';
+import { foePoints, guardPoints, wavesOf } from '../../src/campaign/missions.js';
+import { embark, idleLimit, idleLoss, isStranded, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem } from '../../src/campaign/state.js';
 import { createRng, random } from '../../src/core/rng.js';
 import { content } from '../../src/data/index.js';
 import { campaign } from '../../src/data/campaign.js';
@@ -188,6 +188,46 @@ test('wounds, pay, time and named pilots come out of a battle', () => {
     assert.equal(report.joined, named.id);
     assert.ok(state.pilots.some((pilot) => pilot.named === named.id));
   }
+});
+
+test('where killing is not the goal, part of the enemy comes later', () => {
+  const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
+  state.rank = 4;
+  const cost = (squad) => squad.reduce((all, { chassis }) => all + content.chassis[chassis].cost, 0);
+  for (const type of Object.keys(campaign.contracts.types)) {
+    const offer = Object.assign(state.offers.find((each) => !each.story), { type, strength: 0.75, risk: 1, size: 'medium' });
+    const { mission, squads: [, foes] } = pendingSetup(ctx, { ...state, pending: offer.id });
+    const { now, later, round } = wavesOf(ctx, state, offer);
+    if (['destroy', 'base'].includes(type)) {
+      assert.deepEqual([mission.relief, later, now], [undefined, 0, Math.round(guardPoints(ctx, state, offer))]);
+      continue;
+    }
+    assert.equal(mission.relief.round, round);
+    assert.ok(now < guardPoints(ctx, state, offer) && now + later > guardPoints(ctx, state, offer), type);
+    // Whole machines never add up exactly.
+    assert.ok(Math.abs(cost(mission.relief.squad) - later) < 40, `${type}: ${cost(mission.relief.squad)} for ${later}`);
+    const tags = [...foes, ...mission.relief.squad].map(({ tag }) => tag);
+    assert.equal(new Set(tags).size, tags.length);
+    // Too few points for a second machine: they all come at once.
+    offer.strength = 0.05;
+    assert.equal(wavesOf(ctx, state, offer).later, 0);
+    assert.equal(pendingSetup(ctx, { ...state, pending: offer.id }).mission.relief, undefined);
+  }
+});
+
+test('money left lying loses half of what is above the limit, but never the pay just earned', () => {
+  const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
+  const limit = idleLimit(ctx, state);
+  assert.equal(idleLoss(ctx, state), 0, 'nobody starts above it');
+  state.credits = limit + 600;
+  const waits = structuredClone(state);
+  const { months } = order(ctx, waits, { type: 'wait' });
+  assert.equal(months.idle, 300);
+  assert.equal(waits.credits, limit + 300 - months.costs);
+  const { setup } = embark(ctx, state, 'first_shift');
+  const report = settle(ctx, state, decide(setup, 0, (unit) => (unit.side ? 0 : 1)));
+  assert.equal(report.idle, 300);
+  assert.equal(state.credits, limit + 300 + report.pay + report.bounty + report.bonus - report.months.costs);
 });
 
 test('a lost story mission waits for another try, a lost contract does not', () => {

@@ -2,9 +2,9 @@
 import { autoplayGently } from './autoplay.js';
 import { emblem, trace } from './marks.js';
 import { buyPrice, chassisFor, changeCost, devicesFor, pointsOf, rankOf, repairPrice, sellPrice, unlockRank, weaponsFor } from '../../campaign/gear.js';
-import { foePoints, guardPoints, oreGoal } from '../../campaign/missions.js';
+import { foePoints, oreGoal, wavesOf } from '../../campaign/missions.js';
 import { SKILLS, trained, trainPrice, wageOf } from '../../campaign/pilots.js';
-import { embark, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem, unitLimit } from '../../campaign/state.js';
+import { embark, idleLimit, idleLoss, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem, unitLimit } from '../../campaign/state.js';
 import { content } from '../../data/index.js';
 import { campaign as rules } from '../../data/campaign.js';
 import { story } from '../../data/story.js';
@@ -177,7 +177,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     show(h('main', { class: 'page' },
       h('header', { class: 'plate top' },
         h('div', {}, h('h2', {}, words().base), h('div', { class: 'dim' }, `${words().ranks[state.rank]}${next ? `, ${next.merit - state.merit} more merit to reach ${words().ranks[state.rank + 1]}` : ''}`)),
-        h('div', { class: 'dials' }, dial('Month', state.month), dial(capital(words().money), number(state.credits)), dial(`Next ${words().bills.replace(/s$/, '').toLowerCase()}`, number(monthlyBill(ctx, state)), `${rules.rent} for ${words().base}, ${number(wages)} for your ${words().pilots}, ${number(monthlyBill(ctx, state) - rules.rent - wages)} for the upkeep of your ${words().machines}`), dial('Squad points', `${number(squadOf(ctx, state).reduce((all, each) => all + pointsOf(ctx, each), 0))} / ${rank.points}`))),
+        h('div', { class: 'dials' }, dial('Month', state.month), dial(capital(words().money), number(state.credits), `${words().idle.why} Each time you go on a mission or wait a month, you lose half of whatever you have above ${number(idleLimit(ctx, state))}. That limit grows with your rank.`), dial(`Next ${words().bills.replace(/s$/, '').toLowerCase()}`, number(monthlyBill(ctx, state)), `${rules.rent} for ${words().base}, ${number(wages)} for your ${words().pilots}, ${number(monthlyBill(ctx, state) - rules.rent - wages)} for the upkeep of your ${words().machines}`), dial('Squad points', `${number(squadOf(ctx, state).reduce((all, each) => all + pointsOf(ctx, each), 0))} / ${rank.points}`))),
       h('nav', {}, Object.entries(tabs).map(([id, label]) => h('button', { class: tab === id ? 'on' : null, onclick: () => { tab = id; base(); } }, label)), h('button', { onclick: title }, 'Leave')),
       { contracts, machines, pilots, records }[tab]()));
     return undefined;
@@ -185,7 +185,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   const goalText = (offer) => {
     const { ore, lift } = oreGoal(ctx, state, offer);
-    const numbers = { rounds: rules.goals.survive[offer.size], sites: rules.goals.recon[offer.size], ore, lift };
+    const numbers = { rounds: rules.goals.survive[offer.size], sites: rules.goals.recon[offer.size], hold: rules.goals.seam[offer.size], ore, lift };
     return story.goals[offer.type].replace(/{(\w+)}/g, (_, name) => numbers[name]);
   };
   function wordsFor(offer) {
@@ -207,6 +207,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const strength = Math.round(squad.reduce((all, each) => all + pointsOf(ctx, each) * each.structure, 0));
     const chapter = rules.story[state.chapter];
     const { eats } = rules.factions[state.faction];
+    const { now, later, round } = wavesOf(ctx, state, offer);
+    const idle = idleLoss(ctx, state);
     return h('div', { class: 'split' },
       h('div', { class: 'stack' },
         state.offers.map((each) => h('button', { class: `item${each === offer ? ' on' : ''}${each.story ? ' story' : ''}`, onclick: () => { offerId = each.id; base(); } },
@@ -218,13 +220,15 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
         h('div', {}, h('h2', {}, about.title), h('div', { class: 'dim' }, about.place)),
         h('div', { class: 'speech serif' }, paragraphs(about.lines)),
         h('table', {},
-          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${foePoints(ctx, state, offer)} points`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `About ${number(guardPoints(ctx, state, offer) * eats.fresh)} ${words().money} if beasts eat them all during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
+          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${later ? `${now} points. Reinforcements of about ${later} points arrive in round ${round}, unless you reach the goal first.` : `${foePoints(ctx, state, offer)} points.`}`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `About ${number((now + later) * eats.fresh)} ${words().money} if beasts eat them all during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
             .map(([name, value]) => h('tr', {}, h('th', {}, name), h('td', {}, value)))),
-        h('div', { class: 'row' }, h('button', { class: 'main', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null)));
+        h('div', { class: 'row' }, h('button', { class: 'main', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null),
+        idle ? h('p', { class: 'small bad' }, `${words().idle.why} If you go now or wait, you lose ${number(idle)} ${words().money}. Whatever you spend first is safe, and so are the last ${number(idleLimit(ctx, state))}.`) : null));
   }
 
-  function monthNotice({ costs, unpaid, retired }) {
+  function monthNotice({ costs, unpaid, retired, idle }) {
     const parts = [`${words().bills}: ${number(costs)} ${words().money}.`];
+    if (idle) parts.push(`${words().idle.label}: ${number(idle)}.`);
     if (unpaid) parts.push(`You couldn’t pay for everything, so your ${words().pilots} lost nerve.`);
     if (retired.length) parts.push(`${retired.join(', ')}: ${words().retired}`);
     notice(parts.join(' '));
@@ -384,9 +388,9 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const { offer, won } = report;
     const lines = offer.story ? story.missions[offer.id][state.faction][won ? 'won' : 'lost'] : [];
     const fates = { home: 'Home', rescued: 'Pulled out alive', dead: 'Dead' };
-    const why = { gone: 'You had nobody left on the field.', seam: `The enemy held the seam long enough to score ${content.rules.seamWin} points.`, time: 'Time ran out before the task was done.' };
+    const why = { gone: 'You had nobody left on the field.', seam: `The enemy held the seam long enough to score ${rules.goals.seam[offer.size]} points.`, time: 'Time ran out before the task was done.' };
     const dead = report.machines.filter((line) => line.fate === 'dead');
-    const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Wrecks eaten in battle', report.eaten], ['Scraps eaten afterwards', report.scraps], ['Scavenger bonus', report.bonus], [words().bills, -(report.months?.costs ?? 0)], ['Fresh start', report.months?.granted]].filter(([, value]) => value);
+    const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Wrecks eaten in battle', report.eaten], ['Scraps eaten afterwards', report.scraps], ['Scavenger bonus', report.bonus], [words().idle.label, -(report.idle ?? 0)], [words().bills, -(report.months?.costs ?? 0)], ['Fresh start', report.months?.granted]].filter(([, value]) => value);
     const total = money.reduce((all, [, value]) => all + value, 0);
     const next = rules.ranks[state.rank + 1];
     const joined = report.joined && story.named[report.joined];

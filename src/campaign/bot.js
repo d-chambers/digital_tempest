@@ -3,7 +3,7 @@ import { HABITS, playTurn } from '../sim/ai.js';
 import { createBattle } from '../sim/battle.js';
 import { buyPrice, buyable, changeCost, devicesFor, pointsOf, rankOf, repairPrice, stripValue, strippedGear, unlockRank } from './gear.js';
 import { SKILLS, trainPrice } from './pilots.js';
-import { embark, monthlyBill, order, settle, unitLimit } from './state.js';
+import { embark, idleLoss, monthlyBill, order, settle, unitLimit } from './state.js';
 
 /** Fights a battle with bots on both sides. */
 export function autoplay(content, setup) {
@@ -60,6 +60,10 @@ export function manage(ctx, state) {
   for (const pilot of free.concat(state.pilots)) {
     const price = trainPrice(ctx, pilot, 'gunnery');
     if (price !== null && price < spare() * 0.15 && pilot.age < pilot.span * 0.6) does({ type: 'train', pilot: pilot.id, skill: 'gunnery' });
+  }
+  // What would be lost lying idle is better spent on lessons.
+  for (const pilot of [...state.pilots].sort((a, b) => a.age / a.span - b.age / b.span)) {
+    for (const lesson of SKILLS) if (idleLoss(ctx, state) > 0) does({ type: 'train', pilot: pilot.id, skill: lesson });
   }
   for (const id of [...state.chosen]) does({ type: 'choose', machine: id, on: false });
   for (const machine of [...state.machines].sort((a, b) => pointsOf(ctx, b) * b.structure - pointsOf(ctx, a) * a.structure)) {

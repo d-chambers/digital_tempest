@@ -1,20 +1,22 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { answerCost, batteryLeft, callable, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, mealAt, rangeOf, reachable, shieldAt, shieldsToward, shotCost, sideFacing, stepsTo, strike, sum, swapProblem, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, callable, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, mealAt, rangeOf, reachable, shieldAt, shieldsToward, shotCost, sideFacing, stepsTo, stormStrike, stormsOver, strike, sum, swapProblem, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
  * reserve: reaction shots' worth of energy kept back. minHit: shots less likely than this are not taken.
  * judge: weigh every shot against what the power could do later. expects: how far enemies are thought to come,
  * trust: how likely a reaction is, charge: the worth of one stored power.
+ * loan: what a borrowed shot must bring above the reactions it costs. Without it, every loan is taken.
+ * zeal: how much more than usual the goal of the mission counts.
  * holdBack: keep one ready shot for reactions. wary: how much danger counts when choosing a position.
  */
 export const HABITS = {
   spender: { reserve: 0, minHit: 0, wary: 0.5, hold: 0 },
   keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5, hold: 0 },
   // Like the judge, but takes badly hurt machines home. For whoever has to pay for them.
-  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 6, fleesAt: 0.35 },
-  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 6 },
+  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 45, hold: 6, fleesAt: 0.35 },
+  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 45, hold: 6 },
 };
 
 const SHIELD_VALUE = 0.4;
@@ -54,7 +56,7 @@ const byThrift = (a, b) => b.value / (b.cost + 5) - a.value / (a.cost + 5);
 
 /** The reactions a unit left here can expect: an enemy close by will probably move or shoot, and draw one. */
 function answerShots(content, battle, unit, place, enemies, habit) {
-  if (battle.round + 1 < content.rules.reactionsFrom) return [];
+  if (battle.round + 1 < content.rules.reactionsFrom || unit.quiet) return [];
   const answers = [];
   for (const enemy of enemies) {
     let best = null;
@@ -185,6 +187,9 @@ function* places(content, battle, unit) {
   }
 }
 
+/** How bad it is for a unit to be hit like this. Losing a machine costs its price as well. */
+const painOf = (content, unit, { shield, structure }) => shield * SHIELD_VALUE + Math.min(structure, unit.structure) + (structure >= unit.structure ? content.chassis[unit.chassis].cost * 2 : 0);
+
 /** Whether somebody else of its side already holds the seam. One is enough, both to score and to keep the enemy from it. */
 const heldByOthers = (content, battle, unit) => living(battle, unit.side).some((other) => other !== unit && !other.crouched && distance(other, battle.seam) <= content.rules.seamRange);
 
@@ -206,6 +211,7 @@ function choosePlace(content, battle, unit, enemies, habit) {
   const wary = habit.wary * (unit.faction === 'hive' ? 0.4 : 1);
   const friends = unit.faction === 'imperion' ? living(battle, unit.side).filter((other) => other !== unit) : [];
   const held = heldByOthers(content, battle, unit);
+  const zeal = unit.side === 0 ? habit.zeal ?? 1 : 1;
   const options = [];
   for (const entry of places(content, battle, unit)) {
     const place = { ...unit, q: entry.q, r: entry.r, facing: entry.facing, crouched: false, lane: null, moved: unit.moved || entry.q !== unit.q || entry.r !== unit.r };
@@ -227,13 +233,13 @@ function choosePlace(content, battle, unit, enemies, habit) {
     if (flees) score -= near * 25;
     else if (battle.mission.type === 'seam') {
       if (scoring(content, battle)) {
-        score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
+        score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score)) * zeal;
         if (!held && distance(place, battle.seam) > content.rules.seamRange) score -= habit.hold * (1 + Math.max(...battle.score));
       }
-    } else if (unit.side === 0 && battle.mission.type !== 'destroy') score -= near * 7;
+    } else if (unit.side === 0 && battle.mission.type !== 'destroy') score -= near * 7 * zeal;
     if (helps.length) score -= Math.max(0, distance(place, nearestOf(place, helps)) - 1) * 12;
     if (friends.length && !friends.some((other) => distance(other, place) <= content.rules.linkRange)) score -= 30;
-    if (battle.storms.some((storm) => distance(storm, place) <= 1)) score -= 70;
+    score -= sum(stormsOver(content, battle, place).map((blow) => painOf(content, unit, blow)));
     // A wreck is worth the flesh it mends, and to a company its price as well.
     if (unit.faction === 'hive' && content.rules.eat && battle.wrecks.length) {
       const meal = mealAt(content, battle, place, unit.side);
@@ -298,7 +304,7 @@ function bestShot(content, battle, unit, enemies, habit) {
   return best;
 }
 
-/** A borrowed extra shot, when it is worth more than half of next turn's reactor. */
+/** A borrowed extra shot, when it is worth more than half of next turn's reactor and the reactions it gives up. */
 function overtime(content, battle, unit, enemies, habit) {
   let best = null;
   unit.weapons.forEach((slot, index) => {
@@ -311,10 +317,12 @@ function overtime(content, battle, unit, enemies, habit) {
       if (!best || worth > best.worth) best = { index, target: enemy.id, worth };
     }
   });
-  return best && (!habit.judge || best.worth > 45) ? best : null;
+  if (!best || habit.loan === undefined) return best;
+  const answers = buy(answerShots(content, battle, unit, unit, enemies, habit), energyLeft(content, battle, unit)).value;
+  return best.worth > habit.loan + answers ? best : null;
 }
 
-/** The hex where a delayed storm is most likely to catch enemies and no friends, or null. */
+/** The hex where a storm costs the enemies seen most, whether they stay or walk out of it, and no friend anything. Null when none is worth its power. */
 function stormPoint(content, battle, unit, index, enemies) {
   const range = rangeOf(content, unit.weapons[index].id, unit);
   let best = null;
@@ -322,9 +330,13 @@ function stormPoint(content, battle, unit, index, enemies) {
     for (const hex of [enemy, ...[0, 1, 2, 3, 4, 5].map((i) => neighbour(enemy, i))]) {
       if (!hexAt(battle, hex) || distance(unit, hex) > range) continue;
       if (battle.storms.some((storm) => distance(storm, hex) <= 1) || living(battle, unit.side).some((friend) => distance(friend, hex) <= 1)) continue;
-      // Slow targets are less likely to walk out of it.
-      const value = sum(enemies.filter((other) => distance(other, hex) <= 1).map((other) => other.stats.move));
-      if (!best || value > best.value) best = { q: hex.q, r: hex.r, value };
+      const storm = { q: hex.q, r: hex.r, weapon: unit.weapons[index].id };
+      const value = sum(enemies.filter((other) => distance(other, hex) <= 1).map((other) => {
+        const stays = painOf(content, other, stormStrike(content, other, storm));
+        const leaves = (2 - distance(other, hex)) * other.stats.move * other.stats.moveCost * content.rules.stormDrag;
+        return other.building || other.crouched ? stays : Math.min(stays, leaves);
+      }));
+      if (value > (best?.value ?? 30)) best = { q: hex.q, r: hex.r, value };
     }
   }
   return best;
@@ -368,7 +380,7 @@ export function* unitOrders(content, battle, unit, habit) {
     // Stay hidden while something is on its way here, but not for ever.
     const nearest = Math.min(99, ...enemies.map((enemy) => distance(unit, enemy)));
     const strikes = nearest * type.move + 25 < unit.reactor;
-    if (habit.judge && enemies.length && !strikes && (battle.round + Number(unit.id.slice(1))) % 3 !== 0) return;
+    if (habit.judge && enemies.length && !strikes && !stormsOver(content, battle, unit).length && (battle.round + Number(unit.id.slice(1))) % 3 !== 0) return;
   }
   if (unit.crouched) yield { type: 'crouch', unit: unit.id };
   for (let look = 0; look < 2; look++) {
@@ -400,7 +412,7 @@ export function* unitOrders(content, battle, unit, habit) {
     if (habit.judge && rules.dormant && spent && !needed && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
   }
   // Cover one direction when most of what is in sight lies that way and there is power for more than one answer.
-  if (unit.faction === 'caldian' && !unit.building && habit.judge && rules.lane && unit.reactor >= rules.laneCost && energyLeft(content, battle, unit) >= rules.laneCost + 2 * reactionCost(content, unit)) {
+  if (unit.faction === 'caldian' && !unit.building && !unit.quiet && habit.judge && rules.lane && unit.reactor >= rules.laneCost && energyLeft(content, battle, unit) >= rules.laneCost + 2 * reactionCost(content, unit)) {
     const direction = directionTo(unit, nearest, unit.facing);
     const inLane = enemies.filter((enemy) => directionTo(unit, enemy, direction) === direction).length;
     if ([0, 1, 5].includes((direction - unit.facing + 6) % 6) && inLane * 2 >= enemies.length) yield { type: 'lane', unit: unit.id, direction };
