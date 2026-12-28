@@ -13,8 +13,8 @@ export const HABITS = {
   spender: { reserve: 0, minHit: 0, wary: 0.5, hold: 0 },
   keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5, hold: 0 },
   // Like the judge, but takes badly hurt machines home. For whoever has to pay for them.
-  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 0, fleesAt: 0.35 },
-  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 0 },
+  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 6, fleesAt: 0.35 },
+  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 6 },
 };
 
 const SHIELD_VALUE = 0.4;
