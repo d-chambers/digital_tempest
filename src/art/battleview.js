@@ -36,6 +36,8 @@ import { TURNS, turnAngle } from './sprites.js';
 import { CAMERA, HEX, ROW, dot, hexCentre, toWorld } from './view.js';
 
 const OWN = '#E8E2D4', ENEMY = '#FF4A6A', DANGER = '#FF4A6A', MARGIN = 3;
+/** Extra rows under the map: high ground is drawn further up, and would show its cut edge. */
+const BELOW = 4;
 /** Paint for your machines and for the enemy's. */
 const PAINT = { caldian: [0.7, 0.165, 0.018], hive: [0.42, 0.27, 0.05], imperion: [0.12, 0.34, 0.42] }, ENEMY_PAINT = [0.5, 0.022, 0.05];
 const NEIGHBOURS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
@@ -252,7 +254,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     waiters.splice(0).forEach((w) => w.resolve());
     shift = [-(battle.columns >> 1), -((battle.rows >> 1) & ~1)];
     const { rules } = content, cells = [], apart = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
-    for (let r = -MARGIN - (MARGIN & 1); r < battle.rows + MARGIN; r++) {
+    for (let r = -MARGIN - (MARGIN & 1); r < battle.rows + MARGIN + BELOW; r++) {
       const line = [];
       for (let c = -MARGIN; c < battle.columns + MARGIN; c++) {
         // The land goes on a little past the map, in the dark.
