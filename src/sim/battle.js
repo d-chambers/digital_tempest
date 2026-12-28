@@ -171,10 +171,11 @@ function startTurn(content, battle) {
     unit.fresh = false;
     for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false, owed: false });
     for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
-    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, swapped: false, fired: false });
+    Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, relayed: false, swapped: false, fired: false });
   }
   for (const unit of living(battle, side)) {
     tend(content, battle, unit);
+    unit.folded = false; // only now, for an Eye that has folded cannot be recharged
     giveBirth(content, battle, unit);
   }
   for (const unit of battle.units) Object.assign(unit, { lunged: false, hidden: false, struckBy: [] });

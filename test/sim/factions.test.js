@@ -372,6 +372,29 @@ test('a side knows only of wrecks it has had in sight, and forgets an eaten one 
   assert.deepEqual(known(0), []);
 });
 
+test('a machine that dies out of sight leaves a wreck the enemy has to find', () => {
+  const { battle, units: [frame, prey], order } = scene([['drover', 0, 4, 0]], [['rasp', 13, 4, 3], ['rasp', 12, 4, 3]]);
+  battle.round = 1;
+  frame.stats.sensor = 3;
+  battle.storms.push({ q: 13, r: 4, side: 1, weapon: 'forecast', unit: battle.units[2].id });
+  Object.assign(prey, { structure: 1, ceiling: 1 });
+  Object.assign(battle.units[2], { q: 10, r: 1 });
+  order({ type: 'endTurn' });
+  assert.equal(prey.alive, false);
+  assert.deepEqual([wrecksFor(battle, 0).length, wrecksFor(battle, 1).length], [0, 1]);
+  order({ type: 'endTurn' });
+  Object.assign(frame, { q: 11, r: 4 });
+  assert.ok(order({ type: 'step', unit: frame.id, step: 'left' }).ok);
+  assert.equal(wrecksFor(battle, 0).length, 1);
+});
+
+test('the last beast on the seam does not lie down while points are scored', () => {
+  const { battle, units: [beast] } = scene([['rasp', 6, 4, 0]], [['drover', 12, 4, 3]]);
+  Object.assign(battle, { round: 6, score: [7, 0] });
+  playTurn(flat, battle, HABITS.judge);
+  assert.ok(!beast.crouched && distance(beast, battle.seam) <= flat.rules.seamRange);
+});
+
 test('a battle saved by an earlier build gets everything added since', () => {
   const { battle, units: [cirrus, friend] } = scene([['cirrus', 2, 4, 0], ['virga', 5, 4, 2]], [['knell', 12, 7, 3]]);
   for (const list of ['wrecks', 'eaten', 'trails']) delete battle[list];

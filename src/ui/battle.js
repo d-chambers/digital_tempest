@@ -119,6 +119,7 @@ function command(order) {
   // Getting up is not yet doing something.
   else if (!['shields', 'guard', 'reactions', 'brood'].includes(order.type) && !(order.type === 'crouch' && !unitById(battle, order.unit).crouched)) used.add(order.unit);
   drain();
+  remember();
   // The enemy's turn is saved as a whole: taken up again, it is thought through from its start and comes out the same.
   if (result.ok && (battle.active === ME || order.type === 'endTurn')) keepBattle(battle);
   refresh();
@@ -605,7 +606,7 @@ function shotsFrom(unit, place) {
   });
   // They may shoot at every step of the way, not only at the end of it.
   const steps = way(place).map((at) => ({ ...ghost, q: at.q, r: at.r, facing: at.facing }));
-  const threats = enemies.filter((enemy) => enemy.weapons.some((slot) => slot.ammo !== 0 && [ghost, ...steps].some((at) => hitChance(content, after, slot.id, enemy, at, true) !== null))).length;
+  const threats = after.units.filter((enemy) => inSight.includes(enemy.id)).filter((enemy) => enemy.weapons.some((slot) => slot.ammo !== 0 && [ghost, ...steps].some((at) => hitChance(content, after, slot.id, enemy, at, true) !== null))).length;
   const warning = threats ? [`${threats === 1 ? '1 enemy has' : `${threats} enemies have`} you in reach on the way and may shoot.`] : [];
   return [...(alike.size ? ['From there:', ...[...alike].map(([text, numbers]) => `${numbers.join(', ')}. ${text}`)] : ['No shot from there.']), ...warning];
 }
@@ -615,17 +616,22 @@ const ready = (unit) => unit.weapons.map((slot, index) => ({ slot, index, weapon
 
 /** Everything a machine could fire at an enemy with the power it has, in that order. */
 function salvoText(unit, target) {
-  const all = energyLeft(content, battle, unit), lines = [];
-  let left = all, relayed = false;
+  const all = energyLeft(content, battle, unit), lines = [], after = { ...unit };
+  let left = all;
   for (const { slot, index, weapon } of ready(unit)) {
-    const via = relayFor(unit, index, target), chance = hitChance(content, battle, slot.id, via ?? unit, target);
-    if (chance === null || (via && relayed)) continue;
-    const cost = shotCost(content, battle, unit, slot, via), most = Math.min(slot.shots, slot.ammo ?? Infinity, via ? 1 : Infinity);
-    const shots = cost ? Math.min(most, Math.floor(left / cost + 1e-9)) : most;
-    if (!shots) continue;
-    left -= shots * cost;
-    relayed ||= Boolean(via);
-    lines.push(`${index + 1}. ${weapon.name}: ${shots} × ${Math.round(chance)}%${via ? ', relayed' : ''}`);
+    let most = Math.min(slot.shots, slot.ammo ?? Infinity);
+    while (most > 0) {
+      // Only one shot a turn can be relayed. The rest go straight, if they can.
+      const via = relayFor(after, index, target), chance = hitChance(content, battle, slot.id, via ?? unit, target);
+      if (chance === null) break;
+      const cost = shotCost(content, battle, unit, slot, via);
+      const shots = Math.min(via ? 1 : most, cost ? Math.floor(left / cost + 1e-9) : most);
+      if (!shots) break;
+      left -= shots * cost;
+      most -= shots;
+      after.relayed ||= Boolean(via);
+      lines.push(`${index + 1}. ${weapon.name}: ${shots} × ${Math.round(chance)}%${via ? ', relayed' : ''}`);
+    }
   }
   return lines.length ? [`Fire everything: up to ${Math.round(all - left)} of ${Math.round(all)} power`, ...lines] : ['No weapon can hit it from here.'];
 }

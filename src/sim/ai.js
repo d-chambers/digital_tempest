@@ -185,6 +185,12 @@ function* places(content, battle, unit) {
   }
 }
 
+/** Whether somebody else of its side already holds the seam. One is enough, both to score and to keep the enemy from it. */
+const heldByOthers = (content, battle, unit) => living(battle, unit.side).some((other) => other !== unit && !other.crouched && distance(other, battle.seam) <= content.rules.seamRange);
+
+/** Whether the seam counts for points by the time the other side has had its turn. */
+const scoring = (content, battle) => battle.mission.type === 'seam' && battle.round + 1 >= content.rules.seamRound;
+
 function choosePlace(content, battle, unit, enemies, habit) {
   const flees = unit.structure < unit.stats.structure * (habit.fleesAt ?? 0) && !unit.building;
   const { type: task } = battle.mission;
@@ -199,8 +205,7 @@ function choosePlace(content, battle, unit, enemies, habit) {
   const energy = energyLeft(content, battle, unit);
   const wary = habit.wary * (unit.faction === 'hive' ? 0.4 : 1);
   const friends = unit.faction === 'imperion' ? living(battle, unit.side).filter((other) => other !== unit) : [];
-  // One machine is enough to hold the seam, or to keep the other side from scoring.
-  const held = living(battle, unit.side).some((other) => other !== unit && !other.crouched && distance(other, battle.seam) <= content.rules.seamRange);
+  const held = heldByOthers(content, battle, unit);
   const options = [];
   for (const entry of places(content, battle, unit)) {
     const place = { ...unit, q: entry.q, r: entry.r, facing: entry.facing, crouched: false, lane: null, moved: unit.moved || entry.q !== unit.q || entry.r !== unit.r };
@@ -221,7 +226,7 @@ function choosePlace(content, battle, unit, enemies, habit) {
     const near = onFoot(content, battle, place, goal);
     if (flees) score -= near * 25;
     else if (battle.mission.type === 'seam') {
-      if (battle.round + 1 >= content.rules.seamRound) {
+      if (scoring(content, battle)) {
         score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
         if (!held && distance(place, battle.seam) > content.rules.seamRange) score -= habit.hold * (1 + Math.max(...battle.score));
       }
@@ -391,7 +396,8 @@ export function* unitOrders(content, battle, unit, habit) {
       && living(battle, unit.side).some((other) => other.stats.broods && distance(other, unit) <= rules.broodRange);
     if (unit.brooding !== child) yield { type: 'brood', unit: unit.id, on: child };
     const spent = !fired || unit.structure < Math.min(unit.ceiling, type.structure * 0.6);
-    if (habit.judge && rules.dormant && spent && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
+    const needed = scoring(content, battle) && distance(unit, battle.seam) <= rules.seamRange && !heldByOthers(content, battle, unit);
+    if (habit.judge && rules.dormant && spent && !needed && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
   }
   // Cover one direction when most of what is in sight lies that way and there is power for more than one answer.
   if (unit.faction === 'caldian' && !unit.building && habit.judge && rules.lane && unit.reactor >= rules.laneCost && energyLeft(content, battle, unit) >= rules.laneCost + 2 * reactionCost(content, unit)) {

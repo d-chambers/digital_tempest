@@ -276,3 +276,13 @@ test('a machine can leave from its own edge, unhurt and for good', () => {
   order({ type: 'retreat', unit: far.id });
   assert.equal(battle.winner, 1);
 });
+
+test('a Stratus recharges the Eyes near it, but not one that folded', () => {
+  const { units: [, still, folded], order } = scene([['stratus', 3, 4, 0], ['virga', 4, 4, 0], ['virga', 4, 3, 0]], [['drover', 14, 4, 3]]);
+  assert.ok(order({ type: 'fold', unit: folded.id, q: 3, r: 5, facing: 0 }).ok);
+  for (const unit of [still, folded]) unit.shields[0] = 0;
+  passBoth(order);
+  assert.equal(folded.shields[0], 0);
+  assert.ok(still.shields[0] >= content.devices.overcast.set.overcast);
+  assert.equal(folded.folded, false);
+});
