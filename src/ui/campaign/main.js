@@ -238,7 +238,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           bar(each.structure), h('span', { class: 'small dim' }, state.pilots.find((pilot) => pilot.id === each.pilot)?.name ?? `No ${words().pilot}`)))),
         fitting(machine)) : h('p', {}, `You have no ${words().machines}. Get one below.`),
       h('section', { class: 'plate stack' }, h('h3', {}, state.faction === 'hive' ? 'Grow another' : 'Get another'),
-        h('p', { class: 'dim small' }, `If you ${words().growth ? 'eat' : 'sell'} an undamaged ${words().machine}, you get back what it cost.`),
+        h('p', { class: 'dim small' }, `If you ${words().growth ? 'eat' : 'sell'} an undamaged ${words().machine}, you get back ${rules.factions[state.faction].scrap === 1 ? 'what it cost' : `${Math.round(100 * rules.factions[state.faction].scrap)}% of what it cost`}.`),
         h('div', { class: 'cards' }, chassisFor(ctx, state.faction).map((type) => {
           const locked = unlockRank(ctx, type.id) > state.rank;
           const price = buyPrice(ctx, state, type.id);

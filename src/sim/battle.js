@@ -216,22 +216,42 @@ function dig(content, battle) {
   }
 }
 
-/** What eating the wrecks on a hex would mend. A wreck is the only thing that closes a permanent wound. */
-export const mealAt = (content, battle, hex) => sum(battle.wrecks.filter((wreck) => wreck.q === hex.q && wreck.r === hex.r).map((wreck) => content.chassis[wreck.chassis].cost * content.rules.eatMends));
+/**
+ * The wrecks a side knows of. One it has never had in sight is not among them, and one that was eaten out of its sight still is.
+ * Each wreck is { unit, chassis, q, r, known: [by side 0, by side 1], gone }.
+ */
+export const wrecksFor = (battle, side) => battle.wrecks.filter((wreck) => wreck.known[side]);
+
+/** Both sides look at the ground they can see, and learn what lies there now. */
+function notice(content, battle) {
+  for (const wreck of battle.wrecks) {
+    for (const side of [0, 1]) if (wreck.known[side] === wreck.gone && sideSees(content, battle, side, { q: wreck.q, r: wreck.r, crouched: false })) wreck.known[side] = !wreck.gone;
+  }
+  if (battle.wrecks.length) battle.wrecks = battle.wrecks.filter((wreck) => !wreck.gone || wreck.known.includes(true));
+}
+
+/** What a side expects eating the wrecks on a hex to mend. A wreck is the only thing that closes a permanent wound. */
+export const mealAt = (content, battle, hex, side) => sum(wrecksFor(battle, side).filter((wreck) => wreck.q === hex.q && wreck.r === hex.r).map((wreck) => content.chassis[wreck.chassis].cost * content.rules.eatMends));
+
+/** Eats some wrecks: nobody else can, and a company is paid for them. */
+function consume(battle, unit, wrecks, mended = 0) {
+  for (const wreck of wrecks) {
+    wreck.gone = true;
+    battle.eaten.push({ unit: wreck.unit, side: unit.side });
+  }
+  battle.events.push({ type: 'eat', unit: unit.id, wrecks: wrecks.map((wreck) => wreck.unit), mended });
+}
 
 /** Beasts eat the wrecks they end their turn on. */
 function eat(content, battle, side) {
   if (!content.rules.eat) return;
   for (const unit of living(battle, side)) {
-    const meal = unit.faction === 'hive' && !unit.building ? mealAt(content, battle, unit) : 0;
+    const meal = unit.faction === 'hive' && !unit.building ? mealAt(content, battle, unit, side) : 0;
     if (!meal) continue;
     const before = unit.structure;
     unit.ceiling = Math.min(unit.stats.structure, unit.ceiling + meal);
     unit.structure = Math.min(unit.ceiling, unit.structure + meal);
-    const eaten = battle.wrecks.filter((wreck) => wreck.q === unit.q && wreck.r === unit.r).map((wreck) => wreck.unit);
-    battle.wrecks = battle.wrecks.filter((wreck) => !eaten.includes(wreck.unit));
-    for (const id of eaten) battle.eaten.push({ unit: id, side });
-    battle.events.push({ type: 'eat', unit: unit.id, wrecks: eaten, mended: unit.structure - before });
+    consume(battle, unit, wrecksFor(battle, side).filter((wreck) => wreck.q === unit.q && wreck.r === unit.r), unit.structure - before);
   }
 }
 
@@ -555,7 +575,7 @@ function destroyIfDead(content, battle, unit, by, credit = by) {
   unit.alive = false;
   if (credit.side !== unit.side) credit.kills += 1;
   battle.events.push({ type: 'destroyed', unit: unit.id, by: by.id });
-  if (!unit.building) battle.wrecks.push({ unit: unit.id, chassis: unit.chassis, q: unit.q, r: unit.r });
+  if (!unit.building) battle.wrecks.push({ unit: unit.id, chassis: unit.chassis, q: unit.q, r: unit.r, known: [unit.side === 0, unit.side === 1], gone: false });
   if (unit.faction === 'hive' && by.side !== unit.side && by.alive && content.rules.lunge) lunge(content, battle, unit, by);
 }
 
@@ -704,6 +724,12 @@ function react(content, battle, unit, target, kind) {
 
 /** Applies a command, or changes nothing and says why: { ok, reason }. */
 export function issue(content, battle, command) {
+  const result = carryOut(content, battle, command);
+  if (result.ok) notice(content, battle);
+  return result;
+}
+
+function carryOut(content, battle, command) {
   if (battle.winner !== null) return no('battle_over');
   if (command.type === 'endTurn') {
     endTurn(content, battle);
@@ -911,7 +937,7 @@ export function callable(content, battle, unit) {
 /** Why a machine cannot change places with another, or null when it can. */
 export function swapProblem(content, battle, unit, other) {
   if (!content.rules.swap || !unit.stats.swaps || unit.swapped) return 'cannot';
-  if (!other || !linked(content, battle, unit).includes(other)) return 'no_link';
+  if (!other || other.building || !linked(content, battle, unit).includes(other)) return 'no_link';
   return batteryLeft(content, battle, unit) < content.rules.swapCost ? 'no_energy' : null;
 }
 
@@ -937,6 +963,14 @@ function endTurn(content, battle) {
   return startTurn(content, battle);
 }
 
+/** Gives a battle that an earlier build saved everything that has been added since. */
+export function renew(content, battle) {
+  for (const list of ['wrecks', 'eaten', 'trails']) battle[list] ??= [];
+  for (const unit of battle.units) unit.stats = { ...content.chassis[unit.chassis], ...unit.stats };
+  for (const hex of Object.values(battle.hexes)) if (hex.ore === true) hex.ore = 999; // ore did not run out then
+  return battle;
+}
+
 /** The surviving value of a side: cost scaled by structure left. */
 export function worth(content, battle, side) {
   return sum(living(battle, side).filter((unit) => !unit.born).map((unit) => content.chassis[unit.chassis].cost * unit.structure / unit.stats.structure));
@@ -953,11 +987,8 @@ function checkEnd(content, battle) {
 function feast(content, battle, side) {
   if (!content.rules.eat) return;
   for (const unit of living(battle, side).filter((each) => each.faction === 'hive' && !each.building)) {
-    const food = battle.wrecks.filter((wreck) => distance(wreck, unit) <= 1 && unitById(battle, wreck.unit).side !== side).map((wreck) => wreck.unit);
-    if (!food.length) continue;
-    battle.wrecks = battle.wrecks.filter((wreck) => !food.includes(wreck.unit));
-    for (const id of food) battle.eaten.push({ unit: id, side });
-    battle.events.push({ type: 'eat', unit: unit.id, wrecks: food, mended: 0 });
+    const food = battle.wrecks.filter((wreck) => !wreck.gone && distance(wreck, unit) <= 1 && unitById(battle, wreck.unit).side !== side);
+    if (food.length) consume(battle, unit, food);
   }
 }
 

@@ -228,7 +228,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     },
     async eat(e) {
       const a = actors.get(e.unit);
-      const eaten = e.wrecks.map((id) => wrecks.get(id)).filter(Boolean);
+      // One eaten out of sight stays on the map until somebody looks.
+      const eaten = e.wrecks.filter((id) => !lying().has(id)).map((id) => wrecks.get(id)).filter(Boolean);
       for (const wreck of eaten) wreck.eaten = now;
       if (!a) return;
       const seed = now;
@@ -262,11 +263,14 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   };
   const drawAt = run;
 
-  /** Leaves a burnt shell wherever the battle has a wreck and nothing is dying there any more, and clears away the eaten ones. */
+  /** The wrecks the player knows of. */
+  const lying = () => new Map((battle.wrecks ?? []).filter((wreck) => wreck.known[me]).map((wreck) => [wreck.unit, wreck]));
+
+  /** Leaves a burnt shell wherever the player knows of a wreck and nothing is dying there any more, and clears away the eaten ones. */
   function litter() {
-    const lying = new Map(battle.wrecks?.map((wreck) => [wreck.unit, wreck]) ?? []);
-    for (const id of wrecks.keys()) if (!lying.has(id) && !wrecks.get(id).eaten) wrecks.delete(id);
-    for (const [id, wreck] of lying) {
+    const here = lying();
+    for (const id of wrecks.keys()) if (!here.has(id) && !wrecks.get(id).eaten) wrecks.delete(id);
+    for (const [id, wreck] of here) {
       if (wrecks.has(id) || actors.get(id)) continue;
       const sprites = machines.of(wreck.chassis), { faction } = content.chassis[wreck.chassis], { radius } = sprites.model.body, unit = battle.units.find((each) => each.id === id);
       const { tint, state } = drawDeath({ at: [0, 0, 0], faction, size: radius[0], seed: 1 }, DEATH, { lights: [], effects: [] });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
+import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, reachable, renew, sideSees, swapProblem, wrecksFor } from '../../src/sim/battle.js';
 import { distance } from '../../src/sim/hex.js';
 
 const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
@@ -347,6 +347,40 @@ test('nobody else eats, and a building leaves nothing to eat', () => {
   order({ type: 'endTurn' });
   assert.equal(battle.wrecks.length, 1);
   assert.deepEqual(battle.eaten, []);
+  const raid = scene([['drover', 4, 4, 0]], [[{ chassis: 'cairn', weapons: [] }, 5, 4, 3], ['rasp', 12, 4, 3]]);
+  shootDead(raid.order, raid.units[0], raid.units[1]);
+  assert.deepEqual(raid.battle.wrecks, []);
+});
+
+test('a side knows only of wrecks it has had in sight, and forgets an eaten one only when it looks', () => {
+  const { battle, units: [frame, beast, far, prey], order } = scene([['drover', 0, 4, 0], ['hiss', 9, 4, 0]], [['retch', 13, 4, 3], ['rasp', 10, 4, 3]]);
+  battle.round = 1;
+  const known = (side) => wrecksFor(battle, side).map(({ unit }) => unit);
+  frame.stats.sensor = 3;
+  far.stats.sensor = 9;
+  shootDead(order, beast, prey);
+  assert.deepEqual([known(0), known(1)], [[prey.id], [prey.id]]);
+  // The witness is gone, and a beast of the other side eats the wreck.
+  Object.assign(beast, { alive: false });
+  Object.assign(far, { q: 10, r: 4 });
+  order({ type: 'endTurn' });
+  order({ type: 'endTurn' });
+  assert.deepEqual(battle.eaten, [{ unit: prey.id, side: 1 }]);
+  assert.deepEqual([known(0), known(1)], [[prey.id], []]);
+  Object.assign(frame, { q: 8, r: 4 });
+  assert.ok(order({ type: 'step', unit: frame.id, step: 'left' }).ok);
+  assert.deepEqual(known(0), []);
+});
+
+test('a battle saved by an earlier build gets everything added since', () => {
+  const { battle, units: [cirrus, friend] } = scene([['cirrus', 2, 4, 0], ['virga', 5, 4, 2]], [['knell', 12, 7, 3]]);
+  for (const list of ['wrecks', 'eaten', 'trails']) delete battle[list];
+  delete cirrus.stats.swaps;
+  Object.values(battle.hexes)[0].ore = true;
+  cirrus.stats.sensor = 3; // what gear and pilots changed stays changed
+  renew(flat, battle);
+  assert.equal(swapProblem(flat, battle, cirrus, friend), null);
+  assert.deepEqual([battle.wrecks, battle.eaten, battle.trails, cirrus.stats.sensor, Object.values(battle.hexes)[0].ore], [[], [], [], 3, 999]);
 });
 
 test('a Foreman calls in the debt once: every spent weapon near it is reloaded, and whoever fires one pays next turn', () => {
@@ -372,12 +406,12 @@ test('a Foreman calls in the debt once: every spent weapon near it is reloaded, 
 
 test('the swarm feeds on the enemy wrecks beside it when it wins, and on no others', () => {
   const { battle, units: [beast, , foe], order } = scene([['retch', 4, 4, 0], ['rasp', 1, 1, 0]], [['courier_gun', 5, 4, 3]]);
-  battle.wrecks.push({ unit: 'a2', chassis: 'rasp', q: 3, r: 4 });
+  battle.wrecks.push({ unit: 'a2', chassis: 'rasp', q: 3, r: 4, known: [true, true], gone: false });
   Object.assign(foe, { structure: 1, shields: foe.shields.map(() => 0) });
   while (foe.alive && beast.weapons.some((slot) => slot.shots)) order({ type: 'fire', unit: beast.id, weapon: beast.weapons.findIndex((slot) => slot.shots), target: foe.id });
   assert.equal(battle.winner, 0);
   assert.deepEqual(battle.eaten, [{ unit: foe.id, side: 0 }]);
-  assert.deepEqual(battle.wrecks.map(({ unit }) => unit), ['a2']);
+  assert.deepEqual(battle.wrecks.filter(({ gone }) => !gone).map(({ unit }) => unit), ['a2']);
 });
 
 test('a frame that redlined before the call owes for both and never less than nothing', () => {
@@ -386,7 +420,12 @@ test('a frame that redlined before the call owes for both and never less than no
   assert.ok(order({ type: 'redline', unit: frame.id, weapon: 0 }).ok);
   assert.ok(order({ type: 'call', unit: foreman.id }).ok);
   // Two borrowed shots cost no more than one.
-  for (let i = 0; i < 2; i++) assert.ok(order({ type: 'fire', unit: frame.id, weapon: 1, target: enemy.id }).ok);
+  const half = frame.stats.reactor * content.rules.redlineDebt;
+  assert.equal(frame.debt, half);
+  for (let i = 0; i < 2; i++) {
+    assert.ok(order({ type: 'fire', unit: frame.id, weapon: 1, target: enemy.id }).ok);
+    assert.equal(frame.debt, 2 * half);
+  }
   passBoth(order);
   assert.equal(frame.reactor, 0);
 });
@@ -397,6 +436,8 @@ test('a Cirrus trades places with a linked machine once a turn, for battery powe
   assert.equal(order({ type: 'swap', unit: friend.id, with: cirrus.id }).reason, 'cannot');
   assert.equal(order({ type: 'swap', unit: cirrus.id, with: far.id }).reason, 'no_link');
   assert.equal(order({ type: 'swap', unit: cirrus.id, with: cirrus.id }).reason, 'no_link');
+  const base = scene([['cirrus', 2, 4, 0], [{ chassis: 'archive', weapons: [] }, 4, 4, 0]], [['knell', 12, 7, 3]]);
+  assert.equal(base.order({ type: 'swap', unit: base.units[0].id, with: base.units[1].id }).reason, 'no_link');
   assert.ok(order({ type: 'swap', unit: cirrus.id, with: friend.id }).ok);
   assert.deepEqual([cirrus.q, cirrus.r, cirrus.facing, friend.q, friend.r, friend.facing], [5, 4, 0, 2, 4, 2]);
   assert.ok(Math.abs(batteryLeft(flat, battle, cirrus) - (power - content.rules.swapCost)) < 1e-9);

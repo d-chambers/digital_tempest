@@ -59,7 +59,11 @@ test('the swarm lives on the wrecks it eats, not on bounties', () => {
     const { setup } = embark(ctx, state, state.offers.find((offer) => offer.story).id);
     const battle = decide(setup, 0, (unit) => (unit.side ? 0 : 1));
     const [first, ...rest] = battle.units.filter((unit) => unit.side === 1).map((unit) => ({ id: unit.id, cost: content.chassis[unit.chassis].cost }));
-    if (faction === 'hive') battle.eaten.push({ unit: first.id, side: 0 });
+    if (faction === 'hive') {
+      battle.eaten.push({ unit: first.id, side: 0 });
+      // There is nothing to eat on a building.
+      battle.units.push({ ...battle.units.find((unit) => unit.id === first.id), id: 'b9', chassis: 'works', building: true });
+    }
     return [faction, { first: first.cost, rest: rest.reduce((total, { cost }) => total + cost, 0), before: state.credits, state, report: settle(ctx, state, battle) }];
   }));
   const { eats } = campaign.factions.hive;

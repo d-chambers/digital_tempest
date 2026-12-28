@@ -226,7 +226,7 @@ function choosePlace(content, battle, unit, enemies, habit) {
     if (battle.storms.some((storm) => distance(storm, place) <= 1)) score -= 70;
     // A wreck is worth the flesh it mends, and to a company its price as well.
     if (unit.faction === 'hive' && content.rules.eat && battle.wrecks.length) {
-      const meal = mealAt(content, battle, place);
+      const meal = mealAt(content, battle, place, unit.side);
       if (meal) score += Math.min(meal, unit.stats.structure - unit.structure) * 0.5 + (habit.fleesAt ? meal * 0.15 : 0);
     }
     if (left < reserve) score -= (reserve - left) * 2;
