@@ -41,25 +41,18 @@ export function sure(props, text, question, action) {
   return button;
 }
 
-/** Pictures are kept, so that drawing a screen again does not load them again. Each `place` on the screens has its own. */
-const kept = new Map();
-function picture(place, file, props, instead) {
-  const key = `${place} ${file}`;
-  const lost = () => {
-    const other = instead();
-    kept.get(key).replaceWith(other);
-    kept.set(key, other);
-  };
-  if (!kept.has(key)) kept.set(key, h('img', { src: new URL(file, ASSETS), onerror: lost, ...props }));
-  return kept.get(key);
-}
+/** `large` pictures are described for those who cannot see them; small ones stand beside a name. */
+const picture = (file, size, large, what, instead) => {
+  const image = h('img', { ...size, src: new URL(file, ASSETS), decoding: 'sync', alt: large ? what : '', onerror: () => image.replaceWith(instead()) });
+  return image;
+};
 /** A pilot's portrait, or their trace if it cannot be loaded. */
-export function portrait({ id, named, name }, faction, place = 'large') {
-  const file = named ?? `${faction}-${Number(id.slice(1)) % LOOKS}`, who = named ? story.named[named].name : name;
-  return picture(`${place} ${id ?? ''}`, `portraits/${file}.webp`, { class: 'portrait', width: 640, height: 800, alt: place === 'large' ? `Portrait of ${who}` : '' }, () => trace(who, faction));
+export function portrait({ id, named, name }, faction, large = true) {
+  const who = named ? story.named[named].name : name;
+  return picture(`portraits/${named ?? `${faction}-${Number(id.slice(1)) % LOOKS}`}.webp`, { class: 'portrait', width: 640, height: 800 }, large, `Portrait of ${who}`, () => trace(who, faction));
 }
 /** A picture of a kind of machine, or its side's emblem if it cannot be loaded. */
-export const shot = ({ id, name, faction }, place = 'large') => picture(place, `machines/${id}.webp`, { class: 'shot', width: 1080, height: 608, alt: place === 'large' ? `Picture of the ${name}` : '' }, () => emblem(faction));
+export const shot = ({ id, name, faction }, large = true) => picture(`machines/${id}.webp`, { class: 'shot', width: 1080, height: 608 }, large, `Picture of the ${name}`, () => emblem(faction));
 
 /** Something to pick by its picture. `mark` stands on the picture and `face` in its corner. */
 export const tile = ({ picture: image, face = null, mark = null, name, on = false, locked = false, onclick, tall = false }, ...below) => h('button', { class: `tile${on ? ' on' : ''}${locked ? ' locked' : ''}${tall ? ' tall' : ''}`, 'aria-pressed': String(on), onclick },

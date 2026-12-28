@@ -63,13 +63,21 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     root.append(node);
     setTimeout(() => node.remove(), 3200);
   }
-  /** Gives an order and draws the screen again. `then(result)` runs in between if it was carried out. */
+  /** Draws the base again and gives the keyboard back its place: `focus`, a selector, or else the same button as before. */
+  function redraw(focus = null) {
+    const nameOf = (node) => node.dataset.place ?? node.textContent, before = root.contains(document.activeElement) ? nameOf(document.activeElement) : null;
+    base();
+    const next = focus ? root.querySelector(focus) : [...root.querySelectorAll('button')].find((node) => nameOf(node) === before);
+    next?.focus({ preventScroll: true });
+  }
+  /** Gives an order and draws the screen again. `then(result)` runs in between if it was carried out, and may say what to focus. */
   function act(command, then = null) {
     const going = squadOf(ctx, state).map((machine) => machine.id);
     const result = order(ctx, state, command);
-    if (result.ok) { store(); then?.(result); }
+    const focus = result.ok ? then?.(result) : null;
+    if (result.ok) store();
     const { scrollY } = window;
-    base();
+    redraw(focus);
     window.scrollTo(0, scrollY);
     if (!result.ok) notice(REASONS[result.reason] ?? 'Not possible now', true);
     else if (command.type === 'fit') {
@@ -83,6 +91,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   function title() {
     state = null;
+    menus();
     const old = stored(), sky = h('canvas', { class: 'storm', 'aria-hidden': 'true' }), name = nameplate(), levels = Object.entries(rules.difficulties);
     // The lamp follows the pointer, then the keyboard, and otherwise stays with the saved campaign.
     const light = () => storm?.focus((page.querySelector('.side:hover') ?? page.querySelector('.side:focus-within'))?.dataset.faction ?? old?.faction ?? null);
@@ -134,8 +143,12 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   // ---- The base
 
-  const ui = { ctx, act, words, get state() { return state; }, reason: (id) => REASONS[id], draw: base, go: (to) => { tab = to; base(); window.scrollTo(0, 0); }, openPilot: (id) => pilots.open(id) };
-  const mechs = createMechs(ui), pilots = createPilots(ui, mechs);
+  const ui = { ctx, act, words, get state() { return state; }, reason: (id) => REASONS[id], draw: redraw, go: (to) => { tab = to; redraw(); window.scrollTo(0, 0); }, openPilot: (id) => pilots.open(id) };
+  let mechs, pilots; // made afresh for each campaign, since what was chosen in one means nothing in another
+  function menus() {
+    mechs = createMechs(ui);
+    pilots = createPilots(ui, mechs);
+  }
 
   function base() {
     if (state.status !== 'active') return ending();
@@ -181,7 +194,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const idle = idleLoss(ctx, state);
     return h('div', { class: 'split' },
       h('div', { class: 'stack' },
-        state.offers.map((each) => h('button', { class: `item${each === offer ? ' on' : ''}${each.story ? ' story' : ''}`, onclick: () => { offerId = each.id; base(); } },
+        state.offers.map((each) => h('button', { class: `item${each === offer ? ' on' : ''}${each.story ? ' story' : ''}`, onclick: () => { offerId = each.id; redraw(); } },
           h('span', { class: 'row apart' }, h('b', {}, wordsFor(each).title), h('span', { class: 'read' }, number(each.pay))),
           h('span', { class: 'small dim' }, each.story ? `${story.acts[chapter.act].title}, ${each.months} mo.` : `${story.risks[each.risk]} risk, ${each.months} mo., expires in ${each.until - state.month} mo.`))),
         chapter && !state.offers.some((each) => each.story) ? h('p', { class: 'dim small' }, `The next story mission unlocks when you reach ${words().ranks[chapter.rank]}. Win contracts to earn merit.`) : null,
@@ -192,7 +205,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
         h('table', {},
           [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${later ? `${now} points, and reinforcements of about ${later} points in round ${round}. You can also win by destroying every enemy, but only once those have arrived.` : `${foePoints(ctx, state, offer)} points.`}`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `About ${number((now + later) * eats.fresh)} ${words().money} if beasts eat them all during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
             .map(([name, value]) => h('tr', {}, h('th', {}, name), h('td', {}, value)))),
-        h('div', { class: 'tiles small-tiles' }, squad.map((each) => mechs.machineTile(each, 'squad', { onclick: () => mechs.open(each.id) }, h('span', { class: 'small dim' }, mechs.pilotOf(each).name)))),
+        h('div', { class: 'tiles small-tiles' }, squad.map((each) => mechs.machineTile(each, { onclick: () => mechs.open(each.id) }, h('span', { class: 'small dim' }, mechs.pilotOf(each).name)))),
         h('div', { class: 'row' }, h('button', { class: 'main', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null),
         idle ? h('p', { class: 'small bad' }, `${words().idle.why} If you go now or wait, you lose ${number(idle)} ${words().money}. Whatever you spend first is safe, and so are the last ${number(idleLimit(ctx, state))}.`) : null));
   }
