@@ -41,7 +41,8 @@ const BELOW = 4;
 /** Thrown to stop the animations of a battle that is no longer shown. */
 const OVER = Symbol('over');
 /** Paint for your machines and for the enemy's. */
-const PAINT = { caldian: [0.7, 0.165, 0.018], hive: [0.42, 0.27, 0.05], imperion: [0.12, 0.34, 0.42] }, ENEMY_PAINT = [0.5, 0.022, 0.05];
+export const PAINT = { caldian: [0.7, 0.165, 0.018], hive: [0.42, 0.27, 0.05], imperion: [0.12, 0.34, 0.42] };
+const ENEMY_PAINT = [0.5, 0.022, 0.05];
 const NEIGHBOURS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

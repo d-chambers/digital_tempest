@@ -1,4 +1,5 @@
-// Line drawings made in code: one emblem for each faction, and a trace for each pilot.
+// Drawings made in code: an emblem for each faction, a trace for each pilot, and the name of the game.
+import { BOX, OUTLINES } from '../../art/title/name.js';
 import { createRng, random } from '../../core/rng.js';
 
 const svg = (box, paths) => {
@@ -20,6 +21,13 @@ const EMBLEMS = {
   imperion: () => [[84, 34], [62, 26], [40, 17]].map(([a, b], i) => `<ellipse cx="${100 + i * 5}" cy="${52 + i * 3}" rx="${a}" ry="${b}" transform="rotate(-9 100 52)"/>`).join('') + '<path d="M112 56L100 122L104 56z"/>',
 };
 export const emblem = (faction) => svg('0 0 200 126', EMBLEMS[faction]());
+
+/** The name in its own letters, for when the storm that draws it in iron is not there. */
+export function nameplate() {
+  const node = svg(`0 0 ${BOX.join(' ')}`, `<path fill-rule="evenodd" d="${OUTLINES.map((shape) => `M${shape.map((point) => point.join(' ')).join('L')}Z`).join('')}"/>`);
+  node.setAttribute('class', 'nameplate');
+  return node;
+}
 
 /** A short trace that is always the same for the same name: a punched line, a beat or a weather front. */
 export function trace(name, faction) {

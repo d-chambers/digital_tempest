@@ -1,6 +1,7 @@
 // The campaign screens. They read the campaign state and change it only through orders. All story text comes from src/data/story.js.
 import { autoplayGently } from './autoplay.js';
-import { emblem, trace } from './marks.js';
+import { emblem, nameplate, trace } from './marks.js';
+import { createStorm } from '../../art/title/storm.js';
 import { buyPrice, chassisFor, changeCost, devicesFor, pointsOf, rankOf, repairPrice, sellPrice, unlockRank, weaponsFor } from '../../campaign/gear.js';
 import { foePoints, oreGoal, wavesOf } from '../../campaign/missions.js';
 import { SKILLS, trained, trainPrice, wageOf } from '../../campaign/pilots.js';
@@ -136,17 +137,36 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   function title() {
     state = null;
-    const old = stored();
-    show(h('main', { class: 'page title' },
-      h('header', {}, h('h1', {}, story.title), h('p', { class: 'dim' }, 'The ore is alive, and the mines are waking it up. Choose a side.')),
-      old ? h('div', { class: 'plate row apart' },
-        h('span', {}, `Saved campaign · ${story.factions[old.faction].name}, month ${old.month}, ${story.factions[old.faction].ranks[old.rank]}${old.difficulty ? `, ${rules.difficulties[old.difficulty].name.toLowerCase()}` : ''}${old.status === 'active' ? '' : `, ${old.status}`}`),
-        h('button', { class: 'main', onclick: () => { state = old; if (state.report) debrief(state.report); else if (state.pending) fight(pendingSetup(ctx, state)); else base(); } }, 'Continue')) : null,
-      h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Difficulty of a new campaign'), Object.entries(rules.difficulties).map(([id, { name, text }]) => h('button', { class: id === difficulty ? 'on' : null, title: text, onclick: () => { difficulty = id; title(); } }, name)),
-        h('span', { class: 'dim small' }, rules.difficulties[difficulty].text)),
-      h('div', { class: 'sides' }, Object.entries(story.factions).map(([id, side]) => h('section', { class: 'plate side', 'data-faction': id },
-        emblem(id), h('h2', {}, side.name), h('p', { class: 'read' }, side.motto), h('p', {}, side.pitch),
-        old?.status === 'active' ? sure({}, 'Start over as this side', `Erase month ${old.month} of ${old.faction === id ? 'this' : 'the saved'} campaign?`, () => begin(id)) : h('button', { class: 'main', onclick: () => begin(id) }, 'Begin'))))));
+    const old = stored(), sky = h('canvas', { class: 'storm', 'aria-hidden': 'true' }), name = nameplate(), levels = Object.entries(rules.difficulties);
+    let storm = null;
+    const note = h('span', { class: 'dim small' }), choices = levels.map(([id, level]) => h('button', { title: level.text, onclick: () => { difficulty = id; mark(); } }, level.name));
+    const mark = () => { note.textContent = rules.difficulties[difficulty].text; choices.forEach((button, i) => { const on = levels[i][0] === difficulty; button.className = on ? 'on' : ''; button.setAttribute('aria-pressed', on); }); };
+    const sides = Object.entries(story.factions).map(([id, side]) => {
+      const mine = old?.faction === id, light = (on) => () => storm?.focus(on ? id : old?.faction ?? null);
+      return h('section', { class: `side${mine ? ' saved' : ''}`, 'data-faction': id, onpointerenter: light(true), onpointerleave: light(false), onfocusin: light(true), onfocusout: light(false) },
+        h('div', { class: 'sign' }, emblem(id), h('h2', {}, side.name)), h('p', { class: 'read' }, side.motto), h('p', { class: 'pitch' }, side.pitch),
+        mine ? h('p', { class: 'small' }, `Saved campaign · month ${old.month}, ${side.ranks[old.rank]}${old.difficulty ? `, ${rules.difficulties[old.difficulty].name.toLowerCase()}` : ''}${old.status === 'active' ? '' : `, ${old.status}`}`) : null,
+        h('div', { class: 'row' },
+          mine ? h('button', { class: 'main', onclick: () => { state = old; if (state.report) debrief(state.report); else if (state.pending) fight(pendingSetup(ctx, state)); else base(); } }, 'Continue') : null,
+          old?.status === 'active' ? sure({}, mine ? 'Start over' : 'Start over as this side', `Erase month ${old.month} of ${mine ? 'this' : 'the saved'} campaign?`, () => begin(id)) : h('button', { class: old ? null : 'main', onclick: () => begin(id) }, 'Begin')));
+    });
+    const page = h('main', { class: 'title' }, sky,
+      h('header', {}, h('h1', {}, h('span', { class: 'unseen' }, story.title), name), h('p', {}, 'The ore is alive, and the mines are waking it up.')),
+      h('div', { class: 'sides' }, sides),
+      h('div', { class: 'row levels' }, h('span', {}, 'Difficulty of a new campaign'), choices, note));
+    mark();
+    show(page);
+    const place = () => {
+      const from = sky.getBoundingClientRect(), box = (node) => { const r = node.getBoundingClientRect(); return { x: r.x - from.x, y: r.y - from.y, width: r.width, height: r.height }; };
+      const [first, middle, third] = sides.map(box), across = third.x > first.x + 1, head = box(sky.nextSibling);
+      return { name: box(name), middle: middle.x + middle.width / 2, feet: first.y - (across ? 6 : 26), apart: across ? middle.x - first.x : from.width / 3.1, room: first.y - head.y - head.height, dark: [first.y - 40, first.y + 150] };
+    };
+    try {
+      storm = createStorm(sky, { base: new URL('../../../assets/title/', import.meta.url), place });
+      storm.focus(old?.faction ?? null);
+      storm.ready.then(() => page.classList.add('live'), (e) => console.warn(e));
+    } catch (e) { console.warn(e); } // the page is complete without the picture
+    window.storm = storm;
   }
 
   function begin(faction) {

@@ -6,7 +6,11 @@ Three factions fight over one buried thing: the **Caldian** Concern, the **Hives
 
 ## Playing
 
-`npm start` serves the game and prints its address. `campaign.html` is the campaign; `index.html` is a single test battle. It needs a desktop browser with WebGL 2 and a mouse, and has been tried only in Chromium.
+**[Play it in your browser](https://derchambers.com/digital_tempest/)**, on a computer with a mouse. Nothing to install.
+
+To run it from this folder instead, `npm start` serves the game and prints its address. `battle.html` is a single test battle. Campaigns are saved in the browser and belong to one address, so one begun on the website is not on localhost.
+
+It needs a desktop browser with WebGL 2, and has been tried only in Chromium. Every push to `main` is tested and published.
 
 The machines are drawn from models ahead of time, and the pictures (95 MB) are in `assets/sprites/`. After changing a model, `node tools/bake.js` draws it again; it needs Chrome.
 

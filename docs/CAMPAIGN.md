@@ -2,7 +2,7 @@
 
 The layer around the battles: choose a side, keep a small force alive, and fight through twelve authored missions with generated contracts between them. All three factions share the missions, maps and goals. Briefings, reasons and endings differ.
 
-Code is in `src/campaign/` and never touches the page. Numbers are in `src/data/campaign.js`, all words in `src/data/story.js`, screens in `src/ui/campaign/`. Open `campaign.html` to play.
+Code is in `src/campaign/` and never touches the page. Numbers are in `src/data/campaign.js`, all words in `src/data/story.js`, screens in `src/ui/campaign/`. Open `index.html` to play.
 
 ## A month's work
 

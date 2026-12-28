@@ -31,7 +31,7 @@ export async function inChrome(script, ids, store) {
         else if (id === 'failed') finish.reject(new Error(body.toString()));
         else if (ids.includes(id)) await store(id, name, body);
         response.end();
-      } else if (pathname === '/') response.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!doctype html><script>const failed = (message) => fetch("/bake/failed", { method: "PUT", body: message }); onerror = failed; onunhandledrejection = (e) => failed(String(e.reason));</script><script type="module">${script}</script>`);
+      } else if (pathname === '/') response.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!doctype html><script>const failed = (message) => fetch("/bake/failed", { method: "PUT", body: message }); onerror = (message, file, line, column, e) => failed(e?.stack ?? message); onunhandledrejection = (e) => failed(String(e.reason?.stack ?? e.reason));</script><script type="module">${script}</script>`);
       else if (/^\/src\/art\/[\w/]+\.js$/.test(pathname)) response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(await readFile(path.join(ROOT, pathname)));
       else if (pathname === '/assets/sprites/index.json') response.end('{}');
       else response.writeHead(404).end();

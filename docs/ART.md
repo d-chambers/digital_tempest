@@ -43,6 +43,12 @@ A sprite can hide anything up to 16 units from its middle. Keep a machine within
 
 A Caldian proxy sits before a brass ring of tallies. The swarm has no individuals, so its pictures show what the rhythm remembers. An echo is a cracked porcelain mask with something of the broadcast it was copied from.
 
+## Title screen
+
+`node tools/title.js` paints the title picture to `assets/title/` in about a minute (`--draft` is quicker and rough). It stands machines from `models/` on a plain, seen from low down through a camera with perspective, and paints the scene once under each of its lights: the lamps and the night (`night`), the ore (`ore`), lightning behind to the left and right (`left`, `right`) and a lamp in front (`front`). `cover` holds distance and what hides the sky. Run it again after changing a machine that stands in the picture.
+
+`src/art/title/storm.js` mixes those lights while the page is open and adds the sky, bolts, rain, sparks and mist, so a flash really lights the machines. The light in front follows the side being pointed at. The name of the game is made of our own letters in `name.js`; the painter turns them into a relief and the page lights that too. There are never more than two flashes in a second, and a reader who asks for less motion gets one still picture. Without WebGL 2 the page shows the name as a plain drawing and works the same.
+
 ## Style
 
 Readability comes first. At game size a player must be able to tell the side, the weight, the owner and the facing at a glance, in that order. Silhouettes are listed in `ROSTER.md`; no two of one faction may share one.
