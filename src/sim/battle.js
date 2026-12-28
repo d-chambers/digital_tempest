@@ -680,7 +680,10 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
     event.side = isHit ? sideFacing(target, from) : randomInt(battle.rng, 0, 5);
     const eyeUp = target.shields.length === 1 && target.shields[0] > 0;
     Object.assign(event, harm(content, battle, target, slot.id, event.side, force * (isHit ? 1 : content.rules.nearMiss), from, unit));
-    if (isHit && unit.stats.leech && content.weapons[slot.id].bite) unit.structure = Math.max(unit.structure, Math.min(unit.ceiling, unit.structure + event.structure * unit.stats.leech));
+    if (isHit && unit.stats.leech && content.weapons[slot.id].bite) {
+      event.healed = Math.max(0, Math.min(unit.ceiling - unit.structure, event.structure * unit.stats.leech));
+      unit.structure += event.healed;
+    }
     if (isHit && unit.stats.splash && !content.weapons[slot.id].bite) {
       const beside = living(battle, target.side).find((other) => other !== target && distance(other, target) === 1);
       if (beside) harm(content, battle, beside, slot.id, sideFacing(beside, target), unit.stats.splash, from, unit);

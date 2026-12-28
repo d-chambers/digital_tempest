@@ -6,7 +6,7 @@ import { content } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
 import {
   batteryLeft, callable, canFire, canRetreat, drainBatteries, forceOf, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, rangeOf, reachable, shieldAt, shotCost,
-  mealAt, renew, sideFacing, stepsTo, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
+  mealAt, renew, sideFacing, sideSees, stepsTo, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
 } from '../sim/battle.js';
 import { directionTo, distance, neighbour } from '../sim/hex.js';
 
@@ -24,7 +24,8 @@ let shown = Promise.resolve(); // settles when everything that happened has been
 let leaving = null; // { id, since } of the machine that has been asked whether it should really retreat
 let biomass = () => 0; // what the campaign pays for eating an enemy wreck of this type
 let picture = null; // what the panel showed before the latest events, kept until they have been acted out
-const aims = new Set(); // enemies the machine could hit from the hex under the mouse
+const aims = new Map(); // enemies the machine could hit from the hex under the mouse, and how likely
+const lastSeen = new Map(); // where each enemy now out of sight was last seen
 let lunged = false; // whether the player has been told why beasts lunge
 const used = new Set(); // machines that have been given an order this turn
 let told = true; // whether it has been, so that a result is not given away early
@@ -70,6 +71,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   relaying = false;
   leaving = picture = null;
   used.clear();
+  lastSeen.clear();
   hover = null;
   known = new Set();
   $('log').textContent = '';
@@ -240,7 +242,7 @@ function drain() {
       const weapon = content.weapons[event.weapon].name;
       const effect = event.shield + event.structure > 0 ? damage(to, event.shield, event.structure) : 'miss';
       const why = event.reaction === 'return' ? ' returns fire' : event.reaction === 'lunge' ? ' lunges' : event.reaction ? ' reacts' : '';
-      say(isKnown(event.unit) ? `${label(event.unit)}${why}: ${weapon} at ${label(event.target, true)}, ${Math.round(event.chance)}%: ${effect}` : `A hidden enemy fires at ${label(event.target, true)}: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
+      say(isKnown(event.unit) ? `${label(event.unit)}${why}: ${weapon} at ${label(event.target, true)}, ${Math.round(event.chance)}%: ${effect}${event.healed >= 1 ? `, and it heals ${Math.round(event.healed)}` : ''}` : `A hidden enemy fires at ${label(event.target, true)}: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
       if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
     } else if (event.type === 'destroyed' && isKnown(event.unit)) {
       say(`${label(event.unit)} destroyed`, '#ffb347');
@@ -379,7 +381,19 @@ function taskText() {
 /** Whether a machine has done nothing yet this turn. */
 const untouched = (unit) => battle.active === ME && !used.has(unit.id) && !unit.moved && !unit.fired && !(unit.crouched && unit.faction === 'hive') && unit.lane === null && energyLeft(content, battle, unit) > 0;
 
+/** Keeps track of enemies that have slipped out of sight, until somebody looks at the place again. */
+function remember() {
+  const inSight = visibleEnemies(content, battle, ME);
+  for (const { id, chassis, q, r } of inSight) lastSeen.set(id, { chassis, q, r, round: battle.round, now: true });
+  for (const [id, spot] of lastSeen) {
+    if (inSight.some((unit) => unit.id === id)) continue;
+    spot.now = false;
+    if (sideSees(content, battle, ME, { q: spot.q, r: spot.r, crouched: false })) lastSeen.delete(id);
+  }
+}
+
 function refresh() {
+  if (!busy) remember();
   const over = battle.winner !== null && told;
   const outcome = battle.winner === 'draw' ? 'Draw' : battle.winner === ME ? 'Victory' : 'Defeat';
   if (over && $('result').hidden) {
@@ -437,7 +451,7 @@ function refresh() {
         const weapon = content.weapons[slot.id];
         return button(`${index + 1}. ${weapon.name} ${slot.shots}/${weapon.delayed ? unit.stats.storms : weapon.shots}${slot.ammo === null ? '' : `, ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
           on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index),
-          title: `${weapon.kind}, power ${weapon.energy}, range ${weapon.range}; shield ${weapon.shield}, body ${weapon.armor}, penetrating ${weapon.penetrating}`,
+          title: `${weapon.energy} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
         });
       });
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
@@ -498,12 +512,14 @@ function explain() {
   const here = hover && hexAt(battle, hover);
   const lines = [];
   if (here) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? `, ore${here.ore < 999 ? ` (${here.ore} left)` : ''}. End your turn standing here to gather it.` : ''}`);
+  const lost = here && [...lastSeen.values()].find((spot) => !spot.now && same(spot, here));
+  if (lost) lines.push(`You last saw an enemy here: ${content.chassis[lost.chassis].name}, round ${lost.round}.`);
   const wrecks = here ? wrecksFor(battle, ME).filter((wreck) => wreck.q === here.q && wreck.r === here.r) : [];
   if (wrecks.length) {
     lines.push(`Wreck: ${wrecks.map((wreck) => content.chassis[wreck.chassis].name).join(', ')}`);
     if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`End the turn here to eat it. Mends up to ${Math.round(mealAt(content, battle, here, ME))} body, even permanent wounds.`, ...(sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis))) ? [`Brings ${sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis)))} biomass.`] : []));
   }
-  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push('A storm is about to strike here, at the start of a turn of the side that called it.', ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => { const result = strike(content, target, storm.weapon, sideFacing(target, distance(target, storm) ? storm : neighbour(target, target.facing))); return `If it stays: ${damage(target, result.shield, result.structure)}.`; }) : []));
+  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push('A storm is about to strike here, at the start of a turn of the side that called it.', ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
   if (unit?.alive && unit.side === ME) {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
@@ -517,7 +533,12 @@ function explain() {
       else if (![...places.values()].some(({ cost }) => cost > 0) && battle.active === ME) lines.push('No power left for walking. Walking uses the reactor. The battery is for weapons only.');
       else lines.push('Click a lit hex to move or click an enemy to inspect it.');
     } else if (mode === 'fold') lines.push(...(hover && !foldProblem(content, battle, unit, hover) ? [`Linked there to ${linked(content, battle, { ...unit, q: hover.q, r: hover.r }).length} machines. After a fold it can’t react, and its Eye doesn’t recharge next turn.`] : []), ...(hover && !foldProblem(content, battle, unit, hover) ? shotsFrom(unit, { ...hover, facing: foldFacing, fold: true }) : []), `Click a lit hex to fold there facing ${DIRECTIONS[foldFacing]}. Use Q or E to change facing.`);
-    else if (mode === 'forecast') lines.push('Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies.');
+    else if (mode === 'forecast') {
+      const slot = unit.weapons.find(({ id }) => content.weapons[id].delayed);
+      const far = hover && distance(unit, hover) > rangeOf(content, slot.id, unit);
+      lines.push(far ? `Too far. A storm reaches ${rangeOf(content, slot.id, unit)} hexes.` : 'Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies.');
+      if (!far && hover) for (const each of shownUnits().filter((other) => other.alive && distance(other, hover) <= 1)) lines.push(`${label(each.id)}, if it stays: ${stormText(each, { ...hover, weapon: slot.id })}.`);
+    }
     else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power. Each keeps facing the way it does now.` : 'Click a marked machine to trade places with it.');
     else if (mode === 'guard') lines.push('Click a hex to shift shields toward it.');
     else if (mode === 'lane') lines.push(hover && distance(unit, hover) && ![0, 1, 5].includes((directionTo(unit, hover, unit.facing) - unit.facing + 6) % 6) ? 'A fire lane has to point ahead of the machine. Turn it first with Q or E.' : 'Click a hex to cover that direction.');
@@ -535,6 +556,7 @@ function explain() {
         lines.push(`${Math.round(chance)}% to hit for ${Math.round(shotCost(content, battle, unit, slot, via))} of ${Math.round(energyLeft(content, battle, unit))} power${via ? ', relayed' : ''}`);
         const { front, rear } = target.stats.armor;
         if (rear < front && ![0, 1, 5].includes(side)) lines.push(`From behind: its armour is ${rear} here, not ${front}.`);
+        if (content.rules.discharge && content.weapons[slot.id].bite && target.faction === 'imperion' && target.shields[0] > 0) lines.push(`Its Eye is open: the shock costs this ${unit.faction === 'hive' ? 'beast' : 'machine'} ${content.rules.dischargeDamage} ${bodyWord(unit)}.`);
         if ([target.hide, target.hideToo].includes(content.weapons[slot.id].kind)) lines.push(`Its hide has hardened against ${content.weapons[slot.id].kind} damage. Another kind would hurt it more.`);
         if (force > 1) lines.push(`${{ hive: 'From hiding', caldian: 'Redlined', imperion: 'Linked allies hit this target' }[unit.faction]}: ${Math.round(100 * force - 100)}% more damage`);
         lines.push(`On a hit, after armour: ${damage(target, result.shield, result.structure)}.${target.shields.length ? ` ${target.shields.length === 1 ? 'Eye' : 'Shield on that side'}: ${Math.round(shieldAt(target, side))}` : ''}`);
@@ -544,8 +566,22 @@ function explain() {
   for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
 }
 
+/** Every position a walk passes through, the last one first. Without the start. */
+function way(place) {
+  const steps = [];
+  for (let at = place; at.from; at = at.from) steps.push(at);
+  return steps;
+}
+
+/** What a storm would do to a machine under it. */
+function stormText(unit, storm) {
+  const { shield, structure } = strike(content, unit, storm.weapon, sideFacing(unit, distance(unit, storm) ? storm : neighbour(unit, unit.facing)));
+  return damage(unit, shield, structure);
+}
+
 /** What a unit could shoot at if it went there: { q, r, facing } and the cost of walking, or fold. */
-function shotsFrom(unit, { q, r, facing, cost = 0, fold = false }) {
+function shotsFrom(unit, place) {
+  const { q, r, facing, cost = 0, fold = false } = place;
   const inSight = visibleEnemies(content, battle, ME).map(({ id }) => id);
   if (!inSight.length) return [];
   const after = { ...battle, units: battle.units.map((each) => ({ ...each })) };
@@ -559,12 +595,14 @@ function shotsFrom(unit, { q, r, facing, cost = 0, fold = false }) {
     if (content.weapons[slot.id].delayed || !slot.shots || slot.ammo === 0) return;
     const best = enemies.map((enemy) => { const via = relayFor(ghost, index, enemy, after); return { enemy, via, chance: hitChance(content, after, slot.id, via ?? ghost, enemy) }; }).filter(({ chance }) => chance !== null).sort((a, b) => b.chance - a.chance)[0];
     if (!best) return;
-    aims.add(best.enemy.id);
-    const text = `${content.weapons[slot.id].name}: ${Math.round(best.chance)}% at ${content.chassis[best.enemy.chassis].name}${best.via ? ', relayed' : ''}${canFire(content, after, ghost, index, best.via) ? '' : ', but not enough power left'}`;
+    aims.set(best.enemy.id, Math.max(best.chance, aims.get(best.enemy.id) ?? 0));
+    const text = `${content.weapons[slot.id].name}: ${Math.round(best.chance)}% at ${content.chassis[best.enemy.chassis].name}${best.enemy.shields.length > 1 ? ` (shield ${Math.round(shieldAt(best.enemy, sideFacing(best.enemy, best.via ?? ghost)))} on that side)` : ''}${best.via ? ', relayed' : ''}${canFire(content, after, ghost, index, best.via) ? '' : ', but not enough power left'}`;
     alike.set(text, [...(alike.get(text) ?? []), index + 1]);
   });
-  const threats = enemies.filter((enemy) => enemy.weapons.some((slot) => slot.ammo !== 0 && hitChance(content, after, slot.id, enemy, ghost, true) !== null)).length;
-  const warning = threats ? [`${threats === 1 ? '1 enemy has' : `${threats} enemies have`} you in reach there and may shoot when you move.`] : [];
+  // They may shoot at every step of the way, not only at the end of it.
+  const steps = way(place).map((at) => ({ ...ghost, q: at.q, r: at.r, facing: at.facing }));
+  const threats = enemies.filter((enemy) => enemy.weapons.some((slot) => slot.ammo !== 0 && [ghost, ...steps].some((at) => hitChance(content, after, slot.id, enemy, at, true) !== null))).length;
+  const warning = threats ? [`${threats === 1 ? '1 enemy has' : `${threats} enemies have`} you in reach on the way and may shoot.`] : [];
   return [...(alike.size ? ['From there:', ...[...alike].map(([text, numbers]) => `${numbers.join(', ')}. ${text}`)] : ['No shot from there.']), ...warning];
 }
 
@@ -731,10 +769,11 @@ function mark() {
     // What the mission is about stays in sight under the marks for walking.
     const goal = hex.ore ? '#ffd23a' : site || seam ? '#3ddc84' : null;
     const special = partner ? '#6fe3ff' : meal ? '#c58bff' : null;
+    const stormy = mode === 'forecast' && hover && unit && distance(hex, hover) <= 1 && distance(unit, hover) <= rangeOf(content, unit.weapons.find(({ id }) => content.weapons[id].delayed).id, unit);
     const covered = lane !== null && !same(unit, hex) && distance(unit, hex) <= reach && directionTo(unit, hex, lane) === lane;
-    const wash = special ?? goal ?? (covered ? '#ff8a1f' : lit ? '#ffffff' : null);
-    const edge = same(hover, hex) ? '#ffffff' : special ?? (covered ? '#ff8a1f' : lit ? '#c8d4dc' : hex.ore || site ? goal : null);
-    if (wash || edge) hexes.push({ q: hex.q, r: hex.r, wash, edge, strength: special || hex.ore || site ? 0.9 : seam || covered ? 0.45 : 0.35 });
+    const wash = (stormy ? '#7fb8ff' : null) ?? special ?? goal ?? (covered ? '#ff8a1f' : lit ? '#ffffff' : null);
+    const edge = same(hover, hex) ? '#ffffff' : stormy ? '#7fb8ff' : special ?? (covered ? '#ff8a1f' : lit ? '#c8d4dc' : hex.ore || site ? goal : null);
+    if (wash || edge) hexes.push({ q: hex.q, r: hex.r, wash, edge, strength: stormy || special || hex.ore || site ? 0.9 : seam || covered ? 0.45 : 0.35 });
   }
   view.setMarks({ hexes, selected, storms: battle.storms.map(({ q, r }) => ({ q, r })) });
 }
@@ -768,9 +807,26 @@ function drawLabels() {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    // Whom the shots named in the panel would hit.
+    // The way it would walk.
+    const goal = mode === 'move' && hover && !busy ? places.get(`${hover.q},${hover.r}`) : null;
+    if (goal?.from) {
+      ctx.beginPath();
+      for (const step of [...way(goal), unit]) {
+        const spot = view.project(step);
+        ctx.lineTo(spot.x, spot.y);
+      }
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#0009';
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffffd0';
+      ctx.stroke();
+    }
+    // Whom the shots named in the panel would hit, and how likely.
     const stand = aims.size && hover ? view.project(hover) : null;
-    for (const id of stand ? aims : []) {
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    for (const [id, chance] of stand ? aims : []) {
       const to = view.where(id);
       if (!to) continue;
       ctx.lineWidth = 2;
@@ -779,6 +835,11 @@ function drawLabels() {
       ctx.moveTo(stand.x, stand.y);
       ctx.lineTo(to.x, to.y);
       ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#000c';
+      ctx.strokeText(`${Math.round(chance)}%`, to.x, to.y + 26);
+      ctx.fillStyle = '#ffb3bf';
+      ctx.fillText(`${Math.round(chance)}%`, to.x, to.y + 26);
     }
     ctx.lineWidth = 3;
     // The way a relayed shot would go.
@@ -795,6 +856,17 @@ function drawLabels() {
         ctx.stroke();
       }
     }
+  }
+  // A question mark where an enemy was last seen.
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textAlign = 'center';
+  for (const spot of busy ? [] : [...lastSeen.values()].filter(({ now }) => !now)) {
+    const { x, y } = view.project(spot);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#000c';
+    ctx.strokeText('?', x, y + 8);
+    ctx.fillStyle = '#ff8a9c';
+    ctx.fillText('?', x, y + 8);
   }
   // A moon over every dormant beast, bright once it is ready to ambush.
   for (const other of living(battle, ME).filter((each) => each.crouched && each.faction === 'hive')) {

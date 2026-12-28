@@ -10,11 +10,11 @@ import { answerCost, batteryLeft, callable, canFire, canRetreat, forceOf, energy
  * holdBack: keep one ready shot for reactions. wary: how much danger counts when choosing a position.
  */
 export const HABITS = {
-  spender: { reserve: 0, minHit: 0, wary: 0.5 },
-  keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5 },
+  spender: { reserve: 0, minHit: 0, wary: 0.5, hold: 0 },
+  keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5, hold: 0 },
   // Like the judge, but takes badly hurt machines home. For whoever has to pay for them.
-  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, fleesAt: 0.35 },
-  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3 },
+  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 0, fleesAt: 0.35 },
+  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, hold: 0 },
 };
 
 const SHIELD_VALUE = 0.4;
@@ -199,6 +199,8 @@ function choosePlace(content, battle, unit, enemies, habit) {
   const energy = energyLeft(content, battle, unit);
   const wary = habit.wary * (unit.faction === 'hive' ? 0.4 : 1);
   const friends = unit.faction === 'imperion' ? living(battle, unit.side).filter((other) => other !== unit) : [];
+  // One machine is enough to hold the seam, or to keep the other side from scoring.
+  const held = living(battle, unit.side).some((other) => other !== unit && !other.crouched && distance(other, battle.seam) <= content.rules.seamRange);
   const options = [];
   for (const entry of places(content, battle, unit)) {
     const place = { ...unit, q: entry.q, r: entry.r, facing: entry.facing, crouched: false, lane: null, moved: unit.moved || entry.q !== unit.q || entry.r !== unit.r };
@@ -219,7 +221,10 @@ function choosePlace(content, battle, unit, enemies, habit) {
     const near = onFoot(content, battle, place, goal);
     if (flees) score -= near * 25;
     else if (battle.mission.type === 'seam') {
-      if (battle.round + 1 >= content.rules.seamRound) score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
+      if (battle.round + 1 >= content.rules.seamRound) {
+        score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
+        if (!held && distance(place, battle.seam) > content.rules.seamRange) score -= habit.hold * (1 + Math.max(...battle.score));
+      }
     } else if (unit.side === 0 && battle.mission.type !== 'destroy') score -= near * 7;
     if (helps.length) score -= Math.max(0, distance(place, nearestOf(place, helps)) - 1) * 12;
     if (friends.length && !friends.some((other) => distance(other, place) <= content.rules.linkRange)) score -= 30;

@@ -13,8 +13,9 @@ const factions = {
     voice: { name: 'Auditor Prentiss Vane', title: 'Office of Reckoning, Field Division' },
     // Advice for the first battles, one at a time.
     tips: [
-      'Save some power before you end your turn. Frames use it to shoot back at enemies that move or fire.',
+      'Walk first, then shoot. Shots use up the reactor, and only the reactor can walk. Autocannons are for hulls and bodies, arc lasers for shields.',
       'An empty weapon can fire once more with Redline. The frame pays for it with half its reactor next turn.',
+      'An Imperion machine has a single shield, the Eye, that covers every side. Bring it down with arc lasers, then use autocannons on the hull.',
       'A fire lane covers one direction. The frame then shoots back only that way, but twice, and harder.',
     ],
     bills: 'Bills', money: 'marks', machine: 'frame', machines: 'frames', pilot: 'proxy', pilots: 'proxies', base: 'The Leasehold', gear: 'Weapons and parts', growth: null, hire: 'Hire', wait: 'Wait one month',
@@ -56,6 +57,7 @@ const factions = {
     tips: [
       'Beasts are hard to see while they lie dormant. Hide them, and strike when the enemy comes close.',
       'A beast that ends your turn on a wreck eats it. That heals the beast, and enemy wrecks bring you biomass.',
+      'An Imperion machine has a single shield, the Eye. Biting an open Eye hurts the beast, so bring it down with spit first.',
       'When a beast dies, the others near it rush at the killer and bite. Dormant beasts stay hidden.',
     ],
     bills: 'Feeding', money: 'biomass', machine: 'beast', machines: 'beasts', pilot: 'rhythm', pilots: 'rhythms', base: 'The Hollow', gear: 'Weapons and mutations', growth: 'growth', hire: 'Take on a rhythm', wait: 'Wait one month',
@@ -427,7 +429,7 @@ const traits = {
 const named = {
   orsolya: {
     name: 'Orsolya Quick', title: 'Unpaid courier', trait: { name: 'Never late', text: 'Her frame uses less power to walk.' },
-    history: 'Orsolya is carrying a letter for her sister, the girl from the next crib. Her sister went down the shaft at Pithead Nine six months ago, and Orsolya still needs her signature.',
+    history: 'Orsolya is carrying a letter for the girl from the next crib, whom she calls her sister. The girl went down the shaft at Pithead Nine six months ago, and Orsolya still needs her signature.',
     barks: { deploy: 'Express delivery, coming through!', kill: 'Delivered. No signature needed.', hurt: 'I’m hit, but the letter’s dry!', friendLost: 'I’ll carry the news home myself.', death: 'Get my sister to sign for me.' },
     later: [{ chapter: 4, line: 'I sent a pencil down in the lift at Nine. It came back sharpened at both ends. My sister always does that.' }, { chapter: 7, line: 'My sister’s number was on a grave at Old Saint Tarn. Then I found it on six more.' }, { chapter: 10, line: 'My sister finally signed for her letter. Hold it up to the light. That’s her name, on the inside of the envelope. I haven’t broken the seal.' }],
   },
