@@ -37,6 +37,12 @@ A machine faces +z with y up. Its `mounts` say where shots leave (`guns`, or a l
 
 A sprite can hide anything up to 16 units from its middle. Keep a machine within its hex, about 10.5 units wide and 13 tall at most.
 
+## Portraits
+
+`src/art/portraits/` holds a picture of each named pilot, also written as distance functions: `frame.js` has the light, the materials and the parts of a face, and each faction has a file. `node tools/portraits.js [ids...]` draws them to `assets/portraits/<id>.webp`, 640 by 800. The game does not show them yet.
+
+A Caldian proxy sits before a brass ring of tallies. The swarm has no individuals, so its pictures show what the rhythm remembers. An echo is a cracked porcelain mask with something of the broadcast it was copied from.
+
 ## Style
 
 Readability comes first. At game size a player must be able to tell the side, the weight, the owner and the facing at a glance, in that order. Silhouettes are listed in `ROSTER.md`; no two of one faction may share one.
