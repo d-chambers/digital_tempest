@@ -29,7 +29,7 @@ Every file in `models/` is one machine, built from its faction's kit in `kits/`:
 | Kit | For | Gives |
 |---|---|---|
 | `walker.js` | Caldian | Two legs of any size with a walk, crouch and recoil; guns, lenses, chimneys, lamps and rags to put on a turret |
-| `beast.js` | Hiveswarm | Plates over flesh, any number of legs, mouths, swallowed parts; walking, spitting and lying dormant |
+| `beast.js` | Hiveswarm | Any number of legs, and parts to build a body from: shells in rings, jaws, round mouths, eyes, eggs, feelers, bristles, slime, swallowed parts; ore plates; walking, spitting and lying dormant as a heap of ore |
 | `floater.js` | Imperion | A still ceramic body, reliquaries and beam heads; vanes that trail and brace |
 | `building.js` | Buildings | Turns any of these into something that never moves |
 
@@ -54,7 +54,7 @@ A Caldian proxy sits before a brass ring of tallies. The swarm has no individual
 Readability comes first. At game size a player must be able to tell the side, the weight, the owner and the facing at a glance, in that order. Silhouettes are listed in `ROSTER.md`; no two of one faction may share one.
 
 - **Caldian:** indentured industry gone devotional. Bone paint over dark iron, rivets, soot on every upward face, mud to the knee. Tallies scratched in fives, brass debt tags, votive lamps left where a crew died, torn tarpaulin. Light is amber.
-- **Hiveswarm:** plates of ore over wet flesh, with the parts of machines it has eaten still showing. Hint at the wound, never dwell on it. Light is dull and comes from inside. Dormant, it is an outcrop.
+- **Hiveswarm:** enormous sick insects and spiders, meant to make a person recoil. Shells in rings with raw gaps between them, pale veined skin with sores and boils, legs jointed high above the body with thorns and hooked feet, jaws that open sideways, clusters of wet black eyes, feelers, bristles, strings of slime, and eggs with a curled grub in each. Each beast is a different kind of animal with its own shell colour. Ore still grows in its back and the parts of machines it has eaten still stick out. The disgust comes from insects: no human bodies, no human blood. Eggs, bile and skin stay clear of the owner's colours. Light is dull and comes from inside. Dormant, any of them is an outcrop.
 - **Imperion:** funereal white ceramic, cracked, with something dark behind the cracks. Sealed niches with a sliver of light in each. It never touches the ground and never bobs. Light is cold.
 - **Ground:** cold brown dust and blue-grey rock, paler and warmer the higher it is. Wrecks are half buried and stay under half a unit tall, so that they are never taken for a height level.
 - **Marks:** your ring is `#E8E2D4`, the enemy's is `#FF4A6A` and broken into bars, so that they differ without colour.

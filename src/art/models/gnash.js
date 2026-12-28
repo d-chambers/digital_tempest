@@ -1,21 +1,24 @@
-// The Gnash: a low wedge behind one enormous jaw that shuts sideways.
-import { beast, pairs, ring } from '../kits/beast.js';
+// The Gnash: a pit hunter, all jaw. A flat head on a fat bristling body, with two sickles as long as a tank that
+// shut sideways.
+import { beast, pairs } from '../kits/beast.js';
 
 export const gnash = beast({
-  id: 'gnash', speed: 5, turnRate: 28, cycles: 4, step: 0.6,
-  slabs: [
-    { at: [0.1, 2.75, -1.5], n: [0, 0.95, 0.3], size: 1.15, thick: 0.26, off: 0.08 }, { at: [-0.95, 2.3, -0.2], n: [-0.3, 0.9, 0.32], size: 1.0, thick: 0.22, off: 0.05 }, { at: [0.95, 2.25, -0.1], n: [0.32, 0.9, 0.32], size: 1.0, thick: 0.2, off: 0.04 },
-    { at: [0, 2.0, 0.95], n: [0, 0.92, 0.4], size: 1.1, thick: 0.2, off: 0.03 }, { at: [-1.5, 1.85, 0.9], n: [-0.55, 0.75, 0.35], size: 0.85, thick: 0.2, off: 0.03 }, { at: [1.5, 1.85, 0.8], n: [0.55, 0.75, 0.35], size: 0.85, thick: 0.18, off: 0.03 }, { at: [0, 2.85, -0.5], n: [0, 0.97, 0.2], size: 1.05, thick: 0.22, off: 0.05 }, { at: [-0.7, 3.0, -2.7], n: [-0.2, 0.9, -0.35], size: 1.05, thick: 0.32, off: 0.2 }, { at: [0.8, 2.9, -2.8], n: [0.25, 0.85, -0.42], size: 0.95, thick: 0.25, off: 0.1 },
-    ...ring({ y: 1.35, r: [2.35, 2.9], up: 0.4, count: 11, size: 0.86, thick: 0.18, gap: 0.6, z: -1.1 }),
-  ],
-  flesh: 'float flesh(vec3 q){ float d=egg(q-vec3(0,1.35,-1.4),vec3(2.35,1.55,2.8)); return smin(d,egg(q-vec3(0,1.35,.9),vec3(1.75,.95,1.3)),.6); }',
-  legs: pairs({ count: 4, hipX: 1.9, hipY: 1.0, span: 3.6, reach: 3.75, knee: 1.05, wave: 0.25, r: 0.27, z: -1.3 }),
-  // Two curved halves, hinged at the cheeks, with teeth on the inside.
-  extra: `U(length((q-vec3(0,1.3,1.75))/vec3(1.2,.75,.8))*.7-.7,4.,q);
-    for(int i=0;i<2;i++){ float s=i==0?1.:-1.; vec3 m=vec3((q.x-s*1.65)*s,q.y-1.35,q.z-1.1); float an=-.05-.50*uGape; m.xz=mat2(cos(an),sin(an),-sin(an),cos(an))*m.xz; float u=clamp(m.z/4.0,0.,1.); float cx=.62*sin(u*3.1416)-1.25*u*u; float hh=mix(.80,.26,u), ww=mix(.52,.16,u); vec3 e=vec3(m.x-cx,m.y,m.z-2.0); U((max(cb(e,vec3(ww,hh,2.0),.14),(abs(e.x)+abs(e.y)-(ww+hh)*.80)*.72)-.05*n3(q*2.6))*.7,1.,q);
-      float c=clamp(round((m.z-.5)/.52),0.,6.), zz=.5+c*.52, uu=zz/4.; float cc=.62*sin(uu*3.1416)-1.25*uu*uu-mix(.52,.16,uu); vec3 t=m-vec3(cc,0,zz); float tl=mix(.85,.4,uu); U(caps(t,vec3(.1,0,0),vec3(-tl,0,.12),.19*(1.-.8*clamp(-t.x/tl,0.,1.)))*.7,3.,q); U(length(m-vec3(0,0,.05))-.72,2.,q); }`,
-  always: 'swallowed(q,vec3(1.2,2.6,-2.2),vec3(2.5,4.4,-3.2),.22);',
-  sleep: { drop: 0.6, rubble: 3.3 },
-  bound: [[0, 2.0, 0.4], [4.9, 2.7, 5.5]], centre: 1.7, half: 6.0,
-  mounts: { guns: [{ at: [0, 1.4, 3.4] }] }, body: { centre: 1.8, radius: [4.8, 3.2, 4.8] },
+  id: 'gnash', speed: 5, turnRate: 28, cycles: 4, step: 0.6, tint: ['.034,.024,.017', '.125,.080,.045', '.32,.23,.13'],
+  shape: `
+  vec3 s=vec3(abs(q.x),q.yz), b=q-vec3(0,2.15,-2.35); float t;
+  vec3 r=vec3(2.35,1.75,2.55)*(1.+.03*uSwell); float d=egg(b,r)-.12*sin(atan(b.x,b.y)*3.)*sin(b.z*2.); rings(d,(b.z/2.55*.5+.5)*6.,.85,b.y+.25,.17,3.,q); bristles(b,r*1.03,.85,18.,8.);
+  U(egg(q-vec3(0,1.95,.25),vec3(1.45,.95,1.1)),8.,q);
+  /* the head */
+  vec3 h=q-vec3(0,1.70,1.85), m=q-vec3(0,1.50,3.0); d=egg(h,vec3(1.95,.72,1.30))+.10*smoothstep(.25,.0,abs(q.x))*smoothstep(-.2,.4,h.y); U(max(d,-pit(m,.52)),abs(s.x-.75)<.20&&h.y>.1?12.:8.,q); maw(m,.52,9.);
+  /* the jaws */
+  vec3 j=s-vec3(1.12,1.55,2.55); j.xz=rot(.22+.62*uGape)*j.xz; j.xy=rot(-.30)*j.xy; sickle(j,2.45,1.95,.46,.04,5.,1.0); U(length(j)-.58,2.,q);
+  eye(s,vec3(1.52,2.20,2.42),.25); eye(s,vec3(1.72,2.05,2.10),.20); eye(s,vec3(1.28,2.36,2.20),.18); eye(s,vec3(1.50,2.32,1.92),.16); eye(s,vec3(1.78,1.86,2.40),.15); eye(s,vec3(1.24,2.24,2.62),.13); eye(s,vec3(1.28,2.40,1.88),.10);
+  U(bend(s,vec3(.45,2.2,2.85),vec3(.9,3.5,3.4),vec3(1.7,3.1,4.5),.08,.03,t)-.020*sin(t*50.),16.,q);
+  slime(q-vec3(.2,1.15,3.3),.9,.06); slime(q-vec3(-.3,1.2,3.25),1.05,.05); slime(j-vec3(-.55,-.25,2.0),1.0,.05); slime(j-vec3(-1.5,-.2,2.4),.8,.04);
+  swallowed(q,vec3(1.1,3.0,-2.6),vec3(2.4,5.0,-3.6),.22);`,
+  slabs: [{ at: [0.1, 3.95, -2.0], n: [0, 0.97, 0.15], size: 0.95, thick: 0.3, off: 0.06 }, { at: [-1.0, 3.6, -3.0], n: [-0.35, 0.85, -0.3], size: 0.85, thick: 0.32, off: 0.08 }, { at: [1.25, 3.45, -1.5], n: [0.45, 0.85, 0.15], size: 0.8, thick: 0.26, off: 0.04 }, { at: [-1.45, 3.35, -1.4], n: [-0.5, 0.82, 0.15], size: 0.7, thick: 0.24, off: 0.03 }, { at: [0, 2.85, 0.25], n: [0, 0.95, 0.25], size: 0.75, thick: 0.22, off: 0.0 }],
+  legs: pairs({ count: 3, hipX: 1.35, hipY: 1.75, hips: 2.0, span: 6.4, reach: 4.6, knee: 1.9, wave: 0.33, r: 0.3, z: -0.7, spike: 0.34 }),
+  sleep: { r: 3.4, h: 2.4 },
+  bound: [[0, 2.5, 0.4], [5.1, 2.8, 5.6]], centre: 1.9, half: 6.4,
+  mounts: { guns: [{ at: [0, 1.6, 4.0] }] }, body: { centre: 2.0, radius: [4.6, 3.2, 4.8] },
 });
