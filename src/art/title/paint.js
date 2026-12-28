@@ -1,5 +1,6 @@
-// Paints the title picture for tools/title.js: the scene once under each of its lights, so that the
-// page can mix them as the storm goes, and the name as a relief the page lights itself.
+// Paints pictures ahead of time. For tools/title.js, the title scene once under each of its lights, so that
+// the page can mix them as the storm goes, and the name as a relief the page lights itself. For
+// tools/machines.js, each machine by itself.
 import { PAINT } from '../battleview.js';
 import { QUAD_VS, bindTextures, drawQuad, program, target } from '../gl.js';
 import { NOISE, SHAPES } from '../glsl.js';
@@ -74,13 +75,13 @@ void main(){
 
 const LIGHT_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uA,uN,uM,uZ,uS; uniform int uMode; uniform vec3 uO,uR,uU,uF,uTo,uSR,uSU,uSF,uSO; uniform vec4 uWin,uSWin; uniform float uTurn; uniform vec4 uLP[24]; uniform vec3 uLC[24]; uniform int uLights; uniform vec4 uFeet[13];
+uniform sampler2D uA,uN,uM,uZ,uS; uniform int uMode; uniform vec3 uO,uR,uU,uF,uTo,uSR,uSU,uSF,uSO; uniform vec4 uWin,uSWin; uniform float uTurn; uniform vec4 uLP[24]; uniform vec3 uLC[24]; uniform int uLights; uniform vec4 uFeet[16]; uniform int uStanding;
 ${NOISE}
 float spec(vec3 n,vec3 l,vec3 v,float g){ vec3 h=normalize(l+v); float a=mix(6.,110.,g*g); return pow(max(dot(n,h),0.),a)*(a+8.)*.03*g; }
 void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 A=texelFetch(uA,i,0), N=texelFetch(uN,i,0), M=texelFetch(uM,i,0); M.y=texelFetch(uZ,i,0).x; if(M.w<.5){ o=vec4(0); return; }
   vec2 s=mix(uWin.xy,uWin.zw,vUv*.5+.5); vec3 p=uO+(uF+uR*s.x+uU*s.y)*M.y, n=normalize(N.xyz), v=normalize(uO-p), c=A.rgb; float g=A.a, ao=N.w, glow=M.x, fres=pow(1.-max(dot(n,v),0.),4.);
   bool ground=M.z>8.; /* land has its own number */
-  if(ground) for(int k=0;k<13;k++){ vec2 d=(p.xz-uFeet[k].xy)/uFeet[k].z; ao*=1.-uFeet[k].w*exp(-dot(d,d)*1.6); }
+  if(ground) for(int k=0;k<uStanding;k++){ vec2 d=(p.xz-uFeet[k].xy)/uFeet[k].z; ao*=1.-uFeet[k].w*exp(-dot(d,d)*1.6); }
   if(uMode==5){ o=vec4(1.-exp(-max(M.y-${NEAR.toFixed(1)},0.)/${FADE.toFixed(1)}),1.,0.,1.); return; }
   vec3 L=vec3(0), S=vec3(0), E=vec3(0); float calm=max(0.,1.-.85*min(glow,1.));
   if(uMode==0){ vec3 bl=normalize(vec3(0.,.42,-1.)); L=vec3(.105,.155,.215)*(.35+.65*(n.y*.5+.5))*ao*1.25+vec3(.30,.46,.60)*max(dot(n,bl),0.)*ao*.8; S=vec3(.30,.50,.66)*(spec(n,bl,v,g)*.8+fres*.75*smoothstep(-.35,.5,n.y+.35)*(.25+g))*ao; if(!ground) E=c*glow*2.1; }
@@ -99,16 +100,15 @@ precision highp float; in vec2 vUv; uniform sampler2D uT,uB1,uB2; uniform bool u
 void main(){ vec2 u=vUv*.5+.5; if(uPlain){ bool top=u.y>.5; vec4 d=texture(uT,vec2(u.x,fract(u.y*2.))); o=vec4(vec3(top?(d.y>.001?d.x/d.y:1.):d.y),1.); return; }
   vec3 c=texture(uT,u).rgb+(texture(uB1,u).rgb*.42+texture(uB2,u).rgb*.36)*uBloom; o=vec4(pow(clamp(c/${RANGE.toFixed(1)},0.,1.),vec3(1./2.2))+(h21(gl_FragCoord.xy)-.5)/255.,1.); }`;
 
-/** Draws the scene and gives each light's picture to `store(name, canvas)`; `cover` holds distance above and what hides the sky below. */
-export async function paintScene({ width, samples, store }) {
-  const units = [WINDOW.side * 2, WINDOW.top - WINDOW.bottom], height = Math.round((width * units[1]) / units[0]);
-  const canvas = new OffscreenCanvas(width, height), gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
-  gl.getExtension('EXT_color_buffer_float');
-  gl.getExtension('OES_texture_float_linear');
-  const rest = () => new Promise((resolve) => { setTimeout(resolve); });
-  const made = new Map(), use = (id, model, part) => { const key = `${id} ${part}`; if (!made.has(key)) made.set(key, program(gl, QUAD_VS, shader(model, part))); return made.get(key); };
-  const pieces = [{ id: 'land', model: land, part: 'land', pose: null, yaw: 0, at: [0, 0, 0], team: [1, 1, 1] }], lamps = [];
-  for (const { id, at, turn, state, act, change } of CAST) {
+const EMBERS = [[0, 0.6, 11], [-3.5, 0.5, 9], [3.6, 0.5, 9.5], [-6.5, 0.4, 5], [6.8, 0.4, 4], [1.5, 0.4, 17], [-2, 0.4, 22], [-11, 0.4, 4], [11.5, 0.4, 3], [-15, 0.5, 5.5], [15.5, 0.5, 5], [0, 0.6, 0], [-19, 0.4, 3], [20, 0.4, 3], [-5, 0.5, -8], [6, 0.5, -10]]
+  .map(([x, y, z], i) => ({ at: [x, y, z], colour: [2.6, 0.80, 0.13].map((c) => c * (i < 3 ? 2.6 : i < 7 ? 1.7 : 1)), reach: i < 3 ? 13 : 9 }));
+const rest = () => new Promise((resolve) => { setTimeout(resolve); });
+const view = (o, f) => { const F = norm(f), R = norm(cross(F, [0, 1, 0])); return { o, f: F, r: R, u: cross(R, F) }; };
+
+/** What stands in a picture: the pieces to draw and the lamps they carry. */
+function stageOf(cast, built) {
+  const pieces = [{ id: 'land', model: land, part: 'land', pose: { built }, yaw: 0, at: [0, 0, 0], team: [1, 1, 1] }], lamps = [];
+  for (const { id, at, turn, state, act, change } of cast) {
     const model = models[id], parts = model.assemble({ turn, aim: turn, travelled: null, ...state }), top = parts.at(-1);
     for (const p of parts) pieces.push({ id, model, part: p.part, pose: { ...model.poses[act?.[p.part] ?? p.pose], ...change }, yaw: turnAngle(p.turn), at: p.offset.map((v, i) => v + at[i]), team: PAINT[model.faction] });
     for (const lamp of model.mounts.lamps ?? []) {
@@ -116,22 +116,23 @@ export async function paintScene({ width, samples, store }) {
       lamps.push({ at: toLocal([x, y, z], yaw).map((v, i) => v + at[i] + top.offset[i]), colour: lamp.colour.map((c) => c * 1.5), reach: (lamp.reach ?? 6) * 1.2 });
     }
   }
-  pieces.forEach((p) => use(p.id, p.model, p.part));
-  const embers = [[0, 0.6, 11], [-3.5, 0.5, 9], [3.6, 0.5, 9.5], [-6.5, 0.4, 5], [6.8, 0.4, 4], [1.5, 0.4, 17], [-2, 0.4, 22], [-11, 0.4, 4], [11.5, 0.4, 3], [-15, 0.5, 5.5], [15.5, 0.5, 5], [0, 0.6, 0], [-19, 0.4, 3], [20, 0.4, 3], [-5, 0.5, -8], [6, 0.5, -10]]
-    .map(([x, y, z], i) => ({ at: [x, y, z], colour: [2.6, 0.80, 0.13].map((c) => c * (i < 3 ? 2.6 : i < 7 ? 1.7 : 1)), reach: i < 3 ? 13 : 9 }));
+  return { pieces, lamps, feet: cast.map(({ id, at }) => [at[0], at[2], models[id].body.radius[0] * 0.95, models[id].faction === 'imperion' ? 0.45 : 0.8]) };
+}
 
-  const view = (o, f) => { const F = norm(f), R = norm(cross(F, [0, 1, 0])); return { o, f: F, r: R, u: cross(R, F) }; };
-  const eye = view(EYE, [0, 0, -1]), k = 1 / EYE[2];
-  const window_ = [-WINDOW.side * k, (WINDOW.bottom - EYE[1]) * k, WINDOW.side * k, (WINDOW.top - EYE[1]) * k];
+/** Paints casts of machines on the plain. One painter can be used for many pictures, one after the other. */
+function createPainter(gl) {
+  const made = new Map(), use = ({ id, model, part }) => { const key = `${id} ${part}`; if (!made.has(key)) made.set(key, program(gl, QUAD_VS, shader(model, part))); return made.get(key); };
+  const light = program(gl, QUAD_VS, LIGHT_FS), blur = program(gl, QUAD_VS, BLUR_FS), S = 4096, spread = 46;
+  const shades = Object.fromEntries(Object.entries(LIGHTS).map(([name, { to }]) => [name, { cam: view([to[0] * 120, 6 + to[1] * 120, to[2] * 120], to.map((v) => -v)), win: [-spread, -spread, spread, spread], t: target(gl, S, S, ['r32f'], { depth: true }) }]));
 
   /** Every piece, in blocks small enough that the driver does not think it has hung. */
-  async function draw(cam, win, w, h, flat) {
+  async function draw(pieces, cam, win, w, h, flat) {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND); gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
     for (const p of pieces) {
       if (flat && p.model === land) continue;
-      const prog = use(p.id, p.model, p.part), { centre, half } = p.model.parts[p.part], turned = (v) => toLocal(v, p.yaw);
+      const prog = use(p), { centre, half } = p.model.parts[p.part], turned = (v) => toLocal(v, p.yaw);
       gl.useProgram(prog.p);
       gl.uniform3fv(prog.u('uO'), turned(cam.o.map((v, i) => v - p.at[i])));
       gl.uniform3fv(prog.u('uR'), turned(cam.r)); gl.uniform3fv(prog.u('uU'), turned(cam.u)); gl.uniform3fv(prog.u('uF'), turned(cam.f));
@@ -146,56 +147,107 @@ export async function paintScene({ width, samples, store }) {
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST);
   }
 
-  const shades = {}, S = 4096, spread = 46;
-  for (const [name, { to }] of Object.entries(LIGHTS)) {
-    const cam = view([to[0] * 120, 6 + to[1] * 120, to[2] * 120], to.map((v) => -v)), win = [-spread, -spread, spread, spread], t = target(gl, S, S, ['r32f'], { depth: true });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
-    await draw(cam, win, S, S, true);
-    shades[name] = { cam, win, t };
+  /** The picture under each light, and its cover, as floating point targets; `box` is left, bottom, right and top on the plane z = 0. */
+  async function paint({ cast, eye: from, box, width, height, samples, built = false, bare = false }) {
+    const { pieces: all, lamps, feet } = stageOf(cast, built), pieces = all.slice(bare ? 1 : 0), eye = view(from, [0, 0, -1]), window_ = box.map((v, i) => (v - from[i % 2]) / from[2]);
+    pieces.forEach(use);
+    for (const { cam, win, t } of Object.values(shades)) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); await draw(pieces, cam, win, S, S, true); }
+    const geo = target(gl, width, height, ['rgba16f', 'rgba16f', 'rgba16f', 'r32f'], { depth: true });
+    const sums = [...LAYERS, 'cover'].map(() => target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' }));
+    sums.forEach((t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); });
+    for (let j = 0; j < samples; j++) {
+      const shift = [((j * 0.7549) % 1) - 0.5, ((j * 0.5698) % 1) - 0.5], px = (window_[2] - window_[0]) / width, win = window_.map((v, i) => v + shift[i % 2] * px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, geo.fb);
+      await draw(pieces, eye, win, width, height, false);
+      gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / samples); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE);
+      gl.useProgram(light.p);
+      for (const [name, v] of [['uO', eye.o], ['uR', eye.r], ['uU', eye.u], ['uF', eye.f]]) gl.uniform3fv(light.u(name), v);
+      gl.uniform4fv(light.u('uWin'), win); gl.uniform1f(light.u('uTurn'), j * 1.7);
+      gl.uniform1i(light.u('uStanding'), feet.length); gl.uniform4fv(light.u('uFeet'), feet.flat());
+      sums.forEach((t, mode) => {
+        const shade = shades[LAYERS[mode]] ?? shades.front, list = mode === 1 ? EMBERS : lamps.slice(0, 24);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, width, height);
+        gl.uniform1i(light.u('uMode'), mode);
+        gl.uniform3fv(light.u('uTo'), LIGHTS[LAYERS[mode]]?.to ?? [0, 1, 0]);
+        for (const [name, v] of [['uSO', shade.cam.o], ['uSR', shade.cam.r], ['uSU', shade.cam.u], ['uSF', shade.cam.f]]) gl.uniform3fv(light.u(name), v);
+        gl.uniform4fv(light.u('uSWin'), shade.win);
+        gl.uniform1i(light.u('uLights'), list.length);
+        if (list.length) { gl.uniform4fv(light.u('uLP'), list.flatMap((l) => [...l.at, l.reach])); gl.uniform3fv(light.u('uLC'), list.flatMap((l) => l.colour)); }
+        bindTextures(gl, light, [['uA', geo.tex[0]], ['uN', geo.tex[1]], ['uM', geo.tex[2]], ['uZ', geo.tex[3]], ['uS', shade.t.tex[0]]]);
+        drawQuad(gl); gl.finish();
+      });
+      gl.disable(gl.BLEND);
+      await rest();
+    }
+    geo.free();
+    return sums;
   }
 
-  const geo = target(gl, width, height, ['rgba16f', 'rgba16f', 'rgba16f', 'r32f'], { depth: true });
-  const sums = [...LAYERS, 'cover'].map(() => target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' }));
-  sums.forEach((t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); });
-  const light = program(gl, QUAD_VS, LIGHT_FS);
-  for (let j = 0; j < samples; j++) {
-    const shift = [((j * 0.7549) % 1) - 0.5, ((j * 0.5698) % 1) - 0.5], px = (window_[2] - window_[0]) / width, win = window_.map((v, i) => v + shift[i % 2] * px);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, geo.fb);
-    await draw(eye, win, width, height, false);
-    gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / samples); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE);
-    gl.useProgram(light.p);
-    for (const [name, v] of [['uO', eye.o], ['uR', eye.r], ['uU', eye.u], ['uF', eye.f]]) gl.uniform3fv(light.u(name), v);
-    gl.uniform4fv(light.u('uWin'), win); gl.uniform1f(light.u('uTurn'), j * 1.7);
-    gl.uniform4fv(light.u('uFeet'), CAST.flatMap(({ id, at }) => [at[0], at[2], models[id].body.radius[0] * 0.95, models[id].faction === 'imperion' ? 0.45 : 0.8]));
-    sums.forEach((t, mode) => {
-      const shade = shades[LAYERS[mode]] ?? shades.front, list = mode === 1 ? embers : lamps.slice(0, 24);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, width, height);
-      gl.uniform1i(light.u('uMode'), mode);
-      gl.uniform3fv(light.u('uTo'), LIGHTS[LAYERS[mode]]?.to ?? [0, 1, 0]);
-      for (const [name, v] of [['uSO', shade.cam.o], ['uSR', shade.cam.r], ['uSU', shade.cam.u], ['uSF', shade.cam.f]]) gl.uniform3fv(light.u(name), v);
-      gl.uniform4fv(light.u('uSWin'), shade.win);
-      gl.uniform1i(light.u('uLights'), list.length);
-      gl.uniform4fv(light.u('uLP'), list.flatMap((l) => [...l.at, l.reach])); gl.uniform3fv(light.u('uLC'), list.flatMap((l) => l.colour));
-      bindTextures(gl, light, [['uA', geo.tex[0]], ['uN', geo.tex[1]], ['uM', geo.tex[2]], ['uZ', geo.tex[3]], ['uS', shade.t.tex[0]]]);
-      drawQuad(gl); gl.finish();
-    });
-    gl.disable(gl.BLEND);
-    await rest();
-  }
-
-  const blur = program(gl, QUAD_VS, BLUR_FS), keep = program(gl, QUAD_VS, STORE_FS), small = [4, 16].map((n) => [0, 1].map(() => target(gl, Math.ceil(width / n), Math.ceil(height / n), ['rgba16f'], { filter: 'LINEAR' })));
-  for (const [i, name] of [...LAYERS, 'cover'].entries()) {
-    const plain = name === 'cover';
-    let from = sums[i];
-    if (!plain) for (const [a, b] of small) for (const [t, d, cut] of [[b, [1.6 / a.w, 0], from === sums[i] ? 0.55 : 0], [a, [0, 1.6 / a.h], 0]]) {
+  /** The bright parts of a picture spread out, near and far. */
+  function bloom(source, [near, far]) {
+    let from = source;
+    for (const [a, b] of [near, far]) for (const [t, d, cut] of [[b, [1.6 / a.w, 0], from === source ? 0.55 : 0], [a, [0, 1.6 / a.h], 0]]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, t.w, t.h); gl.useProgram(blur.p); gl.uniform2fv(blur.u('uD'), d); gl.uniform1f(blur.u('uCut'), cut); bindTextures(gl, blur, [['uT', from.tex[0]]]); drawQuad(gl); from = t;
     }
+  }
+  const pairsFor = (width, height) => [4, 16].map((n) => [0, 1].map(() => target(gl, Math.ceil(width / n), Math.ceil(height / n), ['rgba16f'], { filter: 'LINEAR' })));
+  return { paint, bloom, pairsFor };
+}
+
+function openCanvas(width, height) {
+  const canvas = new OffscreenCanvas(width, height), gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  gl.getExtension('EXT_color_buffer_float');
+  gl.getExtension('OES_texture_float_linear');
+  return [canvas, gl];
+}
+
+/** Draws the title scene and gives each light's picture to `store(name, canvas)`; `cover` holds distance above and what hides the sky below. */
+export async function paintScene({ width, samples, store }) {
+  const height = Math.round((width * (WINDOW.top - WINDOW.bottom)) / (WINDOW.side * 2)), [canvas, gl] = openCanvas(width, height), painter = createPainter(gl), keep = program(gl, QUAD_VS, STORE_FS), small = painter.pairsFor(width, height);
+  const sums = await painter.paint({ cast: CAST, eye: EYE, box: [-WINDOW.side, WINDOW.bottom, WINDOW.side, WINDOW.top], width, height, samples, built: true });
+  for (const [i, name] of [...LAYERS, 'cover'].entries()) {
+    const plain = name === 'cover';
+    if (!plain) painter.bloom(sums[i], small);
     canvas.height = plain ? height * 2 : height;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, canvas.height); gl.useProgram(keep.p);
     gl.uniform1i(keep.u('uPlain'), plain ? 1 : 0); gl.uniform1f(keep.u('uBloom'), name === 'night' || name === 'ore' ? 1 : 0.35);
     bindTextures(gl, keep, [['uT', sums[i].tex[0]], ['uB1', small[0][0].tex[0]], ['uB2', small[1][0].tex[0]]]);
     drawQuad(gl);
     await store(name, canvas);
+  }
+}
+
+// Every light at once, for a picture that stays as it is: a warm lamp in front, a cold sky behind, and haze in the side's colour.
+const STUDIO_FS = `#version 300 es
+precision highp float; in vec2 vUv; uniform sampler2D uT,uB1,uB2,uCover,${LAYERS.map((l) => `u_${l}`).join(',')}; uniform vec3 uKey,uAir; uniform int uStep; out vec4 o; ${NOISE}
+vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){ vec2 u=vUv*.5+.5;
+  if(uStep==0){ vec2 d=texture(uCover,u).xy; float cover=d.y, far=cover>.001?d.x/cover:1.; vec3 c=texture(u_night,u).rgb*.85+texture(u_ore,u).rgb*.55+texture(u_left,u).rgb*.20*vec3(.8,.94,1.12)+texture(u_right,u).rgb*.42*vec3(.8,.94,1.12)+texture(u_front,u).rgb*uKey*mix(.42,1.2,smoothstep(.0,.42,u.y));
+    float low=fbm2(vUv*vec2(2.2,3.)+4.), glow=exp(-dot(vUv*vec2(.9,1.1)-vec2(0,.12),vUv*vec2(.9,1.1)-vec2(0,.12))*1.7); vec3 air=uAir*(.10+1.05*glow*(.45+.9*low)); float f=clamp((far-.16)*1.35,0.,1.); f=1.-(1.-f)*(1.-f); o=vec4(mix(c,air*cover,f)+air*(1.-cover),1.); return; }
+  vec3 c=texture(uT,u).rgb+texture(uB1,u).rgb*.30+texture(uB2,u).rgb*.26; c*=1.-.55*pow(clamp(dot(vUv,vUv)*.5,0.,1.),1.4); c=pow(film(c),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.28); o=vec4(c+(h21(gl_FragCoord.xy)-.5)*.010,1.); }`;
+const STUDIO = { caldian: { key: [1.12, 0.94, 0.74], air: [0.20, 0.105, 0.045] }, hive: { key: [1.12, 0.97, 0.72], air: [0.17, 0.075, 0.035] }, imperion: { key: [0.92, 1.04, 1.12], air: [0.045, 0.125, 0.155] } };
+
+/** A picture of each machine by itself, as large in the frame as it will go. */
+export async function paintMachines({ ids, width, height, samples, store }) {
+  const [canvas, gl] = openCanvas(width, height), painter = createPainter(gl), studio = program(gl, QUAD_VS, STUDIO_FS), mixed = target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' }), small = painter.pairsFor(width, height);
+  for (const id of ids) {
+    const model = models[id], { faction, body } = model, tall = body.centre + body.radius[1], size = Math.max(tall, body.radius[0] * 1.7);
+    const cast = [{ id, at: [0, faction === 'imperion' ? 0.4 : 0, 0], ...(faction === 'hive' ? { turn: 2, act: { beast: 'spit' }, change: { gape: 0.55 } } : { turn: 5, state: { aim: 3 } }) }], eye = [0, size * 0.52 + 0.8, size * 3.1];
+    // A small first picture shows how much room the machine takes.
+    const reach = size * 1.15, w = 160, probe = await painter.paint({ cast, eye, box: [-reach, -reach * 0.5, reach, reach * 1.5], width: w, height: w, samples: 1, bare: true });
+    const px = new Float32Array(w * w * 4), at = probe.at(-1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, at.fb); gl.readPixels(0, 0, w, w, gl.RGBA, gl.FLOAT, px); probe.forEach((t) => t.free());
+    let [x0, y0, x1, y1] = [w, w, 0, 0];
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 1] > 0.5) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
+    const [left, right] = [x0, x1].map((x) => (x / w) * 2 * reach - reach), [bottom, top] = [y0, y1].map((y) => (y / w) * 2 * reach - reach * 0.5);
+    const high = Math.max((top - bottom) / 0.80, ((right - left) / 0.88) * (height / width)), wide = (high * width) / height, mid = (left + right) / 2, floor = (top + bottom) / 2 - high * 0.515;
+    const sums = await painter.paint({ cast, eye, box: [mid - wide / 2, floor, mid + wide / 2, floor + high], width, height, samples });
+    const put = (step, to, list) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, width, height); gl.useProgram(studio.p); gl.uniform1i(studio.u('uStep'), step); gl.uniform3fv(studio.u('uKey'), STUDIO[faction].key); gl.uniform3fv(studio.u('uAir'), STUDIO[faction].air); bindTextures(gl, studio, list); drawQuad(gl); };
+    put(0, mixed.fb, [['uCover', sums.at(-1).tex[0]], ...LAYERS.map((l, i) => [`u_${l}`, sums[i].tex[0]])]);
+    painter.bloom(mixed, small);
+    put(1, null, [['uT', mixed.tex[0]], ['uB1', small[0][0].tex[0]], ['uB2', small[1][0].tex[0]]]);
+    sums.forEach((t) => t.free());
+    await store(id, canvas);
   }
 }
 

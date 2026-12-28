@@ -275,7 +275,7 @@ export function settle(ctx, state, battle) {
 function comeHome(ctx, state, { unit, machine, pilot }, won) {
   const { growth, contracts, pilots } = ctx.rules;
   const { kills } = unit;
-  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, named: pilot.named, job: pilot.job, saying: pilot.saying, left: unit.left, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
+  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, pilotId: pilot.id, named: pilot.named, job: pilot.job, saying: pilot.saying, left: unit.left, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
   if (unit.alive || unit.left) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));

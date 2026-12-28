@@ -15,6 +15,15 @@ Code is in `src/campaign/` and never touches the page. Numbers are in `src/data/
 
 Damage carries over. A destroyed machine is sometimes dragged home as a wreck, and its pilot sometimes gets out. Otherwise both are gone for good.
 
+## Screens at the base
+
+`main.js` keeps the campaign and shows the contracts, the records and the story pages. Machines and pilots have a menu each, in `mechs.js` and `pilots.js`; `parts.js` holds what they share, with the pictures. The tabs carry the faction's own word and, in small letters, "mechs" or "pilots".
+
+- **Mechs.** A row of pictures to choose from, then the chosen machine, large, with its condition and its numbers. Beside it is what it carries. Pressing a mount or a slot swaps that list for everything that could go there, with what it does and costs; pointing at a part shows how the numbers would change, and pressing it fits it. "Get another" shows the machines for sale in the same way, including those that a later rank unlocks.
+- **Pilots.** Portraits to choose from, then the chosen pilot with their story, skills and training. Pilots are put into machines here, by picking the machine's picture. "Available" shows those for hire.
+
+The arrangement, one large machine with its parts listed beside it and a separate place for pilots, follows the genre. The art and the words are ours.
+
 ## Differences between the factions
 
 | | Caldian | Hiveswarm | Imperion |

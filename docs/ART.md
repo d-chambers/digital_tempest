@@ -43,6 +43,10 @@ A sprite can hide anything up to 16 units from its middle. Keep a machine within
 
 A Caldian proxy sits before a brass ring of tallies. The swarm has no individuals, so its pictures show what the rhythm remembers. An echo is a cracked porcelain mask with something of the broadcast it was copied from.
 
+## Pictures of the machines
+
+`node tools/machines.js [ids...]` paints each machine by itself to `assets/machines/<id>.webp`, 1080 by 608, for the menus. It uses the painter of the title screen (`src/art/title/paint.js`): the same plain, camera and lights, with haze in the colour of the faction, and the machine as large as fits. All 24 take about four minutes. Run it again for a machine whose model has changed.
+
 ## Title screen
 
 `node tools/title.js` paints the title picture to `assets/title/` in about a minute (`--draft` is quicker and rough). It stands machines from `models/` on a plain, seen from low down through a camera with perspective, and paints the scene once under each of its lights: the lamps and the night (`night`), the ore (`ore`), lightning behind to the left and right (`left`, `right`) and a lamp in front (`front`). `cover` holds distance and what hides the sky. Run it again after changing a machine that stands in the picture.

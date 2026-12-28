@@ -1,0 +1,153 @@
+// The menu of machines: those you have, what each one carries, and those you could get.
+import { bar, capital, count, h, number, portrait, shot, sure, tile, views } from './parts.js';
+import { buyPrice, changeCost, chassisFor, devicesFor, gearProblem, pointsOf, repairPrice, sellPrice, standard, unlockRank, weaponsFor } from '../../campaign/gear.js';
+import { SKILLS } from '../../campaign/pilots.js';
+import { story } from '../../data/story.js';
+import { statsOf } from '../../sim/battle.js';
+
+const STATS = [['structure', { hive: 'Body' }, 'Hull'], ['shield', { imperion: 'Eye' }, 'Shield'], ['armour', { hive: 'Hide, front and rear' }, 'Armour, front and rear'], ['power', 'Power a turn'], ['battery', 'Battery'], ['regen', 'Shield recovery'], ['sensor', 'Sensor range'], ['move', 'Power to walk a hex']];
+/** The numbers of a machine as a battle will show them. */
+const figures = (stats) => ({ ...stats, power: stats.reactor - stats.upkeep, armour: `${Math.round(stats.armor.front)} / ${Math.round(stats.armor.rear)}` });
+
+/** `ui` is what main.js hands to its menus: the campaign, its words, and ways to give orders and move between menus. */
+export function createMechs(ui) {
+  const { ctx } = ui, { content, rules } = ctx;
+  let machineId = null, typeId = null, view = 'own';
+  let slot = null; // the place being filled: { machine, kind: 'weapons' or 'devices', at }
+
+  const pilotOf = (machine) => ui.state.pilots.find((pilot) => pilot.id === machine.pilot) ?? null;
+  const nameOf = (machine) => `${content.chassis[machine.chassis].name} ${machine.number}`;
+  const locked = (id) => unlockRank(ctx, id) > ui.state.rank;
+  const rankFor = (id) => ui.words().ranks[unlockRank(ctx, id)];
+
+  function open(id = machineId) {
+    [machineId, view, slot] = [id, 'own', null];
+    ui.go('machines');
+  }
+  /** A machine to pick, with whoever is in it. `place` names the menu it stands in. */
+  function machineTile(machine, place, props, ...below) {
+    const pilot = pilotOf(machine);
+    return tile({ picture: shot(content.chassis[machine.chassis], `${place} ${machine.id}`), face: pilot && portrait(pilot, ui.state.faction, `${place} in`), name: nameOf(machine), ...props }, ...below);
+  }
+
+  const statsText = (id, value) => (id === 'armour' ? value : number(value));
+  /** All numbers of a machine; with `then`, how they would change. */
+  function readouts(now, then = now) {
+    const shown = STATS.filter(([id]) => now[id] || then[id]);
+    return h('div', { class: `readouts${shown.length < 6 ? ' few' : ''}` }, shown.map(([id, ...labels]) => {
+      const [a, b] = [now, then].map((stats) => statsText(id, stats[id])), worse = (id === 'move') === (parseFloat(then[id]) > parseFloat(now[id]));
+      return h('div', {}, h('span', { class: 'dim small' }, labels[0][ui.state.faction] ?? labels.at(-1)), h('span', { class: 'read' }, a, a === b ? null : h('span', { class: worse ? 'bad' : 'good' }, ` → ${b}`)));
+    }));
+  }
+
+  const rangeOf = (weapon) => `range ${weapon.minRange ? `${weapon.minRange} to ` : ''}${weapon.range}`;
+  /** What a hit does; `rest` follows the damage to the hull. */
+  const harm = ({ shield, armor, penetrating }, rest = '') => [armor || shield ? `${shield || Math.round(armor * content.rules.shieldWear)} to shields` : null, armor ? `${armor} to hull${rest}` : null, penetrating ? (armor ? `${penetrating} more past shields` : `${penetrating} straight to the hull, past shields`) : null].filter(Boolean).join(', ');
+  const weaponBrief = (weapon) => `${capital(rangeOf(weapon))}, ${harm(weapon)}`;
+  /** What a weapon does, in full. */
+  const weaponText = (weapon) => `${capital(weapon.kind ?? 'storm')}, ${rangeOf(weapon)}, ${count(weapon.shots, 'shot')} a turn, ${weapon.energy} power each. ${capital(harm(weapon, ' before armour'))}${weapon.ammo ? `, ${weapon.ammo} rounds` : ''}.`;
+
+  // ---- What a machine carries
+
+  const row = (label, name, detail, onclick, picture = null) => h('button', { class: `part${picture ? ' pictured' : ''}`, onclick }, picture ?? h('span', { class: 'dim small' }, label), h('span', { class: 'stack tight' }, h('b', { class: name ? null : 'dim' }, name ?? 'Empty'), detail ? h('span', { class: 'small dim' }, detail) : null));
+
+  function parts(machine) {
+    const type = content.chassis[machine.chassis], pilot = pilotOf(machine), words = ui.words();
+    const fill = (kind, at) => () => { slot = { machine: machine.id, kind, at }; ui.draw(); };
+    return [
+      h('h3', { class: 'label' }, capital(words.pilot)),
+      row('', pilot?.name ?? 'Nobody yet', pilot ? SKILLS.map((skill) => `${capital(skill)} ${Math.round(pilot[skill])}`).join(', ') : `Choose one in the ${words.pilots} menu`, () => ui.openPilot(pilot?.id, machine.id), pilot ? h('span', { class: 'face' }, portrait(pilot, ui.state.faction, 'part')) : null),
+      h('h3', { class: 'label' }, 'Weapons'),
+      type.mounts.map((size, at) => { const weapon = content.weapons[machine.weapons[at]]; return row(`Size ${size}`, weapon?.name, weapon && weaponBrief(weapon), fill('weapons', at)); }),
+      h('h3', { class: 'label' }, words.growth ? 'Mutations' : 'Parts'),
+      Array.from({ length: type.slots }, (_, at) => { const device = content.devices[machine.devices[at]]; return row(`Slot ${at + 1}`, device?.name, device?.text, fill('devices', at)); }),
+    ];
+  }
+
+  /** What could go in the chosen place, with what it does and costs. */
+  function choices(machine, preview) {
+    const { state } = ui, words = ui.words(), type = content.chassis[machine.chassis], { kind, at } = slot, guns = kind === 'weapons';
+    const now = machine[kind][at] ?? null;
+    const gearWith = (id) => {
+      if (guns) return { weapons: type.mounts.map((_, i) => (i === at ? id : machine.weapons[i] ?? null)), devices: machine.devices };
+      return { weapons: machine.weapons, devices: now ? machine.devices.flatMap((each) => (each !== now ? each : id ?? [])) : [...machine.devices, id] };
+    };
+    const price = ({ credits, growth }, id) => {
+      if (growth) return `${growth} growth`;
+      if (words.growth) return id || guns ? 'Free' : 'Its growth is lost';
+      return credits ? `${credits < 0 ? 'Returns ' : ''}${number(Math.abs(credits))} ${words.money}` : 'Free';
+    };
+    const option = (id, name, text, note = null) => {
+      const gear = gearWith(id), cost = changeCost(ctx, state, machine, gear), problem = id === now ? null : gearProblem(ctx, state, machine, gear), poor = cost.credits > state.credits || cost.growth > machine.growth;
+      const tag = id === now ? 'Fitted' : problem === 'locked' ? `From ${rankFor(id)}` : problem ? ui.reason(problem) : price(cost, id);
+      const show = () => preview(gear), hide = () => preview(null);
+      return h('button', { class: `option${id === now ? ' on' : ''}`, disabled: Boolean(problem) || (poor && id !== now), onpointerenter: show, onfocus: show, onpointerleave: hide, onblur: hide,
+        onclick: () => { if (id !== now) return ui.act({ type: 'fit', machine: machine.id, ...gear }, () => { slot = null; }); slot = null; return ui.draw(); } },
+      h('span', { class: 'row apart' }, h('b', {}, name), h('span', { class: `small ${poor && !problem && id !== now ? 'bad' : 'read'}` }, tag)), text ? h('span', { class: 'small' }, text) : null, note ? h('span', { class: 'small dim' }, note) : null);
+    };
+    const list = guns ? weaponsFor(ctx, state, machine.chassis, at) : devicesFor(ctx, state, machine.chassis).filter((device) => device.id === now || !machine.devices.includes(device.id));
+    const order = (each) => (each.id === now ? 0 : locked(each.id) ? 2 : 1);
+    return [
+      h('div', { class: 'row apart' }, h('h3', {}, guns ? `Weapon for a size ${type.mounts[at]} mount` : `Part for slot ${at + 1}`), h('button', { onclick: () => { slot = null; ui.draw(); } }, 'Back')),
+      now && locked(now) ? h('span', { class: 'small bad' }, `If you take off the ${(content.weapons[now] ?? content.devices[now]).name}, you can’t get another until you are ${rankFor(now)}.`) : null,
+      h('div', { class: 'options' }, list.sort((a, b) => order(a) - order(b)).map((each) => option(each.id, each.name, guns ? weaponText(each) : each.text, [`${each.cost} squad points`, each.only ? `only for the ${type.name}` : null].filter(Boolean).join(', '))),
+        now ? option(null, 'Leave it empty', null) : null),
+    ];
+  }
+
+  /** Mends as much as there is money for, and says how much that is. */
+  function repairButton(machine) {
+    const price = repairPrice(ctx, ui.state, machine), paid = Math.min(ui.state.credits, price);
+    const to = Math.floor(100 * (machine.structure + (1 - machine.structure) * paid / price));
+    return h('button', { disabled: paid < 1, onclick: () => ui.act({ type: 'repair', machine: machine.id }) }, `${ui.words().growth ? 'Heal' : 'Repair'}${paid < price ? ` to ${to}%` : ''} (${number(paid)})`);
+  }
+
+  function owned(machine) {
+    const words = ui.words(), type = content.chassis[machine.chassis], going = ui.state.chosen.includes(machine.id), eat = words.growth ? 'Eat' : 'Sell';
+    const numbers = (devices) => figures(statsOf(content, machine.chassis, devices, pilotOf(machine))), now = numbers(machine.devices);
+    let panel = readouts(now);
+    const preview = (gear) => { const next = readouts(now, gear ? numbers(gear.devices) : now); panel.replaceWith(next); panel = next; };
+    return h('article', { class: 'plate bay' },
+      h('div', { class: 'stack parts' }, slot ? choices(machine, preview) : parts(machine)),
+      h('div', { class: 'stack' },
+        h('figure', {}, shot(type), h('figcaption', {}, h('h2', {}, nameOf(machine)), h('span', { class: 'small' }, story.roles[type.id]), h('span', { class: 'small dim' }, `${pointsOf(ctx, machine)} points, ${count(machine.missions, 'mission')}, ${count(machine.kills, 'kill')}${words.growth ? `, ${machine.growth} ${words.growth}` : ''}`)),
+          h('div', { class: 'health' }, h('div', { class: 'stack tight' }, h('span', { class: 'small' }, `${Math.round(machine.structure * 100)}% ${words.growth ? 'body' : 'hull'} remaining`), bar(machine.structure)),
+            h('div', { class: 'row' },
+              h('button', { class: going ? null : 'main', onclick: () => ui.act({ type: 'choose', machine: machine.id, on: !going }) }, going ? 'Leave behind' : 'Send on the mission'),
+              machine.structure < 1 ? repairButton(machine) : null,
+              sure({}, `${eat === 'Eat' ? 'Eat it' : eat} (${number(sellPrice(ctx, ui.state, machine))})`, `${eat} ${nameOf(machine)}?`, () => ui.act({ type: 'sell', machine: machine.id }))))),
+        panel));
+  }
+
+  // ---- What you could get
+
+  function forSale(type) {
+    const words = ui.words(), price = buyPrice(ctx, ui.state, type.id), shut = locked(type.id), kit = standard(ctx, type.id);
+    const gear = [...kit.weapons.filter(Boolean).map((id) => [content.weapons[id].name, weaponBrief(content.weapons[id])]), ...(kit.devices ?? []).map((id) => [content.devices[id].name, content.devices[id].text])];
+    const { scrap } = rules.factions[ui.state.faction];
+    return h('article', { class: 'plate bay' },
+      h('div', { class: 'stack parts' }, h('h3', { class: 'label' }, 'Comes with'), gear.map(([name, text]) => h('div', { class: 'part still' }, h('span', { class: 'stack tight' }, h('b', {}, name), h('span', { class: 'small dim' }, text)))),
+        h('p', { class: 'dim small' }, `${count(type.mounts.length, 'weapon mount')} (size ${type.mounts.join(', ')}) and ${count(type.slots, 'slot')}. If you ${words.growth ? 'eat' : 'sell'} an undamaged ${words.machine}, you get back ${scrap === 1 ? 'what it cost' : `${Math.round(100 * scrap)}% of what it cost`}.`)),
+      h('div', { class: 'stack' },
+        h('figure', { class: shut ? 'shut' : null }, shot(type), h('figcaption', {}, h('h2', {}, type.name), h('span', { class: 'small' }, story.roles[type.id]), h('span', { class: 'small dim' }, `${type.cost} points`)),
+          h('div', { class: 'health' }, h('div', { class: 'row' }, shut ? h('span', { class: 'dim' }, `You can get this once you are ${rankFor(type.id)}.`)
+          : h('button', { class: 'main', disabled: price > ui.state.credits, onclick: () => ui.act({ type: 'buy', chassis: type.id }, ({ machine }) => { [machineId, view, slot] = [machine, 'own', null]; }) }, `${words.growth ? 'Grow' : 'Buy'} (${number(price)} ${words.money})`),
+        !shut && price > ui.state.credits ? h('span', { class: 'small bad' }, `You have ${number(ui.state.credits)} ${words.money}.`) : null))),
+        readouts(figures(statsOf(content, type.id, kit.devices ?? [], null)))));
+  }
+
+  function draw() {
+    const { state } = ui, words = ui.words(), types = chassisFor(ctx, state.faction);
+    const machine = state.machines.find((each) => each.id === machineId) ?? state.machines[0], type = types.find((each) => each.id === typeId) ?? types.find((each) => !locked(each.id));
+    if (!machine) view = 'new';
+    if (slot?.machine !== machine?.id) slot = null;
+    return h('div', { class: 'stack' },
+      views([['own', `Your ${words.machines} (${state.machines.length})`], ['new', words.growth ? 'Grow another' : 'Get another']], view, (id) => { [view, slot] = [id, null]; ui.draw(); }),
+      h('div', { class: 'tiles' }, view === 'own'
+        ? state.machines.map((each) => machineTile(each, 'bay', { on: each === machine, mark: state.chosen.includes(each.id) ? 'In squad' : null, onclick: () => { [machineId, slot] = [each.id, null]; ui.draw(); } }, bar(each.structure), h('span', { class: 'small dim' }, pilotOf(each)?.name ?? `No ${words.pilot}`)))
+        : types.map((each) => tile({ picture: shot(each, 'shop'), name: each.name, on: each === type, locked: locked(each.id), onclick: () => { typeId = each.id; ui.draw(); } }, h('span', { class: 'small dim' }, locked(each.id) ? `From ${rankFor(each.id)}` : `${number(buyPrice(ctx, state, each.id))} ${words.money}`)))),
+      view === 'own' ? owned(machine) : forSale(type));
+  }
+
+  return { draw, open, machineTile, pilotOf, nameOf };
+}
