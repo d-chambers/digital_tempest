@@ -141,9 +141,9 @@ export const campaign = {
 
   // foes: how strong enemies are.
   difficulties: {
-    easy: { name: 'Easy', foes: 0.85, text: 'For learning the game.' },
+    easy: { name: 'Easy', foes: 0.88, text: 'For learning the game.' },
     normal: { name: 'Normal', foes: 1, text: 'A few machines and pilots will not come back.' },
-    hard: { name: 'Hard', foes: 1.2, text: 'Expect to lose missions.' },
+    hard: { name: 'Hard', foes: 1.12, text: 'Expect to lose missions.' },
   },
 
   upkeep: { perPoint: 0.25 },
