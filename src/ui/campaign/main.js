@@ -202,6 +202,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const problem = squadProblem(ctx, state);
     const strength = Math.round(squad.reduce((all, each) => all + pointsOf(ctx, each) * each.structure, 0));
     const chapter = rules.story[state.chapter];
+    const { eats } = rules.factions[state.faction];
     return h('div', { class: 'split' },
       h('div', { class: 'stack' },
         state.offers.map((each) => h('button', { class: `item${each === offer ? ' on' : ''}${each.story ? ' story' : ''}`, onclick: () => { offerId = each.id; base(); } },

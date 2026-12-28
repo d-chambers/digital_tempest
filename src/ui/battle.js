@@ -182,10 +182,11 @@ function nextUnit() {
 
 // ---- What happened
 
-const label = (id) => {
+/** What to call a unit, at the start of a sentence or inside one. */
+const label = (id, inside = false) => {
   const unit = unitById(battle, id);
   const { name } = content.chassis[unit.chassis];
-  return unit.side !== ME ? `Enemy ${name}` : unit.pilot?.name ? `${unit.pilot.name}’s ${name}` : `Your ${name}`;
+  return unit.side !== ME ? `${inside ? 'enemy' : 'Enemy'} ${name}` : unit.pilot?.name ? `${unit.pilot.name}’s ${name}` : `${inside ? 'your' : 'Your'} ${name}`;
 };
 
 /** What a side calls its protection and what is under it. */
@@ -235,7 +236,7 @@ function drain() {
       const weapon = content.weapons[event.weapon].name;
       const effect = event.shield + event.structure > 0 ? damage(to, event.shield, event.structure) : 'miss';
       const why = event.reaction === 'return' ? ' returns fire' : event.reaction === 'lunge' ? ' lunges' : event.reaction ? ' reacts' : '';
-      say(isKnown(event.unit) ? `${label(event.unit)}${why}: ${weapon} at ${label(event.target)}, ${Math.round(event.chance)}%: ${effect}` : `A hidden enemy fires at ${label(event.target)}: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
+      say(isKnown(event.unit) ? `${label(event.unit)}${why}: ${weapon} at ${label(event.target, true)}, ${Math.round(event.chance)}%: ${effect}` : `A hidden enemy fires at ${label(event.target, true)}: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
       if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
     } else if (event.type === 'destroyed' && isKnown(event.unit)) {
       say(`${label(event.unit)} destroyed`, '#ffb347');
@@ -247,16 +248,16 @@ function drain() {
     else if (event.type === 'turn') say(`Round ${event.round}: ${event.side === ME ? 'your turn' : 'enemy turn'}`, '#8fb7d9');
     else if (event.type === 'seam') say(`${event.side === ME ? 'You hold' : 'The enemy holds'} the seam: ${event.score}`, '#8fb7d9');
     else if (event.type === 'lane' && isKnown(event.unit)) say(`${label(event.unit)} covers a fire lane: ${DIRECTIONS[event.direction]}`);
-    else if (event.type === 'stormed' && isKnown(event.unit)) say(`The storm hits ${label(event.unit)}: ${damage(unitById(battle, event.unit), event.shield, event.structure)}`, '#8fb7d9');
+    else if (event.type === 'stormed' && isKnown(event.unit)) say(`The storm hits ${label(event.unit, true)}: ${damage(unitById(battle, event.unit), event.shield, event.structure)}`, '#8fb7d9');
     else if (event.type === 'storm') say('The storm strikes', '#8fb7d9');
     else if (event.type === 'forecast') say('A storm will strike when the side that called it starts its next turn.', '#ffb347');
     else if (event.type === 'feedback' && isKnown(event.unit)) say(`${label(event.unit)} loses its Eye. Machines linked to it lose up to ${content.rules.feedbackLoss} from their own, unless they are sheltered.`);
-    else if (event.type === 'bump') say(`${label(event.unit)} reveals a hidden unit on contact: ${label(event.into)}!`, '#ffb347');
+    else if (event.type === 'bump') say(`${label(event.unit)} reveals a hidden unit on contact: ${label(event.into, true)}!`, '#ffb347');
     else if (event.type === 'discharge' && isKnown(event.unit)) say(`${label(event.unit)} is shocked by the Eye it bit`);
     else if (event.type === 'lunge' && isKnown(event.unit)) say(`${label(event.unit)} lunges at the killer`, '#ffb347');
     else if (event.type === 'eat' && isKnown(event.unit)) say(`${label(event.unit)} eats a wreck${event.mended >= 1 ? ` and mends ${Math.round(event.mended)} body` : ''}${brings(event)}`, '#a8c860');
     else if (event.type === 'call' && isKnown(event.unit)) say(`${label(event.unit)} calls in the debt: ${event.frames.length === 1 ? '1 frame reloads' : `${event.frames.length} frames reload`}`, '#ffb347');
-    else if (event.type === 'swap' && isKnown(event.unit)) say(`${label(event.unit)} and ${label(event.with)} swap places`);
+    else if (event.type === 'swap' && isKnown(event.unit)) say(`${label(event.unit)} and ${label(event.with, true)} swap places`);
     else if (event.type === 'born' && isKnown(event.unit)) say(`${label(event.unit)} is born`);
     else if (event.type === 'ore' && event.total) say(`Ore gathered: ${event.total}${battle.mission.ore ? ` of ${battle.mission.ore}` : ''}`, '#8fb7d9');
     else if (event.type === 'site') say('Site reached', '#8fb7d9');
