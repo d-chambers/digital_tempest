@@ -1,7 +1,7 @@
 // Imperion's echoes: one mind wearing the voices of people it could not save. Each is a porcelain mask around what the voice was about.
-const cold = { key: [-0.55, 0.72, 0.60], keyColour: [0.98, 1.06, 1.18], rim: [0.28, 0.62, 0.85], back: [0.055, 0.080, 0.105] };
+export const cold = { key: [-0.55, 0.72, 0.60], keyColour: [0.98, 1.06, 1.18], rim: [0.28, 0.62, 0.85], back: [0.055, 0.080, 0.105] };
 
-const BODY = `
+export const BODY = `
 void stand(vec3 p){ U(cyy(p-vec3(0,-1.35,-.28),.23,.62),8.,p); for(int i=0;i<4;i++) U(tory(p-vec3(0,-.92-.17*float(i),-.28),.255,.038),10.,p); float y=p.y+1.85; U(max(abs(length((p.xz+vec2(0,.25))*vec2(.72,1.))-(.42-.62*min(y,.35)))-.045,abs(p.y+1.88)-.42)*.7,10.,p); }
 void behind(vec3 q){ U(ell(q-vec3(0,.12,-.16),vec3(.64,.74,.60)),8.,q); }
 `;

@@ -1,7 +1,7 @@
 // The Hiveswarm's rhythms are not individuals, so each picture is the thing a rhythm remembers, as the body has regrown it.
-const wet = { keyColour: [1.75, 1.45, 1.2], rim: [0.85, 0.22, 0.10], back: [0.105, 0.035, 0.028] };
+export const wet = { keyColour: [1.75, 1.45, 1.2], rim: [0.85, 0.22, 0.10], back: [0.105, 0.035, 0.028] };
 
-const GROWTH = `
+export const GROWTH = `
 float flesh(vec3 p){ return .05*sin(p.x*7.+2.*sin(p.y*3.))*sin(p.y*6.+p.z*4.)+.04*n3(p*4.); }
 /* Plates of ore around an opening, laid like slates: r is the size of the opening. */
 void plates(vec3 p,float r,float z){ for(int j=0;j<3;j++){ float J=float(j), n=9.+2.*J, a=atan(p.x,p.y)/6.28318*n+.37*J, id=floor(a+.5), s=(a-id)*6.28318/n; float R=length(p.xy); vec3 q=vec3(R*sin(s),R*cos(s)-(r+.24+.40*J+.09*h11(id+7.*J)),p.z-z-.34+.30*J-.10*h11(id*3.+J)); q=rx(q,.55+.15*h11(id+J)); U(cb(q,vec3(.30+.09*J,.30,.055),.05)-.01,13.,q+id); } }
