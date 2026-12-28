@@ -497,13 +497,13 @@ export function strike(content, target, weaponId, side, shield = shieldAt(target
 /** Living friends whose batteries this machine shares. Empty for other factions. */
 export function linked(content, battle, unit) {
   if (unit.faction !== 'imperion' || !content.rules.link) return [];
-  return living(battle, unit.side).filter((other) => other !== unit && other.faction === 'imperion' && distance(other, unit) <= content.rules.linkRange + Math.max(unit.stats.thread, other.stats.thread));
+  return living(battle, unit.side).filter((other) => other.id !== unit.id && other.faction === 'imperion' && distance(other, unit) <= content.rules.linkRange + Math.max(unit.stats.thread, other.stats.thread));
 }
 
 export const batteryLeft = (content, battle, unit) => unit.battery + sum(linked(content, battle, unit).map((other) => other.battery));
 export const energyLeft = (content, battle, unit) => unit.reactor + batteryLeft(content, battle, unit);
 
-function drainBatteries(content, battle, unit, amount) {
+export function drainBatteries(content, battle, unit, amount) {
   const own = Math.min(unit.battery, amount);
   unit.battery -= own;
   amount -= own;

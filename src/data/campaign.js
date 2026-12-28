@@ -141,6 +141,13 @@ export const campaign = {
     { id: 'the_first_bulletin', faction: 'imperion', after: 'bell_pit', chassis: 'arcus', skills: [88, 68, 88], cap: [98, 84, 98], span: 160, mods: [{ when: 'linked', gunnery: 10 }, { when: 'linked', handling: 10 }] },
   ],
 
+  // foes: how strong enemies are.
+  difficulties: {
+    easy: { name: 'Easy', foes: 0.85, text: 'For learning the game.' },
+    normal: { name: 'Normal', foes: 1, text: 'A few machines and pilots will not come back.' },
+    hard: { name: 'Hard', foes: 1.2, text: 'Expect to lose missions.' },
+  },
+
   upkeep: { perPoint: 0.25 },
   rent: 25,
 
@@ -177,7 +184,7 @@ export const campaign = {
     // In a base the enemy has `share` of its usual points. Buildings use up `counts` of their cost; the rest is guards, never less than `least`.
     mostFoes: 9,
     survive: { small: 9, medium: 11, large: 12 },
-    mine: { orePerPoint: 0.35, hexes: { small: 10, medium: 14, large: 18 } },
+    mine: { orePerPoint: 0.7, hexes: { small: 10, medium: 14, large: 18 } },
     recon: { small: 2, medium: 3, large: 4 },
     base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },

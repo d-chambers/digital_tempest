@@ -8,10 +8,10 @@ const sum = (list) => list.reduce((total, value) => total + value, 0);
 const no = (reason) => ({ ok: false, reason });
 
 /** ctx: { content, rules, story }, from src/data/index.js, campaign.js and story.js. */
-export function newCampaign(ctx, { faction, seed }) {
+export function newCampaign(ctx, { faction, seed, difficulty = 'normal' }) {
   const start = ctx.rules.factions[faction];
   const state = {
-    version: ctx.rules.saveVersion, faction, rng: createRng(seed), month: 1, credits: start.credits, rank: 0, merit: 0, chapter: 0,
+    version: ctx.rules.saveVersion, faction, difficulty, rng: createRng(seed), month: 1, credits: start.credits, rank: 0, merit: 0, chapter: 0,
     machines: [], pilots: [], recruits: [], fallen: [], claims: [], offers: [], chosen: [], pending: null,
     nextId: 1, status: 'active', reprieves: ctx.rules.reprieves, won: 0, lost: 0, log: [],
   };
@@ -302,7 +302,7 @@ export function monthlyBill(ctx, state) {
 
 /** Months of bills, healing and age. */
 function passMonths(ctx, state, months) {
-  const report = { count: months, costs: 0, unpaid: false, retired: [], reprieve: false };
+  const report = { count: months, costs: 0, unpaid: false, retired: [], reprieve: false, granted: 0 };
   for (let i = 0; i < months; i++) {
     state.month += 1;
     const bill = monthlyBill(ctx, state);
@@ -326,7 +326,7 @@ function passMonths(ctx, state, months) {
     if (!report.reprieve) state.status = 'lost';
     else {
       state.reprieves -= 1;
-      state.credits += ctx.rules.reprieveCredits;
+      state.credits += report.granted = ctx.rules.reprieveCredits;
       muster(ctx, state, factionOf(ctx, state).again);
     }
   }
