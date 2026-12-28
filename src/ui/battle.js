@@ -1,18 +1,18 @@
 // The battle screen. It only reads battle state and issues commands.
 //   const screen = createBattleScreen(element);
-//   const battle = await screen.play(setup, { title, brief });   setup: the options of createBattle. Side 0 is the player.
+//   const battle = await screen.play(setup, { leave, quit, barks });   setup: the options of createBattle. Side 0 is the player.
 import { createBattleView } from '../art/battleview.js';
 import { content } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
 import {
-  batteryLeft, canFire, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
+  batteryLeft, canFire, canRetreat, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
   sideFacing, stepsTo, strike, sum, unitAt, unitById, visibleEnemies,
 } from '../sim/battle.js';
 import { directionTo, distance } from '../sim/hex.js';
 
 const $ = (id) => document.getElementById(id);
 const ME = 0;
-const REASONS = { no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Nobody can see it', no_shot: 'Out of reach or out of arc', no_relay: 'Nothing to relay through', cannot: 'Not possible now', battle_over: 'The battle is over' };
+const REASONS = { not_home: 'Only from your own edge of the map', no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Nobody can see it', no_shot: 'Out of reach or out of arc', no_relay: 'Nothing to relay through', cannot: 'Not possible now', battle_over: 'The battle is over' };
 
 let battle = null;
 let selected = null; // unit id
@@ -25,11 +25,13 @@ let hover = null;
 let places = new Map();
 let busy = false;
 let view = null;
+let mayQuit = false; // whether the player may leave an unfinished battle
+let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
 let finished = null; // tells whoever started the battle that it is over
 let game = 0; // counts battles, so that a running animation notices when a new one starts
 
 const MARKUP = `
-  <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><p id="wait">Raising the ground…</p></div>
+  <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><p id="bark"></p><p id="wait">Raising the ground…</p></div>
   <aside>
     <header><strong id="turn"></strong><span id="score"></span></header>
     <section id="unit"></section>
@@ -48,7 +50,9 @@ export function createBattleScreen(root) {
 }
 
 /** Plays one battle to its end, and resolves with it once the player leaves. */
-async function play(setup, { leave = 'Leave' } = {}) {
+async function play(setup, { leave = 'Leave', quit = false, barks = () => null } = {}) {
+  mayQuit = quit;
+  barksOf = barks;
   battle = createBattle(content, setup);
   game += 1;
   mode = 'move';
@@ -65,6 +69,7 @@ async function play(setup, { leave = 'Leave' } = {}) {
   busy = false;
   drain();
   selected = living(battle, ME)[0].id;
+  speak(living(battle, ME).find((unit) => barksOf(unit)), 'deploy');
   if (battle.active !== ME) enemyTurn();
   refresh();
   return new Promise((resolve) => { finished = resolve; });
@@ -156,16 +161,36 @@ function say(text, colour = '') {
   while ($('log').childElementCount > 80) $('log').lastChild.remove();
 }
 
+/** A pilot says one of their lines. */
+function speak(unit, moment) {
+  const line = unit && unit.side === ME && barksOf(unit)?.[moment];
+  if (!line) return;
+  say(`${unit.pilot.name}: “${line}”`, '#e8c98a');
+  $('bark').textContent = `“${line}”`;
+  $('bark').dataset.name = unit.pilot.name;
+  $('bark').classList.remove('on');
+  void $('bark').offsetWidth; // starts the fade again
+  $('bark').classList.add('on');
+}
+
 function drain() {
   for (const unit of visibleEnemies(content, battle, ME)) known.add(unit.id);
   const isKnown = (id) => unitById(battle, id).side === ME || known.has(id);
   for (const event of battle.events) {
     if (event.type === 'shot') {
+      const to = unitById(battle, event.target);
       const weapon = content.weapons[event.weapon].name;
       const effect = event.shield + event.structure > 0 ? `${Math.round(event.shield)} shield, ${Math.round(event.structure)} body` : 'miss';
       const why = event.reaction === 'return' ? ' returns fire' : event.reaction ? ' reacts' : '';
       say(`${isKnown(event.unit) ? label(event.unit) : 'Something'}${why}: ${weapon} at ${label(event.target)}, ${Math.round(event.chance)}%: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
-    } else if (event.type === 'destroyed' && isKnown(event.unit)) say(`${label(event.unit)} destroyed`, '#ffb347');
+      if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
+    } else if (event.type === 'destroyed' && isKnown(event.unit)) {
+      say(`${label(event.unit)} destroyed`, '#ffb347');
+      const lost = unitById(battle, event.unit);
+      if (lost.side !== ME) speak(unitById(battle, event.by), 'kill');
+      else if (barksOf(lost)) speak(lost, 'death');
+      else speak(living(battle, ME).find((unit) => barksOf(unit)), 'friendLost');
+    } else if (event.type === 'retreat') say(`${label(event.unit)} leaves the field`, '#8fb7d9');
     else if (event.type === 'turn') say(`Round ${event.round}: ${event.side === ME ? 'your turn' : 'enemy turn'}`, '#8fb7d9');
     else if (event.type === 'seam') say(`${event.side === ME ? 'You hold' : 'The enemy holds'} the seam: ${event.score}`, '#8fb7d9');
     else if (event.type === 'storm') say('A forecast storm breaks', '#8fb7d9');
@@ -247,7 +272,7 @@ function taskText() {
 function refresh() {
   $('turn').textContent = battle.winner !== null ? (battle.winner === 'draw' ? 'Draw' : battle.winner === ME ? 'Victory' : 'Defeat') : `Round ${battle.round}, ${battle.active === ME ? 'your turn' : 'enemy turn'}`;
   $('score').textContent = taskText();
-  $('leave').disabled = battle.winner === null && busy;
+  $('leave').hidden = battle.winner === null && !mayQuit;
   $('end').disabled = $('next').disabled = busy || battle.winner !== null;
   // An enemy that slips out of sight can no longer be inspected.
   const chosen = unitById(battle, selected);
@@ -265,7 +290,8 @@ function refresh() {
     title.textContent = `${content.chassis[unit.chassis].name}${unit.pilot?.name ? `, ${unit.pilot.name}` : ''}${unit.side === ME ? '' : ' (enemy)'}`;
     panel.append(title, bar('Body', unit.structure, type.structure, '#c96f4a'));
     if (type.shield) panel.append(bar(type.arcs === 1 ? 'Eye' : 'Shield', sum(unit.shields), type.shield, '#4fb4ff'));
-    if (unit.hide) panel.append(`Hide hardened against ${unit.hide} damage`);
+    if (unit.hide) panel.append(Object.assign(document.createElement('div'), { textContent: `Hide hardened against ${[unit.hide, unit.hideToo].filter(Boolean).join(' and ')} damage`, className: 'hint' }));
+    if (unit.devices.length) panel.append(Object.assign(document.createElement('div'), { textContent: unit.devices.map((id) => content.devices[id].name).join(', '), title: unit.devices.map((id) => `${content.devices[id].name}: ${content.devices[id].text}`).join('\n'), className: 'hint' }));
     if (mine) {
       panel.append(bar('Reactor', unit.reactor, type.reactor, '#e8c14a'));
       if (type.battery) panel.append(bar(unit.faction === 'imperion' ? 'Linked batteries' : 'Battery', batteryLeft(content, battle, unit), type.battery + sum(linked(content, battle, unit).map((other) => other.stats.battery)), '#8bc34a'));
@@ -290,6 +316,7 @@ function refresh() {
       }
       if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery. Not after firing.` }));
       if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: 'Fire through a linked machine, for half as much power again. Used by itself when there is no direct shot.' }));
+      if (canRetreat(battle, unit)) extra.push(button('Retreat', () => { if (command({ type: 'retreat', unit: unit.id })) nextUnit(); }, { title: 'Leave the field for good, with machine and pilot safe.' }));
       const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'joins' : 'stays out of'} reactions` })]));
       const threshold = document.createElement('select');
       threshold.append(...[20, 35, 50, 65, 80].map((at) => new Option(`from ${at}%`, at, false, at === unit.reactAt)));

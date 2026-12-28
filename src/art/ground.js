@@ -18,6 +18,16 @@ vec4 cell(vec2 c){ return texelFetch(uCells,ivec2(clamp(c-uFirst,vec2(0),uGrid-1
 const HEIGHT_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform vec4 uArea; out vec4 o;
 ${NOISE}${HEX_GLSL}${CELL_GLSL}
+/* Old wrecks, half buried: how far they stand out of the ground at e, measured from the middle of a hex.
+   Kept under half a unit, so that nobody takes one for a height level. */
+float wreck(vec2 e,vec3 r){
+  float a=r.y*6.283, k=r.z*4., h=0.; e=mat2(cos(a),-sin(a),sin(a),cos(a))*e; e.x-=(r.x-.5)*1.5;
+  if(k<1.4){ /* ribs and a keel */ float i=clamp(round(e.x/.95),-3.,3.), l=2.5-.16*i*i, b=e.x-i*.95-.10*e.y*e.y*.3; h=max(.62*sqrt(max(0.,1.-e.y*e.y/(l*l)))*smoothstep(.20,.12,abs(b))*step(.12,h21(vec2(i,r.y*50.))),.34*smoothstep(.30,.16,abs(e.y))*step(abs(e.x),3.5)); }
+  else if(k<2.3){ /* a drive wheel on its side */ float d=length(e), t=atan(e.y,e.x); float o=2.0+.20*smoothstep(-.2,.2,sin(t*14.)); h=.5*smoothstep(o+.05,o-.05,d)*max(smoothstep(1.35,1.45,d),max(smoothstep(.62,.55,d),smoothstep(.20,.12,abs(sin(t*2.)*d)))); h*=clamp(.62+.24*e.x,0.,1.); }
+  else if(k<3.2){ /* a hull plate with a hole in it */ vec2 q=abs(e)-vec2(2.4,1.5); float o=max(max(q.x,q.y),(q.x+q.y+.7)*.7071); h=(.30+.10*e.y)*smoothstep(.04,-.04,o)*(1.-smoothstep(.62,.54,length(e-vec2(.9,.3))))+.07*smoothstep(-.10,-.16,o)*smoothstep(-.34,-.28,o); }
+  else { /* a leg, bent at the knee */ float s=max(.44-abs(e.y),0.)*step(abs(e.x+1.2),1.7); vec2 f=mat2(.6,.8,-.8,.6)*(e-vec2(.6,0.)); s=max(s,max(.34-abs(f.y),0.)*step(abs(f.x-1.4),1.5)); h=min(.52,sqrt(s)*.78); h=max(h,.55*smoothstep(.78,.70,length(e-vec2(.55,0)))); }
+  return h;
+}
 void main(){
   vec2 p=uArea.xy+(vUv*.5+.5)*uArea.zw;
   vec2 warp=(vec2(fbm2(p*.42),fbm2(p*.42+40.))-.48)*3.2+(vec2(n2(p*1.7),n2(p*1.7+9.))-.5)*.2;
@@ -36,8 +46,10 @@ void main(){
   /* loose stones */
   float stone=0.;
   for(int k=0;k<3;k++){ if(k==2&&rub<.05) break; float s=k==0?.55:(k==1?1.35:.40); vec2 sg=p*s+17.*float(k), si=floor(sg); for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o2=si+vec2(i,j); vec2 r=h22(o2+3.); float drift=n2(o2/s*.16+30.); if(r.x>1.27-.62*drift-rub*(k==2?.75:.55)){ vec2 e=(sg-o2-h22(o2)); e+=.10*(vec2(n2(p*3.),n2(p*3.+5.))-.5); float rad=.10+.30*r.y*r.y+(k==2?.10:0.); float tw=r.y*40.; e=mat2(cos(tw),-sin(tw),sin(tw),cos(tw))*e; e.y*=1.35; float m=max(max(abs(e.x),abs(e.y)),(abs(e.x)+abs(e.y))*.72); float z=1.-m*m/(rad*rad)*1.1; z*=clamp(1.+.5*e.x/rad,.4,1.5); if(z>0.){ float t=min(sqrt(z),.72)*rad*1.1/s; h+=t; stone=max(stone,smoothstep(0.,.25,z)); } } } }
-  /* two numbers: height, and loose stone (below zero in a crack) */
-  o=vec4(h,crack<.5?-1.:stone,0.,1.);
+  float kind=crack<.5?-1.:stone;
+  { vec2 c=cellAt(p); vec4 v=cell(c); vec3 r=vec3(h21(c+5.),h21(c+61.),h21(c+127.)); if(h21(c+211.)<(v.y==2.?.42:v.w>.5?.30:.10)&&v.y!=3.){ float w=wreck(p-centreOf(c)-(vec2(r.z,r.x)-.5)*1.6,r)*smoothstep(.30,.42,fbm2(p*.8+r.xy*40.)); if(w>.03){ float f=(fbm2(p*.55)-.5)*.5+(fbm2(p*2.4)-.5)*.1; h=max(h,v.x+f+w); if(h<=v.x+f+w+.001) kind=2.; } } }
+  /* two numbers: height, and what is loose there: below zero a crack, up to 1 stone, 2 old iron */
+  o=vec4(h,kind,0.,1.);
 }`;
 
 const GROUND_FS = `#version 300 es
@@ -63,10 +75,11 @@ void main(){
   float flatness=smoothstep(.72,.97,n.y)*smoothstep(.8,.98,nb.y);
   float cover=flatness*smoothstep(.36,.62,f1*.75+f2*.35+sand*.42-(v.y<-.4?-.2:0.));
   vec3 c=mix(rock,dust,cover); c*=.78+.42*gr*.7;
-  c=mix(c,rock*1.35,max(v.y,0.)*.75*smoothstep(.6,.9,nb.y));
+  float iron=smoothstep(1.2,1.9,v.y); c=mix(c,rock*1.35,clamp(v.y,0.,1.)*(1.-iron)*.75*smoothstep(.6,.9,nb.y));
   float strata=smoothstep(.85,.5,nb.y); c=mix(c,mix(vec3(.034,.031,.036),vec3(.088,.052,.040),smoothstep(.3,.7,n2(vec2(p.y*4.5,f1*4.)))),strata*.75);
   float ridge=clamp((n.y-nb.y)*1.3+.1,0.,1.); c*=1.+.5*ridge*strata;
   float gloss=mix(.30,.08,cover), glow=0.;
+  if(iron>0.){ vec3 m=mix(vec3(.034,.032,.034),vec3(.074,.034,.019),smoothstep(.38,.62,f2)); m=mix(m,vec3(.13,.115,.10),clamp((n.y-nb.y)*1.6,0.,1.)*.6); c=mix(c,m*(.7+.6*gr),iron*.9); gloss=mix(gloss,.45,iron); }
   if(cv.y==3.) c=mix(c,vec3(.075,.036,.020),smoothstep(.3,.6,f2)*smoothstep(0.,2.5,sideDist(p.xz,cr))*.7);
   float sd=sideDist(p.xz,cr), px=1./uPpu; float line=smoothstep(.075+px,.075,sd);
   c=mix(c,c*1.5+vec3(.036,.040,.046),line*mix(.75,.5,cover)*(1.-cv.w));

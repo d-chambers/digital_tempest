@@ -145,7 +145,7 @@ export function createSprites(gl, model, { ppu }) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     draw(part, turn, pose, SUN_VIEW, SHADOW_SIZE);
-    s = { ppu, x: x0 - size / 2, y: y0 - size / 2, w, h, half, centre: model.parts[part].centre, tex: out.tex, shadow: shadow.tex[0], free() { out.free(); shadow.free(); } };
+    s = { ppu, x: x0 - size / 2, y: y0 - size / 2, w, h, half, centre: model.parts[part].centre, tex: out.tex, shadow: shadow.tex[0], targets: [out, shadow], free() { out.free(); shadow.free(); } };
     cache.set(key, s);
     stats.count++;
     stats.bytes += w * h * 12 + SHADOW_SIZE * SHADOW_SIZE;

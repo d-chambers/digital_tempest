@@ -31,9 +31,10 @@ export function pairs({ count, hipX, hipY, span, reach, knee = 1.15, bow = 0.07,
  * @param slabs [{ at, n, size, thick, off }] @param flesh GLSL: `float flesh(vec3 q)`, the body under the plates
  * @param legs [{ hip, foot, knee, phase, r }] @param cycles whole walk cycles to a hex
  * @param mouths [{ at, tilt, yaw, roll, size, tall, teeth }] @param extra GLSL added when awake, always GLSL both ways
+ * @param skin material of the body: 2 flesh, 6 thin skin with something in it
  * @param sleep { drop, flat, rubble }: how far it sinks, how much it squats, radius of the stones round it
  */
-export function beast({ id, speed = 5, turnRate = 34, slabs, flesh, legs, cycles = 4, mouths = [], extra = '', always = '', helpers = '', sleep = {}, bound, centre, half, mounts, body, walk = 14, step = 0.62 }) {
+export function beast({ id, speed = 5, turnRate = 34, slabs, flesh, legs, cycles = 4, mouths = [], skin = 2, extra = '', always = '', helpers = '', sleep = {}, bound, centre, half, mounts, body, walk = 10, step = 0.62 }) {
   const cycle = 11 / cycles, stride = cycle * STANCE / 2, { drop = 0.95, flat = 0, rubble = 3.5 } = sleep;
   function pose(phase, moving, gape, asleep, swell = 0) {
     const at = [], out = [], along = [], hips = [], knees = [], feet = [];
@@ -75,10 +76,10 @@ void part(vec3 p){
   float away=bx(p-${v3(bound[0])},${v3(bound[1])}); if(away>.6){ U(away+.1,1.,p); return; }
   vec3 q=p+vec3(0,uSleep*${g(drop)},0); bool awake=uSleep<.5;
   vec3 fq=vec3(q.x,q.y/(1.-uSleep*${g(flat)}),q.z);
-  float fl=flesh(fq)-.02*sin(q.y*8.+q.z*6.+q.x*5.)+uSleep*.16, clear=-9.;
+  float fl=flesh(fq)-.05*(n3(q*1.7)-.5)+uSleep*.16, clear=-9.;
 ${mouths.map((m, i) => `  vec3 m${i}=toMouth(q,${v3(m.at)},${g(m.tilt ?? 0.68)},${g(m.yaw ?? 0)},${g(m.roll ?? 0)},${g(m.size ?? 1)}); float o${i}=${g(m.shut ?? 0.2)}+.52*uGape, t${i}=${g(m.tall ?? 1.4)}+.2*uGape;
   if(awake){ fl=max(min(fl,lip(m${i},o${i},t${i})*${g(m.size ?? 1)}),-hole(m${i},o${i},t${i})*${g(m.size ?? 1)}); clear=max(clear,-(length(vec3(m${i}.x/(o${i}+.50),m${i}.y/(t${i}+.42),m${i}.z/1.6))-1.)*.5*${g(m.size ?? 1)}); }`).join('\n')}
-  U(fl,2.,q);
+  U(fl,${g(skin)},q);
   float rough=fl<1.?.05*n3(q*2.4)+.022*n3(q*6.5):0.;
   for(int i=0;i<${S};i++){ vec3 d=q-uAt[i].xyz; float r=uAt[i].w; if(length(d)-r*1.6>gD) continue; /* cannot be the nearest */
     vec3 n=uOut[i].xyz, f=uAlong[i].xyz, b=cross(n,f); float s=uAlong[i].w; float u=dot(d,b), v=dot(d,f), h=dot(d,n);
@@ -131,13 +132,13 @@ void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inou
   float blotch=fbm3(q*1.1), fine=n3(q*7.);
   if(m==1.){ float band=n2(vec2(q.y*3.2+blotch*3.,q.x*.4)); c=mix(vec3(.036,.031,.034),vec3(.092,.050,.036),smoothstep(.40,.80,blotch*.7+band*.4));
     c=mix(c,vec3(.17,.065,.026),smoothstep(.58,.74,fbm3(q*2.3+5.))*.6); c*=.72+.5*band; float edge=smoothstep(.30,.75,convex*.7+broad*.3+(fine-.5)*.4); c=mix(c,vec3(.33,.270,.225),edge*.75);
-    float ore=smoothstep(.77,.82,n3(q*vec3(1.6,9.,1.6)+9.)); c=mix(c,vec3(.75),ore*.7); gTeam=ore; gloss=mix(.30,.62,ore+edge*.4);
+    float ore=smoothstep(.74,.79,n3(q*vec3(1.5,7.5,1.5)+9.+blotch))*smoothstep(.42,.52,fbm3(q*.8+17.)); c=mix(c,vec3(.75),ore*.7); gTeam=ore; gloss=mix(.30,.62,ore+edge*.4);
     float weep=smoothstep(.62,.80,n2(vec2(q.x*5.+q.z*3.,q.y*.8)))*(1.-smoothstep(.2,.7,n.y)); c=mix(c,vec3(.050,.012,.012),weep*.6); gloss=mix(gloss,.95,weep*.7); }
-  else if(m==2.){ float vein=smoothstep(.10,.0,abs(n3(q*3.1)-.5)); c=mix(vec3(.105,.034,.036),vec3(.205,.092,.080),blotch); c*=.8+.4*fine; c=mix(c,vec3(.095,.017,.024),vein*.7);
-    float sore=smoothstep(.60,.72,fbm3(q*1.7+21.)); c=mix(c,vec3(.17,.022,.020),sore*.7); c*=1.35-.5*ao; gloss=.95; glow=smoothstep(.75,.2,ao)*.16*(1.-uSleep); c=mix(c,vec3(.62,.20,.08),glow*3.); if(uSleep>.5){ c=vec3(.032,.027,.026); gloss=.2; } }
+  else if(m==2.){ float vein=smoothstep(.10,.0,abs(n3(q*3.1)-.5)); c=mix(vec3(.075,.022,.028),vec3(.165,.060,.058),blotch); c*=.8+.4*fine; c=mix(c,vec3(.095,.017,.024),vein*.7);
+    float sore=smoothstep(.60,.72,fbm3(q*1.7+21.)); c=mix(c,vec3(.17,.022,.020),sore*.7); c*=1.35-.5*ao; gloss=.55+.3*fine; c*=mix(1.,.55,smoothstep(.45,.62,fbm3(q*.9+3.))); glow=smoothstep(.75,.2,ao)*.16*(1.-uSleep); c=mix(c,vec3(.62,.20,.08),glow*3.); if(uSleep>.5){ c=vec3(.032,.027,.026); gloss=.2; } }
   else if(m==3.){ c=mix(vec3(.34,.29,.20),vec3(.12,.07,.05),smoothstep(.3,.8,fine)); gloss=.6; }
   else if(m==4.){ c=mix(vec3(.05,.008,.008),vec3(.72,.42,.02),smoothstep(.62-.4*uGape,.95-.35*uGape,n3(q*3.)*.7+uGape*.45)); glow=(.05+.40*uGape)*(.45+.55*fine); gloss=.9; }
-  else if(m==5.){ c=mix(vec3(.060,.055,.055),vec3(.16,.062,.026),smoothstep(.40,.62,blotch)); float old=smoothstep(.52,.60,n3(q*2.+3.)); c=mix(c,vec3(.30,.115,.030),old*.6); c*=.7+.6*fine; gloss=.45; }
-  else { float shade=smoothstep(.45,.62,fbm3(q*1.3+7.)); c=mix(vec3(.36,.19,.10),vec3(.12,.035,.032),shade); float vein=smoothstep(.09,.0,abs(n3(q*2.6+4.)-.5)); c=mix(c,vec3(.10,.015,.02),vein*.7); gloss=.98; glow=.20*(1.-shade)*(1.-uSleep); if(uSleep>.5){ c=vec3(.04,.032,.03); gloss=.2; } }
+  else if(m==5.){ c=mix(vec3(.060,.055,.055),vec3(.105,.045,.024),smoothstep(.40,.62,blotch)); float old=smoothstep(.52,.60,n3(q*2.+3.)); c=mix(c,vec3(.17,.072,.026),old*.6); c*=.7+.6*fine; gloss=.45; }
+  else { float shade=smoothstep(.45,.62,fbm3(q*1.3+7.)); float body=smoothstep(.40,.60,fbm3(q*.62+2.)); c=mix(mix(vec3(.23,.080,.052),vec3(.30,.135,.070),fine*.6),vec3(.055,.014,.020),max(shade*.7,body)); float vein=smoothstep(.09,.0,abs(n3(q*2.6+4.)-.5)); c=mix(c,vec3(.10,.015,.02),vein*.7); gloss=.85; glow=.26*(1.-shade)*(1.-body)*(1.-uSleep); if(uSleep>.5){ c=vec3(.04,.032,.03); gloss=.2; } }
   if(n.y>.2&&m==1.){ float dust=smoothstep(.45,.9,n.y)*smoothstep(.42,.62,fbm3(p*.9+3.))*mix(.18,.42,uSleep); c=mix(c,vec3(.085,.056,.045),dust); }
 }`;

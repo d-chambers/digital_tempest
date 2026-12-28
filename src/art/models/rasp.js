@@ -2,7 +2,7 @@
 import { beast, pairs, ring } from '../kits/beast.js';
 
 export const rasp = beast({
-  id: 'rasp', speed: 6.4, turnRate: 46, cycles: 5, walk: 12, step: 0.5,
+  id: 'rasp', speed: 6.4, turnRate: 46, cycles: 5, step: 0.5,
   slabs: [
     { at: [0.05, 2.05, -0.35], n: [0.05, 0.98, 0.15], size: 0.72, thick: 0.18, off: 0.06 }, { at: [-0.1, 1.95, -1.35], n: [-0.1, 0.9, -0.4], size: 0.68, thick: 0.22, off: 0.1 },
     ...ring({ y: 1.55, r: [1.05, 1.75], up: 0.55, count: 8, size: 0.62, thick: 0.15, gap: 0.75, z: -0.4 }),

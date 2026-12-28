@@ -73,7 +73,9 @@ export function chooseOffer(ctx, state) {
   if (story && strength > Math.min(0.85, story.strength * 1.1)) return story;
   const risk = strength > 0.9 ? 1 : 0;
   const open = state.offers.filter((offer) => !offer.story && offer.risk <= risk);
-  return open.reduce((a, b) => (a.pay / a.months >= b.pay / b.months ? a : b));
+  // Bases are where squads die, so they have to pay for it.
+  const appeal = (offer) => (offer.pay / offer.months) * (offer.type === 'base' ? 0.4 : 1);
+  return open.reduce((a, b) => (appeal(a) >= appeal(b) ? a : b));
 }
 
 /** Plays until the campaign ends or `limit` missions are over. `watch` is called with every report. */

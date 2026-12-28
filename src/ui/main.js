@@ -21,5 +21,5 @@ const chosen = () => new Promise((resolve) => {
 $('setup').addEventListener('cancel', (event) => event.preventDefault());
 for (;;) {
   await chosen();
-  await screen.play({ map: 'basin', squads: [content.squads[$('mine').value], content.squads[$('theirs').value]], seed: Math.max(1, Number($('seed').value) || 1) }, { leave: 'New battle' });
+  await screen.play({ map: 'basin', squads: [content.squads[$('mine').value], content.squads[$('theirs').value]], seed: Math.max(1, Number($('seed').value) || 1) }, { leave: 'New battle', quit: true });
 }

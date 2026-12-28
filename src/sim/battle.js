@@ -86,11 +86,11 @@ function createUnit(content, entry, id, side, hex, facing) {
   const structure = stats.structure * (fit.structure ?? 1);
   return {
     id, side, loadout: typeof entry === 'string' ? entry : null, chassis: fit.chassis, q: hex.q, r: hex.r, facing,
-    stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
+    stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, named: pilot.named ?? null, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
     debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false,
-    folded: false, relayed: false, fired: false, moved: false,
+    folded: false, relayed: false, fired: false, moved: false, left: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
@@ -727,6 +727,13 @@ export function issue(content, battle, command) {
       visit(battle, unit);
       return { ok: true };
     }
+    case 'retreat':
+      if (!canRetreat(battle, unit)) return no('not_home');
+      // Gone from the field but not lost: `left` tells the campaign so.
+      Object.assign(unit, { alive: false, left: true });
+      battle.events.push({ type: 'retreat', unit: unit.id });
+      checkEnd(battle);
+      return { ok: true };
     case 'forecast': {
       const slot = unit.weapons[command.weapon];
       if (!slot || !content.weapons[slot.id].delayed || !canFire(content, battle, unit, command.weapon)) return no('cannot_fire');
@@ -741,6 +748,12 @@ export function issue(content, battle, command) {
     default:
       throw new Error(`Unknown command ${command.type}`);
   }
+}
+
+/** A machine can leave the field for good from the two columns on its own edge. */
+export function canRetreat(battle, unit) {
+  const column = unit.q + (unit.r - (unit.r & 1)) / 2;
+  return !unit.building && !unit.crouched && (unit.side === 0 ? column : battle.columns - 1 - column) < 2;
 }
 
 /** Scouting: a site counts as soon as somebody sets foot on it. */

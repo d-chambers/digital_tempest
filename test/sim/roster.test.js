@@ -227,3 +227,13 @@ test('bots play every kind of mission with every machine', () => {
     assert.deepEqual(JSON.parse(JSON.stringify(battle)), battle);
   });
 });
+
+test('a machine can leave from its own edge, unhurt and for good', () => {
+  const { battle, units: [near, far], order } = scene([['drover', 1, 0, 0], ['drover', 6, 0, 0]], [['drover', 13, 4, 3]]);
+  assert.equal(order({ type: 'retreat', unit: far.id }).reason, 'not_home');
+  assert.ok(order({ type: 'retreat', unit: near.id }).ok);
+  assert.deepEqual([near.alive, near.left, battle.winner], [false, true, null]);
+  far.q = 0;
+  order({ type: 'retreat', unit: far.id });
+  assert.equal(battle.winner, 1);
+});

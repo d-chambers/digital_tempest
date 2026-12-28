@@ -1,6 +1,7 @@
 // The gallery: every machine on one patch of ground, or a battle between bots, through the battle view.
 //   sample.html                        try each machine
 //   sample.html?battle=caldian_line,hive_brood&seed=3   bots fight
+//   sample.html?live                   draw from the models now, not from baked files
 //   sample.html?shot=...               a still that always comes out the same, see SHOTS
 import { content as real } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
@@ -26,10 +27,11 @@ function unit(id, c, r, facing, side = 0, more = {}) {
 }
 const WEAPON = { caldian: 'autocannon', hive: 'acid', imperion: 'beam' };
 const hit = (from, to, weapon, more = {}) => ({ type: 'shot', unit: from.id, target: to.id, via: null, weapon, hit: true, side: 0, shield: to.shields.length ? 60 : 0, structure: to.shields.length ? 0 : 50, ...more });
-const kin = (faction) => Object.values(models).filter((m) => m.faction === faction).map((m) => m.id);
+/** A faction's machines, or every building for 'building'. */
+const kin = (faction) => Object.values(models).filter((m) => (chassis[m.id].building ? 'building' : m.faction) === faction).map((m) => m.id);
 
 const close = params.get('ppu') ? Number(params.get('ppu')) : shot === 'close' ? 560 / 11 : undefined;
-const view = createBattleView(canvas, { content: fight ? real : content, paused: Boolean(shot), ppu: close, controls: !shot });
+const view = createBattleView(canvas, { content: fight ? real : content, paused: Boolean(shot), ppu: close, controls: !shot, bars: true, live: params.has('live') || undefined });
 window.sample = { view, models, ready: false };
 
 /** Let `t` seconds of battle pass in small steps, so that scripts can take their turns. */
@@ -76,6 +78,7 @@ async function bots(rounds = Infinity, show = true) {
 if (shot) {
   document.body.classList.add('still');
   await SHOTS[shot]();
+  await view.ready();
   view.draw();
   document.title = 'ready';
 } else if (fight) {
@@ -85,16 +88,16 @@ if (shot) {
 } else gallery();
 
 function gallery() {
-  let list = [], chosen = 0, faction = 'caldian';
+  let list = [], chosen = 0;
   const line = (id, names, action) => names.forEach((name, i) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => action(i, b); $(id).append(b); });
   const now = () => list[chosen], play = (events) => view.play(events, list);
   const choose = (i) => { chosen = i; view.setMarks({ selected: now().id }); [...$('who').querySelectorAll('button')].forEach((b, k) => b.classList.toggle('on', k === i)); };
-  const show = (f) => { faction = f; list = kin(f).map((id, i) => unit(id, (i % 4) * 2 + 1, i > 3 ? 6 : 4, 1)); view.setBattle(patch(), list); view.camera.level = view.camera.levels - 1; [...$('who').querySelectorAll('button')].forEach((b) => b.remove()); line('who', kin(f), choose); choose(0); };
-  line('faction', ['Caldian', 'Hiveswarm', 'Imperion'], (i) => show(FACTIONS[i]));
+  const show = (f) => { list = kin(f).map((id, i) => unit(id, (i % 4) * 2 + 1, i > 3 ? 6 : 4, 1)); view.setBattle(patch(), list); view.camera.level = view.camera.levels - 1; [...$('who').querySelectorAll('button')].forEach((b) => b.remove()); line('who', kin(f), choose); choose(0); };
+  line('faction', ['Caldian', 'Hiveswarm', 'Imperion', 'Buildings'], (i) => show(FACTIONS[i] ?? 'building'));
   line('facing', NAMES, (i) => { now().facing = i; play([{ type: 'step', unit: now().id, q: now().q, r: now().r, facing: i }]); });
   line('hit', NAMES, (i) => play([{ ...hit(now(), now(), 'laser'), unit: 'nobody', side: (i - now().facing + 6) % 6 }]));
   $('walk').onclick = () => { const u = now(); for (const f of [u.facing, u.facing + 2, u.facing + 4]) { const [q, r] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]][f % 6]; const to = { q: u.q + q, r: u.r + r }; Object.assign(u, to, { facing: f % 6 }); play([{ type: 'step', unit: u.id, ...to, facing: u.facing }]); } };
-  $('fire').onclick = () => play([hit(now(), list[(chosen + 1) % list.length], WEAPON[faction])]);
+  $('fire').onclick = () => play([hit(now(), list[(chosen + 1) % list.length], WEAPON[content.chassis[now().chassis].faction])]);
   $('sleep').onclick = () => { now().crouched = !now().crouched; play([{ type: 'crouch', unit: now().id, crouched: now().crouched }]); };
   $('die').onclick = () => { const u = now(); view.play([{ type: 'destroyed', unit: u.id }], list.filter((x) => x !== u)); play([]); };
   show('caldian');

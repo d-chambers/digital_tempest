@@ -12,14 +12,14 @@ export const wageOf = (ctx, state, pilot) => Math.round(ctx.rules.factions[state
 export function inBattle(ctx, pilot) {
   const { id, name, gunnery, handling, nerve } = pilot;
   const mods = ctx.rules.named.find((each) => each.id === pilot.named)?.mods ?? traitOf(ctx, pilot).mods ?? [];
-  return { id, name, gunnery, handling, nerve, mods };
+  return { id, name, named: pilot.named ?? null, gunnery, handling, nerve, mods };
 }
 
 /** An ordinary pilot for hire, with its price. A lost pilot's claim, when one is waiting, passes to it. */
 export function createPilot(ctx, state) {
   const { rng } = state;
   const faction = ctx.rules.factions[state.faction];
-  const words = ctx.story.factions[state.faction].pilots;
+  const words = ctx.story.factions[state.faction].recruits;
   const trait = chance(rng, ctx.rules.pilots.traitChance * 100) ? pick(rng, Object.keys(ctx.rules.traits)) : null;
   const gives = ctx.rules.traits[trait] ?? {};
   const pilot = { id: `p${state.nextId++}`, named: null, trait, missions: 0, kills: 0, cap: {} };

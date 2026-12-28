@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Tempest: Campaign</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/ui/campaign/campaign.css">
+<link rel="stylesheet" href="src/ui/style.css">
+</head>
+<body>
+<div id="app"></div>
+<main id="battle" hidden></main>
+<script type="module">
+import { story } from './src/data/story.js';
+import { createBattleScreen } from './src/ui/battle.js';
+import { startCampaign } from './src/ui/campaign/main.js';
+
+const [app, field] = ['app', 'battle'].map((id) => document.getElementById(id));
+let screen = null;
+
+async function playBattle(setup) {
+  app.hidden = true;
+  field.hidden = false;
+  try {
+    screen ??= createBattleScreen(field);
+    return await screen.play(setup, { leave: 'Leave the field', barks: (unit) => story.named[unit.pilot?.named]?.barks ?? null });
+  } finally {
+    app.hidden = false;
+    field.hidden = true;
+  }
+}
+startCampaign(app, { playBattle });
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 // Random squads on random ground: node tools/arena.js [battles] [budget]
 // Shows how the factions do, and which machines win more or less than they cost. SEED and tools/tweak.js settings apply.
+// FACTION=hive plays only battles between that faction and the others. VERSUS=judge,spender plays each faction against itself,
+// with the two sides treating power differently.
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { MAP_STYLES, generateMap } from '../src/campaign/mapgen.js';
@@ -11,7 +13,10 @@ import { createBattle } from '../src/sim/battle.js';
 import './tweak.js';
 
 const FACTIONS = ['caldian', 'hive', 'imperion'];
-const PAIRS = [[0, 1], [0, 2], [1, 2], [0, 0], [1, 1], [2, 2]];
+const VERSUS = process.env.VERSUS?.split(',');
+const PAIRS = [[0, 1], [0, 2], [1, 2], [0, 0], [1, 1], [2, 2]]
+  .filter(([a, b]) => !VERSUS || a === b)
+  .filter(([a, b]) => !process.env.FACTION || (a !== b && [a, b].includes(FACTIONS.indexOf(process.env.FACTION))));
 const costOf = (loadout) => content.chassis[content.loadouts[loadout].chassis].cost;
 const fits = Object.fromEntries(FACTIONS.map((faction) => [faction, Object.keys(content.loadouts).filter((id) => content.chassis[content.loadouts[id].chassis].faction === faction)]));
 
@@ -44,11 +49,11 @@ function play(index, budget, base) {
   let shots = 0;
   let answers = 0;
   while (battle.winner === null) {
-    playTurn(content, battle, HABITS.judge);
+    playTurn(content, battle, HABITS[VERSUS ? VERSUS[(battle.active + (index >> 1)) % 2] : 'judge']);
     for (const event of battle.events) if (event.type === 'shot') { shots += 1; answers += event.reaction ? 1 : 0; }
     battle.events.length = 0;
   }
-  return { pair, squads, first, winner: battle.winner, round: battle.round, shots, answers, seam: Math.max(...battle.score) >= content.rules.seamWin };
+  return { pair, squads, first, swapped: (index >> 1) % 2, winner: battle.winner, round: battle.round, shots, answers, seam: Math.max(...battle.score) >= content.rules.seamWin };
 }
 
 /** Solves for the worth of each column by least squares; `ridge` keeps rare machines from extreme answers. */
@@ -79,6 +84,18 @@ function report(games, budget) {
     row[1] += 1;
   }
   console.log('Factions:', Object.entries(pairs).map(([name, [won, all]]) => `${name} ${percent(won, all)}`).join(', '));
+  if (VERSUS) {
+    for (const faction of FACTIONS) {
+      const own = decided.filter(({ pair }) => pair[0] === faction);
+      console.log(`${faction}: ${VERSUS[0]} beats ${VERSUS[1]} ${percent(own.filter(({ winner, swapped }) => winner === swapped).length, own.length)} of ${own.length}`);
+    }
+    return;
+  }
+  if (process.env.FACTION) {
+    const own = decided.filter(({ pair, winner }) => pair[winner] === process.env.FACTION).length;
+    console.log(`${process.env.FACTION} wins ${percent(own, decided.length)} of ${decided.length}`);
+    return;
+  }
   const mirrors = decided.filter(({ pair }) => pair[0] === pair[1]);
   const firsts = (list) => percent(list.filter((game) => game.winner === game.first).length, list.length);
   const mean = (field) => games.reduce((total, game) => total + game[field], 0) / games.length;

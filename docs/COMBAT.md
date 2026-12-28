@@ -18,7 +18,7 @@ At the start of a frame's own turn, in this order:
 1. Unused reactor power goes into the battery, up to its capacity.
 2. The reactor refills completely.
 3. The shield's upkeep is paid from the reactor and the shield regenerates.
-4. Shots are restored.
+4. Shots are restored, both the frame's own and those for reactions.
 
 Then:
 
@@ -43,7 +43,7 @@ So power has three uses: act now, answer the enemy, or store a bigger attack for
 
 ## Firing
 
-- Each weapon has a number of shots per turn, which cover both the frame's own turn and the reactions before its next one. Shots are ordered one at a time.
+- Each weapon has a number of shots per turn, ordered one at a time. It has as many again for reactions before its next turn, so what limits reactions is the power kept back, not the shots already fired.
 - A direct weapon needs line of sight from the firing frame. An indirect one only needs the target to be seen by the side.
 - Weapons fire into the front three hex sides of the frame. Turrets that turn further come later.
 - Hit chance is the weapon's accuracy, less a penalty for each hex beyond half its range, then changed by:
@@ -90,6 +90,24 @@ Bots play the same squads with different energy habits:
 - **keeper** always holds back power for reactions
 - **judge** decides by the situation
 
-The judge should beat both of the others, and neither fixed habit should win everywhere. **This is not met yet:** see the playtest notes in `docs/FACTIONS.md`.
+The judge should beat both of the others, and neither fixed habit should win everywhere. `docs/BALANCE.md` has the latest results.
 
-Run `node tools/balance.js 16 factions` (or `mirror`, `habits`, `rules`) to check.
+Run `node tools/balance.js 16 habits` to check.
+
+## Machines, devices and pilots
+
+- A machine has weapon mounts, each with a largest weapon size, and slots for devices. Devices change its numbers. Each machine has one signature device or weapon that nothing else can carry.
+- A pilot has three skills from 0 to 100, where 50 changes nothing. **Gunnery** adds to hit chance. **Handling** makes walking cheaper and the machine harder to hit. **Nerve** adds to reactions and steadies the aim of a machine below half its hull.
+- Traits add to these, some only while a condition holds, such as being alone or badly hurt.
+- Damage carried over from an earlier battle counts as old wounds: only half of it can be mended in the field.
+
+## Missions
+
+Side 0 has the task. Time running out counts as failure for ore, scouting and raids, and as success for holding out.
+
+- **Seam:** hold the middle, as above.
+- **Destroy:** leave nothing standing.
+- **Survive:** last a number of rounds.
+- **Mine:** end turns upright on ore hexes. An extractor gathers much faster than bare hands.
+- **Recon:** set foot on every marked site.
+- **Base:** destroy every building. Winning needs nothing else.

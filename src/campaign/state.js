@@ -83,15 +83,16 @@ export function order(ctx, state, command) {
   const before = structuredClone(state);
   const result = apply(ctx, state, command);
   // Nobody may spend or sell their way out of the campaign. Only time and battles can end it.
-  const strands = result.ok && command.type !== 'wait' && isStranded(ctx, state);
-  if (!result.ok || strands) {
+  if (!result.ok) return result;
+  if (command.type !== 'wait' && isStranded(ctx, state)) {
     Object.assign(state, before);
-    return strands ? no('would_strand') : result;
+    return no('would_strand');
   }
   trimChosen(ctx, state);
   return result;
 }
 
+/** Checks everything before it changes anything. */
 function apply(ctx, state, command) {
   const machine = state.machines.find((each) => each.id === command.machine);
   const pilot = state.pilots.find((each) => each.id === command.pilot);
@@ -174,12 +175,15 @@ function apply(ctx, state, command) {
     }
     case 'choose': {
       if (!machine) return no('no_machine');
-      state.chosen = state.chosen.filter((id) => id !== machine.id);
-      if (!command.on) return { ok: true };
-      if (!machine.pilot) return no('no_pilot');
-      state.chosen.push(machine.id);
-      const problem = squadProblem(ctx, state);
-      return problem ? no(problem) : { ok: true };
+      const others = state.chosen.filter((id) => id !== machine.id);
+      if (command.on) {
+        if (!machine.pilot) return no('no_pilot');
+        others.push(machine.id);
+        const problem = squadProblem(ctx, state, state.machines.filter((each) => others.includes(each.id)));
+        if (problem) return no(problem);
+      }
+      state.chosen = others;
+      return { ok: true };
     }
     case 'wait':
       return { ok: true, months: passMonths(ctx, state, 1) };
@@ -214,7 +218,7 @@ export function settle(ctx, state, battle) {
     const machine = state.machines.find((each) => each.id === unit.tag);
     return { unit, machine, pilot: state.pilots.find((each) => each.id === machine.pilot) };
   });
-  const beaten = battle.units.filter((unit) => unit.side === 1 && !unit.alive && !unit.born);
+  const beaten = battle.units.filter((unit) => unit.side === 1 && !unit.alive && !unit.left && !unit.born);
   report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare));
   report.bounty = Math.round(sum(beaten.map((unit) => ctx.content.chassis[unit.chassis].cost)) * contracts.bounty);
   report.bonus = won ? Math.round(offer.pay * sum(crew.map(({ pilot }) => traitOf(ctx, pilot).pay ?? 0))) : 0;
@@ -253,7 +257,7 @@ function comeHome(ctx, state, { unit, machine, pilot }, won) {
   const { growth, contracts, pilots } = ctx.rules;
   const { kills } = unit;
   const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, named: pilot.named, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
-  if (unit.alive) {
+  if (unit.alive || unit.left) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
     line.after = machine.structure;

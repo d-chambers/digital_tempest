@@ -91,7 +91,7 @@ export function battleSetup(ctx, state, offer, machines) {
   if (offer.type === 'base') {
     const types = Object.values(content.chassis).filter((type) => type.building && type.faction === offer.foe);
     for (let i = 0; i < goals.base.buildings[offer.size]; i++) buildings.push(types[i % types.length]);
-    points = Math.max(points * goals.base.least, points - sum(buildings.map((type) => type.cost)) * goals.base.counts);
+    points = Math.max(points * goals.base.least, points * goals.base.share - sum(buildings.map((type) => type.cost)) * goals.base.counts);
   }
   const map = generateMap(content, {
     ...sizes[offer.size], seed: offer.seed, style: offer.style,

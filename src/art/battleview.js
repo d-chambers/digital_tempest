@@ -6,8 +6,12 @@
 //   view.setMarks({ hexes, selected, storms });              highlights; replaces the ones before
 //   view.pick(x, y)                                          { hex: { q, r } | null, unit: id | null }
 //   view.project(hex, up = 0)                                { x, y } over the canvas, for labels and tests
+//   view.where(id)                                          { x, y } of the ground under a unit as drawn now,
+//                                                            mid-step or mid-lunge; null when it is not shown
 //   view.camera.fit() .zoom(1 | -1, x, y) .pan(dx, dy) .focus(hex)
 //   view.pace = 2;                                           battle speed; view.skip() finishes everything now
+//   await view.ready();                                      every picture on show has loaded; before that,
+//                                                            machines fade in as theirs arrive
 //   view.free();
 //
 // units    Every unit the player may see NOW, and no other: pass your own living units and visibleEnemies().
@@ -21,6 +25,8 @@
 // selected a unit id or null.   storms: [{ q, r }], drawn as danger marks over one hex around.
 // x, y     CSS pixels from the canvas's top left corner.
 // options  me: the player's side (0). controls: wheel zooms, right or middle drag pans (true).
+//          live: draw every sprite from its model now instead of loading baked ones; slow to start.
+//          bars: draw a small hull bar over each machine (false).
 //          paused: do not start the clock; call view.step(seconds) and view.draw() yourself (tests, stills).
 import { DEATH, WINDUP, add, attackState, drawArc, drawBlast, drawDeath, drawDust, drawFlare, drawFold, drawHit, drawMiss, drawStorm, styleOf } from './effects.js';
 import { createGround } from './ground.js';
@@ -42,10 +48,10 @@ const facingTurn = (facing) => (12 - 8 * facing + 2 * TURNS) % TURNS;
 const turnTo = (a, b) => ((Math.atan2(b[0] - a[0], b[2] - a[2]) / (2 * Math.PI)) * TURNS + TURNS) % TURNS;
 const toward = (from, to, by) => { const d = near(to - from); return Math.abs(d) <= by ? to : (from + Math.sign(d) * by + TURNS) % TURNS; };
 
-export function createBattleView(canvas, { content, me = 0, controls = true, paused = false, ppu: spritePpu } = {}) {
+export function createBattleView(canvas, { content, me = 0, controls = true, paused = false, bars: showBars = false, ppu: spritePpu, live } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: paused });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('This view needs WebGL 2 with floating point pictures');
-  const machines = createMachines(gl, { ppu: spritePpu });
+  const machines = createMachines(gl, { ppu: spritePpu, live });
   const actors = new Map(), running = new Set(); // machines on screen, and effects being played
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
   let now = 0, waiters = [], queue = Promise.resolve(), skipping = false, frame = 0, freed = false, game = 0;
@@ -261,6 +267,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     resize(true);
     scene.setGround(ground);
     camera.fit();
+    for (const u of [...(battle.units ?? []), ...units]) machines.of(u.chassis); // start loading
     settle(new Map(units.map((u) => [u.id, { ...u }])));
     for (const a of actors.values()) a.show = 1;
     setMarks({});
@@ -318,7 +325,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     set level(v) { level = Math.max(0, Math.min(levels.length - 1, v)); eye = hold(eye); },
   };
 
-  const project = (hex, up = 0) => { const s = plane(add(place(hex), [0, up, 0])); return { x: (s[0] - eye[0]) * levels[level] + canvas.width / 2, y: canvas.height / 2 - (s[1] - eye[1]) * levels[level] }; };
+  const onCanvas = (p) => { const s = plane(p); return { x: (s[0] - eye[0]) * levels[level] + canvas.width / 2, y: canvas.height / 2 - (s[1] - eye[1]) * levels[level] }; };
+  const project = (hex, up = 0) => onCanvas(add(place(hex), [0, up, 0]));
+  const where = (id) => { const a = actors.get(id); return a && !a.dead && a.fade > 0 && a.show > 0 ? onCanvas(standing(a)) : null; };
 
   function pick(x, y) {
     const ppu = levels[level], sx = (x - canvas.width / 2) / ppu + eye[0], sy = (canvas.height / 2 - y) / ppu + eye[1];
@@ -361,7 +370,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const share = type.shield && unit.shields?.length ? (type.arcs === 1 ? Array(6).fill(unit.shields[0] / type.shield) : unit.shields.map((v) => v / (type.shield / 3))) : [0, 0, 0, 0, 0, 0];
       const chosen = unit.id === marks.selected;
       rings.push({ kind: 'ring', at: a.at, size: HEX * 0.6, hit: [turnAngle(a.turn), 0, 0], colour: linear(own ? OWN : ENEMY), power: 0.95, arcs: share, lit: [chosen ? 1 : 0, own ? 0 : 1, type.shield ? type.arcs : 0, 0] });
-      bars.push({ kind: 'bar', at: add(at, [0, model.body.centre * 2 + 1.2, 0]), size: 1, colour: own ? [0.75, 0.68, 0.52] : [0.95, 0.07, 0.13], power: Math.max(0, unit.structure / type.structure) });
+      if (showBars) bars.push({ kind: 'bar', at: add(at, [0, model.body.centre * 2 + 1.2, 0]), size: 1, colour: own ? [0.75, 0.68, 0.52] : [0.95, 0.07, 0.13], power: Math.max(0, unit.structure / type.structure) });
       if (unit.crouched && a.faction === 'hive') continue;
       for (const lamp of mounts.lamps ?? []) { const p = fitting(a, lamp, state), k = (lamp.flicker ? 1 + 0.15 * Math.sin(now * 5 + a.at[0]) : 1) * (state.glow ?? 1); out.lights.push({ at: p, colour: lamp.colour.map((v) => v * k), reach: lamp.reach }); if (lamp.halo) out.effects.push({ kind: 'glow', at: p, size: lamp.halo, colour: lamp.colour.map((v) => v / Math.max(...lamp.colour)), power: 0.16 * k }); }
       for (const s of mounts.stacks ?? []) out.effects.push({ kind: 'smoke', at: fitting(a, s, state), size: s.size ?? 0.85, colour: [0.07, 0.068, 0.07], age: now * 1.2, seed: s.at[0] * 5 + a.at[0], power: 0.34 });
@@ -371,12 +380,14 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
 
   let last = 0;
   const view = {
-    setBattle, setMarks, pick, project, camera, step, draw, play,
+    setBattle, setMarks, pick, project, where, camera, step, draw, play,
     pace: 1,
     skip() { skipping = true; step(0); return queue.finally(() => { skipping = false; }); },
     /** Nothing left to act out. */
     get idle() { return waiters.length === 0 && running.size === 0; },
     stats: () => ({ machines: machines.stats(), actors: actors.size }),
+    /** Drawing asks for pictures, and a machine's file must be open before it can say which it lacks. */
+    async ready() { for (let i = 0; i < 4; i++) { draw(); await machines.ready(); } },
     machines, gl,
     free() { freed = true; cancelAnimationFrame(frame); listeners.abort(); ground?.free(); scene?.free(); machines.free(); },
   };

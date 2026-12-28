@@ -1,6 +1,6 @@
 # Factions
 
-Three sides share one map, one turn structure and one set of combat rules (`docs/COMBAT.md`), but treat **energy**, **protection** and **pilots** differently. They fill the familiar roles of scrappy industry, living swarm and elegant high technology; names, designs, story and rules are our own. The campaign starts with Caldian. All three are playable in single battles.
+Three sides share one map, one turn structure and one set of combat rules (`docs/COMBAT.md`), but treat **energy**, **protection** and **pilots** differently. They fill the familiar roles of scrappy industry, living swarm and elegant high technology; names, designs, story and rules are our own. All three can be played through the same campaign, each with its own briefings and ending. Each has eight machines (`docs/ROSTER.md`).
 
 The common question is always "what do I do with the power I did not spend?"
 
@@ -10,7 +10,9 @@ The common question is always "what do I do with the power I did not spend?"
 | In one sentence | Save power for a bigger shot, or borrow a shot from next turn | Power you do not spend heals you, and hitting you the same way twice works less | Stay close and your machines share one battery; alone, each is weak |
 | Numbers | Medium | Many, cheap | Few, expensive |
 | Protection | Six-sided shield, then plate | No shield. Living hide that adapts | The Eye: one shield with no weak side, over a fragile body |
-| Beaten by | Going round it | Mixed weapons, opening with the wrong one | Pulling one machine away from the rest |
+| Strong at | Holding ground; long-range fire; answering whoever comes close | Closing fast; long fights; losing beasts without losing the battle | Striking first from anywhere; focusing a whole squad's power on one shot |
+| Weak at | Turning to face two threats; walking far | Range; burst damage from two kinds of weapon in one turn | Being swarmed; losing the machine that holds the link together |
+| Beaten by | Going round it | Opening with your weakest kind, then using the rest | Pulling one machine away from the rest |
 
 ## How the stories collide
 
@@ -18,7 +20,7 @@ The ore is the Hiveswarm asleep. Caldian burns it in every reactor and grows its
 
 ## The Caldian Concern
 
-Ugly, rented and insured. Everything has a serial number, including the crew. Machines are named for work: **Courier**, **Drover**, **Overburden**.
+Ugly, rented and insured. Everything has a serial number, including the crew. Machines are named for work. The ledger has become scripture: debt is sin, interest is prayed over, and every hull carries tally marks and votive lamps.
 
 - **Battery.** Unused reactor power is stored for firing, never for movement.
 - **Redline.** Once, a frame may fire a spent weapon one more time for free. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
@@ -29,7 +31,7 @@ Ugly, rented and insured. Everything has a serial number, including the crew. Ma
 
 ## The Hiveswarm
 
-Not animals and not an army: one appetite with many mouths. Beasts are named for noises: **Rasp**, **Retch**, **Knell**.
+Not animals and not an army: one appetite with many mouths. Beasts are named for noises. Nothing is wasted: older ones carry the wrecks of machines they have grown around.
 
 - **Mend or brood.** No battery. Unspent power mends flesh at the start of the next turn, though half of every wound is permanent. Near a Knell a beast can feed her instead, and enough power births a Rasp.
 - **Hide.** The first hit each turn decides what the hide hardens against: 40% less damage from that kind until a turn that opens with another. Open with your weakest kind.
@@ -41,7 +43,7 @@ Not animals and not an army: one appetite with many mouths. Beasts are named for
 
 ## Imperion
 
-It was built to keep everyone safe and on schedule. It still is. Machines are named for clouds: **Cirrus**, **Virga**, **Anvilhead**.
+It was built to keep everyone safe and on schedule. It still is. Machines are named for clouds. They are built like reliquaries, white and sealed, each around the voice of somebody who could not be saved in time.
 
 - **The Eye.** One shield for the whole machine. It regenerates fast, softens penetrating hits, and shocks any jaws that bite it. When it breaks, linked machines lose some of theirs.
 - **Link.** Machines within four hexes share batteries.
@@ -54,20 +56,12 @@ It was built to keep everyone safe and on schedule. It still is. Machines are na
 
 ## Balance targets
 
-Same cost on both sides, many seeds, both edges, both going first.
+Same cost on both sides, many seeds, random squads on random ground, both going first. `node tools/arena.js 1500` measures all of it.
 
-- Every faction pairing between 45% and 55%, averaged over its squads.
-- Mirror matches: whoever goes first wins between 45% and 55%.
-- Within each faction, at least two different squads worth bringing.
+- Every faction pairing between 45% and 55%.
+- Whoever goes first wins between 45% and 55%.
+- Moving a quarter of the budget into any one machine changes the result by less than 10 points.
+- Within each energy habit test, the judging bot beats both fixed habits.
 - Switching off any one rule should change how battles go, or the rule goes.
 
-## What playtests say so far
-
-Bots only, small samples (8 to 24 battles for each pair of squads), so treat these as rough.
-
-- The Hiveswarm beats Caldian 46% of the time, Imperion beats Caldian 58%, and Imperion beats the Hiveswarm 57%. The last two miss the target.
-- Single squads are less even: `imperion_chain` wins 76%, `hive_spores` 28%.
-- Whoever goes first wins about 40% overall and about a third of mirror matches. The target is missed.
-- For the Hiveswarm, always saving power (to mend and breed) beats every other habit. For Caldian, always spending does. Neither is a real choice yet.
-- From an earlier version of the numbers, with each rule switched off in turn: hide and the Eye's shock decide matches; link, relay, lunge and brood matter somewhat; **fire lane, lying dormant, fold and mending barely change results**. Either the bots use them badly or the rules are too weak. This needs repeating.
-- Pilots are not in the simulation yet.
+`docs/BALANCE.md` records the latest results.

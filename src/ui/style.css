@@ -1,28 +1,41 @@
-* { box-sizing: border-box; }
-body { margin: 0; background: #0d0f12; color: #d8d3c6; font: 14px/1.4 system-ui, sans-serif; }
+/* Everything is kept inside the battle screen and its dialog, so the campaign's own style is left alone. */
+body:has(> .battle:not([hidden])) { margin: 0; background: #0b0908; }
 [hidden] { display: none !important; }
 .battle { display: grid; grid-template-columns: 1fr 330px; height: 100vh; }
+#bark { position: absolute; left: 0; right: 0; bottom: 6%; margin: 0; text-align: center; font: italic 22px Georgia, serif; color: #f0dcae; text-shadow: 0 0 8px #000, 0 2px 3px #000; opacity: 0; pointer-events: none; }
+#bark::before { content: attr(data-name); display: block; font: 600 13px system-ui, sans-serif; letter-spacing: .08em; color: #e59a45; }
+#bark.on { animation: bark 4.5s; }
+@keyframes bark { 0%, 100% { opacity: 0; } 8%, 80% { opacity: 1; } }
+.battle, dialog#setup { box-sizing: border-box; color: #d3c8b2; font: 14px/1.4 system-ui, sans-serif;
+* { box-sizing: border-box; }
 #stage { position: relative; overflow: hidden; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #labels { pointer-events: none; }
 #wait { position: absolute; inset: 45% 0 auto; text-align: center; font-size: 18px; }
-aside { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #171a1f; border-left: 2px solid #343a42; overflow: auto; }
+/* Riveted iron, lit from below by something orange. */
+aside { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; overflow: auto; border-left: 3px solid #3a2f26; box-shadow: inset 6px 0 12px #000a;
+  background: radial-gradient(circle at 7px 7px, #6b5a48 0 1.5px, #0000 2.5px) 0 0 / 100% 64px, radial-gradient(120% 40% at 50% 100%, #3b1d0c66, #0000), linear-gradient(#1b1714, #120f0d); }
 header { display: flex; justify-content: space-between; }
-h1 { margin: 0; font-size: 22px; }
-h2 { margin: 0 0 4px; font-size: 16px; }
-section { background: #1f242b; padding: 10px; border-radius: 4px; }
+h1, h2, header strong { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: .03em; color: #ecdcb8; }
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 0 0 4px; font-size: 17px; }
+header strong { font-size: 16px; }
+#score { color: #e59a45; }
+section { background: #0d0b0acc; padding: 10px 12px; border: 1px solid #41352a; border-top-color: #5b4a39; box-shadow: inset 0 0 14px #000; }
 section:empty { display: none; }
-button, select, input { font: inherit; color: inherit; background: #2d343d; border: 1px solid #4b5561; border-radius: 3px; padding: 5px 9px; }
+button, select, input { font: inherit; color: inherit; background: linear-gradient(#352b23, #241d18); border: 1px solid #5a4838; border-radius: 2px; padding: 5px 9px; }
 button { cursor: pointer; }
-button:hover:enabled { background: #3b4550; }
+button:hover:enabled { background: #4a3a2c; }
 button:disabled { opacity: .45; cursor: default; }
-button.on { border-color: #ffb347; color: #ffb347; }
+button.on { border-color: #e59a45; color: #ffc36b; box-shadow: 0 0 8px #e5893366; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #ffc36b; outline-offset: 1px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.bar { height: 8px; background: #0d0f12; margin: 2px 0 6px; }
-.bar i { display: block; height: 100%; }
-.hint { color: #9b9a92; }
+.bar { height: 8px; background: #050403; border: 1px solid #3a2f26; margin: 2px 0 6px; }
+.bar i { display: block; height: 100%; box-shadow: inset 0 -3px 3px #0006, 0 0 6px #fff2; }
+.hint { color: #a99c86; }
 #log { margin: 0; padding: 0 0 0 4px; list-style: none; flex: 1; min-height: 80px; overflow: auto; font-size: 13px; }
 footer { display: flex; flex-wrap: wrap; gap: 6px; }
-dialog { background: #171a1f; color: inherit; border: 2px solid #4b5561; max-width: 420px; }
-dialog label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
-dialog::backdrop { background: #000a; }
+}
+dialog#setup { background: linear-gradient(#1b1714, #0f0c0a); color: inherit; border: 2px solid #5a4838; box-shadow: 0 0 60px #000; max-width: 420px; }
+dialog#setup label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+dialog#setup::backdrop { background: #000a; }

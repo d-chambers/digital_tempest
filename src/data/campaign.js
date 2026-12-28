@@ -17,15 +17,15 @@ const story = [
   { id: 'first_shift', act: 1, rank: 0, type: 'destroy', foe: 0, strength: 0.55, style: 'broken', size: 'small', months: 1 },
   { id: 'dead_letters', act: 1, rank: 0, type: 'recon', foe: 0, strength: 0.6, style: 'ridge', size: 'medium', months: 1 },
   { id: 'quota', act: 1, rank: 1, type: 'mine', foe: 1, strength: 0.6, style: 'basin', size: 'medium', months: 2 },
-  { id: 'night_shift', act: 1, rank: 1, type: 'survive', foe: 0, strength: 0.85, style: 'crater', size: 'small', months: 1 },
-  { id: 'silent_station', act: 2, rank: 2, type: 'seam', foe: 1, strength: 0.7, style: 'terraces', size: 'medium', months: 2 },
-  { id: 'the_long_vein', act: 2, rank: 3, type: 'mine', foe: 0, strength: 0.7, style: 'ridge', size: 'large', months: 2 },
-  { id: 'ossuary', act: 2, rank: 3, type: 'recon', foe: 1, strength: 0.7, style: 'broken', size: 'medium', months: 1 },
-  { id: 'the_works', act: 2, rank: 4, type: 'base', foe: 1, strength: 0.65, style: 'terraces', size: 'medium', months: 3 },
-  { id: 'the_long_dark', act: 3, rank: 5, type: 'survive', foe: 0, strength: 0.9, style: 'basin', size: 'medium', months: 2 },
-  { id: 'bell_pit', act: 3, rank: 5, type: 'seam', foe: 1, strength: 0.75, style: 'crater', size: 'medium', months: 2 },
-  { id: 'counting_house', act: 3, rank: 6, type: 'destroy', foe: 1, strength: 0.8, style: 'terraces', size: 'large', months: 2 },
-  { id: 'the_heart', act: 3, rank: 7, type: 'base', foe: 0, strength: 0.75, style: 'crater', size: 'large', months: 3 },
+  { id: 'night_shift', act: 1, rank: 1, type: 'survive', foe: 0, strength: 0.65, style: 'crater', size: 'small', months: 1 },
+  { id: 'silent_station', act: 2, rank: 2, type: 'seam', foe: 1, strength: 0.74, style: 'terraces', size: 'medium', months: 2 },
+  { id: 'the_long_vein', act: 2, rank: 3, type: 'mine', foe: 0, strength: 0.74, style: 'ridge', size: 'large', months: 2 },
+  { id: 'ossuary', act: 2, rank: 3, type: 'recon', foe: 1, strength: 0.74, style: 'broken', size: 'medium', months: 1 },
+  { id: 'the_works', act: 2, rank: 4, type: 'base', foe: 1, strength: 0.69, style: 'terraces', size: 'medium', months: 3 },
+  { id: 'the_long_dark', act: 3, rank: 5, type: 'survive', foe: 0, strength: 0.86, style: 'basin', size: 'medium', months: 2 },
+  { id: 'bell_pit', act: 3, rank: 5, type: 'seam', foe: 1, strength: 0.81, style: 'crater', size: 'medium', months: 2 },
+  { id: 'counting_house', act: 3, rank: 6, type: 'destroy', foe: 1, strength: 0.86, style: 'terraces', size: 'large', months: 2 },
+  { id: 'the_heart', act: 3, rank: 7, type: 'base', foe: 0, strength: 0.81, style: 'crater', size: 'large', months: 3 },
 ];
 
 export const campaign = {
@@ -37,13 +37,13 @@ export const campaign = {
   factions: {
     caldian: {
       rivals: ['hive', 'imperion'], start: ['drover', 'drover', 'courier_gun', 'courier_lance'], again: ['drover', 'courier_gun', 'courier_lance'], credits: 900,
-      price: 10, gearPrice: 1, repair: 0.45, heal: 0, scrap: 1,
+      price: 10, repair: 0.45, heal: 0, scrap: 1,
       // Cheap people who do not last. The claim of a dead one passes to the next hired.
       claims: true, hire: 0.8, wage: 7, span: [22, 34], skill: [38, 58], cap: [62, 84], learn: 1,
     },
     hive: {
       rivals: ['caldian', 'imperion'], moreUnits: 3, start: ['retch', 'retch', 'retch', 'rasp', 'rasp', 'rasp', 'rasp'], again: ['retch', 'retch', 'rasp', 'rasp', 'rasp'], credits: 700,
-      price: 9, gearPrice: 0, repair: 0.35,
+      price: 8, repair: 0.25,
       // Beasts close part of their wounds by themselves each month, and cannot be sold for what they cost.
       heal: 0.12, scrap: 0.4,
       // Mutations are not bought: a beast pays for them with what it has eaten (see growth).
@@ -52,7 +52,7 @@ export const campaign = {
     },
     imperion: {
       rivals: ['caldian', 'hive'], start: ['virga', 'virga', 'cirrus'], again: ['virga', 'cirrus'], credits: 900,
-      price: 10, gearPrice: 1, repair: 0.55, heal: 0, scrap: 0.9,
+      price: 10, repair: 0.55, heal: 0, scrap: 0.9,
       // Few, dear and long-lived. When one is lost, the others keep some of what it knew.
       hire: 1.8, wage: 11, span: [60, 90], skill: [48, 62], cap: [74, 94], learn: 0.8, inherit: 0.15,
     },
@@ -62,7 +62,7 @@ export const campaign = {
   growth: { survive: 2, kill: 3, perCost: 0.12, start: 2 },
 
   // How often a company that cannot go on is set up again with a small squad, and the money it gets. After that the campaign is lost.
-  reprieves: 1, reprieveCredits: 300,
+  reprieves: 2, reprieveCredits: 300,
 
   roster: { units: 14, pilots: 18 },
   // The rank, from 0, that unlocks each machine. Its signature component comes with it.
@@ -152,16 +152,16 @@ export const campaign = {
     // One contract of the lowest risk is always on offer.
     risks: [
       { strength: 0.45, pay: 0.75, merit: 1 },
-      { strength: 0.65, pay: 1.1, merit: 2 },
-      { strength: 0.85, pay: 1.6, merit: 3 },
+      { strength: 0.67, pay: 1.1, merit: 2 },
+      { strength: 0.9, pay: 1.6, merit: 3 },
     ],
     months: [1, 2],
-    pay: 1.75, // per point of the rank's limit
-    storyPay: 2.3, storyMerit: 3,
+    pay: 2, // per point of the rank's limit
+    storyPay: 2.5, storyMerit: 3,
     bounty: 1.2, // per point of enemy destroyed
     lostShare: 0.15, // of the pay, when the goal is missed
     // Chance that a destroyed machine is dragged home as a wreck, and what is left of it.
-    wrecks: { won: 0.6, lost: 0.35, structure: 0.1 },
+    wrecks: { won: 0.6, lost: 0.5, structure: 0.1 },
     // Low-risk enemies shrink with what the player can field, so that a beaten company can recover.
     mercy: 0.75, leastPoints: 60,
   },
@@ -171,11 +171,11 @@ export const campaign = {
   maps: { startColumns: 3, detour: 1.6, rubble: 0.12, oreFrom: 0.28, sitesFrom: 0.4 },
   sizes: { small: { columns: 18, rows: 14 }, medium: { columns: 22, rows: 18 }, large: { columns: 26, rows: 20 } },
   goals: {
-    // Buildings count for part of the enemy's points; the rest is guards, at least the share `least`.
+    // In a base the enemy has `share` of its usual points. Buildings use up `counts` of their cost; the rest is guards, never less than `least`.
     mostFoes: 9,
     survive: { small: 9, medium: 11, large: 12 },
     mine: { orePerPoint: 0.35, hexes: { small: 10, medium: 14, large: 18 } },
     recon: { small: 2, medium: 3, large: 4 },
-    base: { buildings: { small: 1, medium: 2, large: 3 }, counts: 1, least: 0.35, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
+    base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },
 };

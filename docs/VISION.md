@@ -2,7 +2,7 @@
 
 ## Pitch
 
-You are a contract commander for a mining company at war with the machine mind it built and the living thing it digs up. You buy war machines, fit them out piece by piece, put short-lived vat-grown pilots in them, and fight turn by turn over hex maps for ore, pay and promotion.
+Three powers fight over a world whose ore is alive: the mining house that burns it, the machine mind that would bury it, and the thing itself. You command a few machines for one of them, fit them out piece by piece, put pilots in them who do not last, and fight turn by turn over hex maps for ore, pay and promotion.
 
 The aim is a faithful successor to MissionForce: CyberStorm: same loop, same kind of decisions, and the same art style with much better graphics. Depart from it only where it was tedious or unclear, or where play shows that a priority below needs it. All names, story, text, designs, art and audio are our own.
 
@@ -71,11 +71,13 @@ Sound is industrial and synthesised.
 
 Three asymmetric factions, described in `docs/FACTIONS.md`:
 
-- **The Caldian Concern**, the employer. Cheerful, thorough, and never at fault. Its machines are frames; its pilots are proxies, grown, numbered, and not legally people.
+- **The Caldian Concern**, a mining house whose ledger has become scripture. Thorough, devout, and never at fault. Its machines are frames; its pilots are proxies, grown, numbered, and not legally people.
 - **The Hiveswarm**, the living thing that sleeps as ore. No shields, only hide that adapts.
 - **Imperion**, a machine mind that ran the company's weather and logistics until it stopped the shipments.
 
-Black corporate comedy on the surface. Underneath, the proxies are plainly people, and as you rise in rank the reports get harder to read any other way.
+The tone is grimdark with a straight face: bleak, gothic and devotional, with black comedy in the paperwork. Horror is implied rather than shown. Underneath, the pilots are plainly people, and as you rise in rank the reports get harder to read any other way.
+
+All three sides play the same campaign missions, on the same maps with the same goals, and each has its own reasons, briefings and ending. None of them is right.
 
 ## First playable slice
 

@@ -3,7 +3,7 @@
 import { PLATES } from '../materials.js';
 import { TURNS, turnAngle } from '../sprites.js';
 
-const STANCE = 0.6, RECOIL = 3;
+const STANCE = 0.6;
 const g = (x) => Number(x).toFixed(4);
 
 /** Joint positions for a walk phase (0 to 1), or standing still for null. */
@@ -70,7 +70,7 @@ void part(vec3 p){
 `;
 
 /** Pieces any turret can use. UK is U for a piece drawn at a scale of gK. */
-const PARTS = `
+export const PARTS = `
 float gK=1.;
 void UK(float d,float m,vec3 q){ U(d*gK,m,q); }
 /* Strips of old tarpaulin hanging from p, w wide each side and up to l long, torn at the bottom. */
@@ -86,7 +86,7 @@ void chimney(vec3 p,float r,float h){ UK(cyy(p-vec3(0,h*.5,0),r,h*.5),2.,p); UK(
 
 // Materials: 1 armour, 2 dark metal, 3 owner's paint, 4 lit glass, 5 hot vent, 6 hot lens, 7 bright steel,
 // 8 beacon, 9 dark armour, 10 votive flame, 11 tarpaulin, 12 brass tag
-const SURFACE = `${PLATES}
+export const SURFACE = `${PLATES}
 void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inout vec3 c,inout float gloss,inout float glow){
   if(m==1.){ plates(q,n,vec3(.200,.180,.142),convex,broad,.9,c,gloss); tally(q,n,c); }
   else if(m==3.){ plates(q,n,vec3(.60),convex,broad,.85,c,gloss); gTeam=1.-smoothstep(.36,.60,gloss)*.85; }
@@ -110,11 +110,11 @@ void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inou
  *   foot, spread, splay, hipX, pelvis }
  * @param turret { glsl, centre, half, lift } drawn around a point `lift` above the hips; uRecoil slides guns back
  */
-export function walker({ id, speed = 4, turnRate = 26, legs, turret, mounts, body, kick = 0.75, walk = legs.stride > 1.5 ? 24 : 16 }) {
+export function walker({ id, speed = 4, turnRate = 26, legs, turret, mounts, body, kick = 0.75, walk = 12 }) {
   const l = { thick: 1, foot: 1, spread: 2.2, splay: 0, hipX: 1.5, pelvis: 1, sink: legs.hip * 0.3, ...legs }, cycle = (2 * l.stride) / STANCE, lift = turret.lift ?? 0.95;
   const poses = { stand: { legs: legPose(l, null), recoil: 0 }, crouch: { legs: legPose(l, null, l.sink), recoil: 0 } };
   for (let i = 0; i < walk; i++) poses[`walk${i}`] = { legs: legPose(l, (i / walk + 0.07) % 1), recoil: 0 };
-  for (let i = 1; i <= RECOIL; i++) poses[`recoil${i}`] = { legs: poses.stand.legs, recoil: (i / RECOIL) * kick };
+  poses.recoil = { legs: poses.stand.legs, recoil: kick * 0.8 };
   return {
     id, faction: 'caldian', speed, turnRate, aims: true, poses, mounts, body,
     uniformGlsl: `uniform vec2 uKnee[2]; uniform vec2 uAnk[2]; uniform float uFoot[2]; uniform vec2 uHip; uniform float uRecoil;${PARTS}`,
@@ -127,6 +127,7 @@ export function walker({ id, speed = 4, turnRate = 26, legs, turret, mounts, bod
     },
     *prepare() {
       for (let t = 0; t < TURNS; t++) yield ['turret', t, 'stand'];
+      for (let t = 0; t < TURNS; t += 2) yield ['turret', t, 'recoil'];
       for (let t = 0; t < TURNS; t += 2) yield ['legs', t, 'stand'];
       for (let d = 0; d < 6; d++) {
         const t = (TURNS / 12 + d * TURNS / 6) % TURNS;
@@ -136,12 +137,13 @@ export function walker({ id, speed = 4, turnRate = 26, legs, turret, mounts, bod
     },
     /** @param state { turn, aim, travelled (units walked, or null), kick (0 to 1), crouched } */
     assemble({ turn, aim, travelled, kick: k = 0, crouched }) {
+      const back = k > 0.35, at = back ? (Math.round(aim / 2) * 2) % TURNS : Math.round(aim) % TURNS;
       const pose = travelled === null ? (crouched ? 'crouch' : 'stand') : `walk${Math.floor((travelled / cycle) * walk) % walk}`, { hip } = poses[pose].legs;
       // Crouched and walking legs exist for the six facings only; between them the legs stand.
       const legTurn = (Math.round(turn / 2) * 2) % TURNS, six = legTurn % 8 === 4, shown = six || pose === 'stand' ? pose : 'stand', a = turnAngle(legTurn);
       return [
         { part: 'legs', turn: legTurn, pose: shown, offset: [0, 0, 0] },
-        { part: 'turret', turn: Math.round(aim) % TURNS, pose: k > 0.05 ? `recoil${Math.max(1, Math.round(k * RECOIL))}` : 'stand', offset: [Math.cos(a) * hip[0], (shown === pose ? hip[1] : l.hip) + lift, -Math.sin(a) * hip[0]] },
+        { part: 'turret', turn: at, pose: back ? 'recoil' : 'stand', offset: [Math.cos(a) * hip[0], (shown === pose ? hip[1] : l.hip) + lift, -Math.sin(a) * hip[0]] },
       ];
     },
     parts: { legs: { centre: l.hip * 0.58, half: l.half ?? Math.max(l.hip * 0.62, l.stride + 2 * l.foot + 1.2, l.spread + l.splay + 1.4 * l.foot), glsl: legGlsl(l) }, turret: { centre: turret.centre, half: turret.half, glsl: turret.glsl } },
