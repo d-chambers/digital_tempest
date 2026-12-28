@@ -244,7 +244,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           const price = buyPrice(ctx, state, type.id);
           const stats = figures(statsOf(content, type.id, [], null));
           return h('div', { class: `card${locked ? ' locked' : ''}` }, h('b', {}, type.name), h('span', { class: 'small dim' }, `${type.cost} points, mounts ${type.mounts.join(' + ')}, ${count(type.slots, 'slot')}`),
-            h('span', { class: 'small dim' }, `${words().growth ? 'Body' : 'Hull'} ${number(stats.structure)}${stats.shield ? `, ${state.faction === 'imperion' ? 'Eye' : 'shield'} ${number(stats.shield)}` : ''}, armour ${stats.armour}, power ${number(stats.power)}, ${number(stats.move)} to walk a hex`),
+            h('span', { class: 'small dim' }, `${words().growth ? 'Body' : 'Hull'} ${number(stats.structure)}${stats.shield ? `, ${state.faction === 'imperion' ? 'Eye' : 'shield'} ${number(stats.shield)}` : ''}, ${words().growth ? 'hide' : 'armour'} ${stats.armour}, power ${number(stats.power)}, ${number(stats.move)} to walk a hex`),
             locked ? h('span', { class: 'small' }, `From ${words().ranks[unlockRank(ctx, type.id)]}`)
               : h('button', { disabled: price > state.credits, onclick: () => { const { machine: id } = act({ type: 'buy', chassis: type.id }); if (id) { machineId = id; base(); } } }, `${number(price)} ${words().money}`));
         }))));
