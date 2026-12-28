@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { content } from '../../src/data/index.js';
+import { HABITS, playTurn } from '../../src/sim/ai.js';
+import { batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
+
+const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
+
+/** A battle on open ground with units where the test wants them: [loadout, q, r, facing]. */
+function scene(mine, theirs) {
+  const battle = createBattle(flat, { map: 'flat', squads: [mine.map((u) => u[0]), theirs.map((u) => u[0])], seed: 5 });
+  battle.round = 2;
+  [...mine, ...theirs].forEach(([, q, r, facing], i) => Object.assign(battle.units[i], { q, r, facing }));
+  battle.events.length = 0;
+  return { battle, units: battle.units, order: (command) => issue(flat, battle, command) };
+}
+const passBoth = (order) => { order({ type: 'endTurn' }); order({ type: 'endTurn' }); };
+
+test('redline is one free shot, paid for with half the next reactor', () => {
+  const { units: [a, b], order } = scene([['drover', 2, 4, 0]], [['knell', 6, 4, 3]]);
+  const type = content.chassis.drover;
+  assert.equal(order({ type: 'redline', unit: a.id, weapon: 0 }).reason, 'cannot_fire');
+  assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).ok);
+  const stores = [a.reactor, a.battery];
+  assert.ok(order({ type: 'redline', unit: a.id, weapon: 0 }).ok);
+  assert.deepEqual([a.reactor, a.battery], stores);
+  assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).ok);
+  assert.deepEqual([a.reactor, a.battery], stores);
+  assert.equal(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).reason, 'cannot_fire');
+  assert.equal(order({ type: 'redline', unit: a.id, weapon: 0 }).reason, 'cannot');
+  passBoth(order);
+  assert.equal(a.reactor, type.reactor - type.upkeep - type.reactor * content.rules.redlineDebt);
+  a.weapons[0].shots = 0;
+  assert.equal(order({ type: 'redline', unit: a.id, weapon: 0 }).reason, 'cannot');
+});
+
+test('a fire lane gives two reactions per enemy in all, at full accuracy, and none elsewhere', () => {
+  const { battle, units: [a, b, c], order } = scene([['drover', 2, 4, 0]], [['knell', 8, 4, 3], ['rasp', 2, 8, 3]]);
+  const plain = hitChance(flat, battle, 'laser', a, b);
+  assert.equal(order({ type: 'lane', unit: a.id, direction: 0 }).reason, 'cannot');
+  order({ type: 'crouch', unit: a.id });
+  assert.equal(order({ type: 'lane', unit: a.id, direction: 3 }).reason, 'no_shot');
+  assert.ok(order({ type: 'lane', unit: a.id, direction: 0 }).ok);
+  assert.equal(hitChance(flat, battle, 'laser', a, b, true), plain);
+  order({ type: 'endTurn' });
+  a.structure = 9999;
+  for (const slot of a.weapons) slot.shots = 9;
+  for (const step of ['left', 'right', 'left', 'right']) order({ type: 'step', unit: b.id, step });
+  order({ type: 'fire', unit: b.id, weapon: 0, target: a.id });
+  const at = (unit) => battle.events.filter((event) => event.reaction && event.target === unit.id).length;
+  assert.equal(at(b), 2);
+  // In the firing arc and in range, but one side round from the lane.
+  assert.notEqual(hitChance(flat, battle, 'laser', { ...a, lane: null }, c), null);
+  order({ type: 'step', unit: c.id, step: 'left' });
+  assert.equal(at(c), 0);
+});
+
+test('the first hit of a turn hardens the hide by 40% against its kind, until a turn opens with another', () => {
+  const { units: [a, b], order } = scene([['drover', 2, 4, 0]], [['knell', 4, 4, 3]]);
+  const hitWith = (weapon) => {
+    for (let i = 0; i < 40; i++) {
+      Object.assign(a, { reactor: 99 });
+      Object.assign(a.weapons[weapon], { shots: 1, ammo: weapon ? 9 : null });
+      const before = b.structure;
+      order({ type: 'fire', unit: a.id, weapon, target: b.id });
+      if (b.structure < before) return before - b.structure;
+    }
+    return assert.fail('never hit');
+  };
+  const [gun, laser] = [hitWith(1), hitWith(0)];
+  assert.equal(b.hide, 'kinetic');
+  assert.ok(Math.abs(hitWith(1) - gun * 0.6) < 1e-6);
+  passBoth(order);
+  assert.ok(Math.abs(hitWith(0) - laser) < 1e-6);
+  assert.equal(b.hide, 'energy');
+  assert.ok(Math.abs(hitWith(1) - gun) < 1e-6);
+});
+
+test('unspent power mends a beast, but half of every wound stays', () => {
+  const { units: [a, b], order } = scene([['retch', 2, 4, 0]], [['drover', 7, 4, 3]]);
+  const full = content.chassis.retch.structure;
+  b.weapons.forEach((slot) => { slot.react = false; });
+  let lost = 0;
+  for (let i = 0; i < 2; i++) {
+    order({ type: 'endTurn' });
+    for (const weapon of [0, 1, 1, 2, 2]) {
+      const before = a.structure;
+      order({ type: 'fire', unit: b.id, weapon, target: a.id });
+      lost += before - a.structure;
+    }
+    order({ type: 'endTurn' });
+    for (let rest = 0; rest < 12; rest++) passBoth(order);
+  }
+  assert.ok(lost > 50);
+  assert.ok(Math.abs(a.structure - (full - lost / 2)) < 1e-6);
+});
+
+test('a dormant beast is seen only from close by', () => {
+  const { battle, units: [a, b], order } = scene([['rasp', 2, 4, 0]], [['drover', 6, 4, 3]]);
+  assert.ok(sideSees(flat, battle, 1, a));
+  order({ type: 'crouch', unit: a.id });
+  assert.equal(sideSees(flat, battle, 1, a), false);
+  b.q = 4;
+  assert.ok(sideSees(flat, battle, 1, a));
+});
+
+test('a fed Knell gives birth, and the newborn waits a turn', () => {
+  const { battle, order } = scene([['knell', 4, 4, 0], ['retch', 5, 4, 0]], [['knell', 14, 4, 3]]);
+  for (const id of ['a1', 'a2']) order({ type: 'brood', unit: id, on: true });
+  passBoth(order);
+  const child = battle.units.find((unit) => unit.born);
+  assert.equal(child.chassis, 'rasp');
+  assert.equal(child.reactor, 0);
+  passBoth(order);
+  assert.ok(child.reactor > 0);
+});
+
+test('beasts near a death rush the killer', () => {
+  const { battle, units: [a, victim, friend], order } = scene([['drover', 2, 4, 0]], [['rasp', 7, 4, 3], ['rasp', 9, 4, 3]]);
+  victim.structure = 1;
+  a.weapons[0].shots = 9;
+  while (victim.alive) { a.reactor = 99; assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: victim.id }).ok); }
+  assert.equal(friend.q, 7);
+  assert.ok(battle.events.some((event) => event.type === 'lunge'));
+});
+
+test('linked machines share batteries, and only within range', () => {
+  const { battle, units: [a, b], order } = scene([['virga', 2, 4, 0], ['virga', 5, 4, 0]], [['knell', 9, 4, 3]]);
+  assert.equal(batteryLeft(flat, battle, a), a.battery + b.battery);
+  a.reactor = a.battery = 0;
+  const before = b.battery;
+  assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: 'b1' }).ok);
+  assert.equal(b.battery, before - content.weapons.beam.energy);
+  b.q = 12;
+  assert.equal(order({ type: 'fire', unit: a.id, weapon: 1, target: 'b1' }).reason, 'cannot_fire');
+});
+
+test('a relayed shot uses the friend’s position and costs more, once a turn', () => {
+  const { units: [a, b], order } = scene([['virga', 0, 4, 3], ['cirrus', 3, 4, 0]], [['knell', 9, 4, 3]]);
+  assert.equal(order({ type: 'fire', unit: a.id, weapon: 0, target: 'b1' }).reason, 'no_shot');
+  const before = a.reactor;
+  assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: 'b1', via: b.id }).ok);
+  assert.ok(Math.abs(before - a.reactor - content.weapons.beam.energy * 1.5) < 1e-6);
+  assert.equal(order({ type: 'fire', unit: a.id, weapon: 1, target: 'b1', via: b.id }).reason, 'no_relay');
+});
+
+test('folding is a jump that draws no fire, and not possible after shooting', () => {
+  const { battle, units: [a], order } = scene([['virga', 2, 4, 0]], [['drover', 9, 4, 3]]);
+  assert.equal(order({ type: 'fold', unit: a.id, q: 9, r: 3, facing: 0 }).reason, 'no_shot');
+  assert.ok(order({ type: 'fold', unit: a.id, q: 5, r: 4, facing: 0 }).ok);
+  assert.equal(battle.events.filter((event) => event.type === 'shot').length, 0);
+  assert.equal(order({ type: 'fold', unit: a.id, q: 3, r: 4, facing: 0 }).ok, false);
+  const second = scene([['virga', 2, 4, 0]], [['drover', 9, 4, 3]]);
+  second.order({ type: 'fire', unit: 'a1', weapon: 0, target: 'b1' });
+  assert.equal(second.order({ type: 'fold', unit: 'a1', q: 5, r: 4, facing: 0 }).reason, 'cannot');
+});
+
+test('a forecast storm breaks at its owner’s next turn on whoever is there', () => {
+  const { battle, units: [, b], order } = scene([['anvilhead', 2, 4, 0]], [['knell', 9, 4, 3]]);
+  assert.ok(order({ type: 'forecast', unit: 'a1', weapon: 0, q: 9, r: 5 }).ok);
+  assert.equal(b.structure, content.chassis.knell.structure);
+  passBoth(order);
+  assert.ok(b.structure < content.chassis.knell.structure);
+  assert.equal(battle.storms.length, 0);
+});
+
+test('a storm strikes everybody at once, so it can end in a draw', () => {
+  const { battle, order } = scene([['anvilhead', 5, 4, 0]], [['rasp', 6, 4, 3]]);
+  order({ type: 'forecast', unit: 'a1', weapon: 0, q: 5, r: 4 });
+  assert.equal(order({ type: 'fold', unit: 'a1', q: 3, r: 4, facing: 0 }).reason, 'cannot');
+  for (const unit of battle.units) unit.structure = 1;
+  Object.assign(battle.units[0], { shields: [0], folded: true }); // a folded machine's Eye does not regrow
+  for (const slot of battle.units[1].weapons) slot.shots = 0;
+  passBoth(order);
+  assert.equal(battle.winner, 'draw');
+});
+
+test('nothing gives away an unseen beast until somebody walks into it', () => {
+  const { battle, units: [a, b], order } = scene([['drover', 2, 4, 0]], [['rasp', 5, 4, 3]]);
+  b.crouched = true;
+  assert.ok([...reachable(flat, battle, a).values()].some((place) => place.q === 5 && place.r === 4));
+  // Even two hexes away it is out of sight if the ground hides it, so push the drover against it unseen.
+  const blind = { ...flat, rules: { ...flat.rules, dormantSeen: 0 } };
+  a.q = 4;
+  const result = issue(blind, battle, { type: 'step', unit: a.id, step: 'forward' });
+  assert.ok(result.bumped);
+  assert.equal(a.q, 4);
+  assert.equal(b.crouched, false);
+  assert.ok(order);
+});
+
+test('biting an open Eye hurts the biter, a broken one does not', () => {
+  for (const eye of [800, 0]) {
+    const { units: [a, b], order } = scene([['rasp', 5, 4, 0]], [['virga', 6, 4, 3]]);
+    b.shields[0] = eye;
+    b.weapons.forEach((slot) => { slot.react = false; });
+    while (a.weapons[0].shots) order({ type: 'fire', unit: a.id, weapon: 0, target: b.id });
+    assert.equal(a.structure < content.chassis.rasp.structure, eye > 0);
+    const gun = scene([['drover', 5, 4, 0]], [['virga', 6, 4, 3]]);
+    gun.units[1].weapons.forEach((slot) => { slot.react = false; });
+    gun.order({ type: 'fire', unit: 'a1', weapon: 0, target: 'b1' });
+    assert.equal(gun.units[0].structure, content.chassis.drover.structure);
+  }
+});
+
+test('the seam scores from round 4, only when held alone by somebody upright', () => {
+  const setUp = (change) => {
+    const battle = scene([['drover', 0, 0, 0]], [['drover', 13, 4, 3]]).battle;
+    Object.assign(battle.units[0], battle.seam);
+    change(battle);
+    for (let i = 0; i < 40 && battle.winner === null; i++) issue(flat, battle, { type: 'endTurn' });
+    return battle;
+  };
+  const held = setUp(() => {});
+  assert.equal(held.winner, 0);
+  assert.equal(held.round, content.rules.seamRound + content.rules.seamWin - 1);
+  assert.deepEqual(setUp((battle) => { battle.units[0].crouched = true; }).score, [0, 0]);
+  assert.deepEqual(setUp((battle) => { Object.assign(battle.units[1], { q: battle.seam.q + 1, r: battle.seam.r }); }).score, [0, 0]);
+});
+
+test('squads cost the same, near enough', () => {
+  for (const [name, squad] of Object.entries(content.squads)) {
+    const cost = squad.reduce((total, loadout) => total + content.chassis[content.loadouts[loadout].chassis].cost, 0);
+    assert.ok(cost >= 390 && cost <= 400, `${name} costs ${cost}`);
+    assert.ok(squad.length <= content.rules.sideLimit);
+  }
+});
+
+test('bots of every faction finish battles without illegal orders', () => {
+  for (const squads of [['caldian_line', 'hive_brood'], ['hive_swarm', 'imperion_storm'], ['imperion_heavy', 'caldian_fast']]) {
+    const battle = createBattle(content, { map: 'basin', squads: squads.map((squad) => content.squads[squad]), seed: 11 });
+    while (battle.winner === null) playTurn(content, battle, HABITS.judge);
+    assert.ok(battle.round <= content.rules.maxRounds + 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(battle)), battle);
+  }
+});
