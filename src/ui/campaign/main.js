@@ -343,7 +343,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     page('In the field', null, ['Waiting for word.']);
     let battle;
     try {
-      battle = await playBattle(setup, { saved: keptBattle(here.pending), keep: (now) => keep(here.pending, now), tip: state.rank === 0 ? words().tip : null, mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
+      battle = await playBattle(setup, { saved: keptBattle(here.pending), keep: (now) => keep(here.pending, now), tip: words().tips[state.won + state.lost] ?? null, mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
     } catch (error) {
       console.error(error);
       page('Battle interrupted', null, ['The mission is still active. You can try the battle again.'], h('button', { class: 'main', onclick: () => fight(pendingSetup(ctx, here)) }, 'Try again'), h('button', { onclick: title }, 'Leave'));

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
 import { concert, forceOf, batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
+import { distance } from '../../src/sim/hex.js';
 
 const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
 
@@ -236,6 +237,20 @@ test('bots of every faction finish battles without illegal orders', () => {
 test('a machine imagined somewhere else does not count its own battery twice', () => {
   const { battle, units: [a, b] } = scene([['pileus', 2, 4, 0], ['cirrus', 3, 4, 0]], [['drover', 14, 4, 3]]);
   assert.equal(batteryLeft(flat, battle, { ...a, r: 5 }), a.battery + b.battery);
+});
+
+test('a bot leaves the seam to look for whoever shot at it and hid again', () => {
+  const { battle, units: [beast, seer], order } = scene([['hiss', 0, 4, 0]], [['virga', 6, 4, 3]]);
+  Object.assign(battle, { round: 5, score: [0, 3] });
+  const gap = () => distance(beast, seer);
+  assert.deepEqual([battle.seam.q, battle.seam.r, gap()], [6, 4, 6]);
+  assert.ok(order({ type: 'fire', unit: beast.id, weapon: 0, target: seer.id }).ok);
+  Object.assign(beast, { crouched: true });
+  order({ type: 'endTurn' });
+  assert.ok(battle.trails.some((trail) => trail.side === 1));
+  playTurn(flat, battle, HABITS.judge);
+  assert.ok(gap() < 6);
+  assert.ok(!battle.trails.some((trail) => trail.side === 1));
 });
 
 test('linked machines hit harder together', () => {

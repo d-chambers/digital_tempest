@@ -18,6 +18,8 @@ export const HABITS = {
 };
 
 const SHIELD_VALUE = 0.4;
+// How far away an attacker that has vanished is still worth looking for.
+const SEARCH = 10;
 
 function shotValue(content, unit, target, weaponId, hit, from = unit) {
   const result = strike(content, target, weaponId, sideFacing(target, from));
@@ -187,7 +189,9 @@ function choosePlace(content, battle, unit, enemies, habit) {
   const flees = unit.structure < unit.stats.structure * (habit.fleesAt ?? 0) && !unit.building;
   const { type: task } = battle.mission;
   const hunts = !enemies.some((enemy) => !enemy.building) && ((battle.round >= 4 && (task === 'destroy' || (unit.side === 1 && ['recon', 'mine'].includes(task)))) || (unit.side === 1 && task === 'survive'));
-  const goals = flees ? [homeOf(battle, unit)] : hunts ? [huntingGround(battle, unit)] : goalsOf(battle, unit.side);
+  // With nobody in sight, go and look where the last shots came from.
+  const trail = enemies.length || unit.building ? [] : battle.trails.filter((each) => each.side === unit.side && distance(each, unit) <= SEARCH);
+  const goals = flees ? [homeOf(battle, unit)] : trail.length ? trail : hunts ? [huntingGround(battle, unit)] : goalsOf(battle, unit.side);
   const nearestOf = (place, list) => list.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b));
   const helps = unit.stats.support ? living(battle, unit.side).filter((other) => other !== unit) : [];
   const type = { ...unit.stats, prefer: content.chassis[unit.chassis].prefer };

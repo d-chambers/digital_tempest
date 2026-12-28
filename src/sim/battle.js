@@ -32,7 +32,7 @@ export function createBattle(content, options) {
   const battle = {
     map: map.id, mission: { type: 'seam', ...options.mission }, ore: 0, visited: [], columns, rows, hexes,
     rng: createRng(options.seed ?? 1),
-    round: 1, first: options.first ?? 0, active: options.first ?? 0, winner: null, units: [], storms: [], wrecks: [], eaten: [], events: [], score: [0, 0], seam: offsetToAxial(columns >> 1, rows >> 1),
+    round: 1, first: options.first ?? 0, active: options.first ?? 0, winner: null, units: [], storms: [], wrecks: [], eaten: [], trails: [], events: [], score: [0, 0], seam: offsetToAxial(columns >> 1, rows >> 1),
   };
   options.squads.forEach((squad, side) => {
     const start = Math.max(0, Math.floor((rows - (squad.length * 2 - 1)) / 2));
@@ -568,8 +568,9 @@ function harm(content, battle, target, weaponId, side, scale, by, credit = by) {
     Object.assign(target, { hide: kind, hidden: true });
   }
   if (target.faction === 'imperion' && rules.feedback && before > 0 && target.shields[0] <= 1e-6) {
-    for (const other of linked(content, battle, target).filter((each) => !each.stats.sheltered)) other.shields[0] = Math.max(0, other.shields[0] - rules.feedbackLoss);
-    battle.events.push({ type: 'feedback', unit: target.id });
+    const losses = linked(content, battle, target).filter((each) => !each.stats.sheltered).map((other) => ({ unit: other.id, loss: Math.min(other.shields[0], rules.feedbackLoss) }));
+    for (const { unit, loss } of losses) unitById(battle, unit).shields[0] -= loss;
+    battle.events.push({ type: 'feedback', unit: target.id, losses });
   }
   destroyIfDead(content, battle, target, by, credit);
   return result;
@@ -629,6 +630,8 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   const force = forceOf(content, battle, unit, slot, target, reaction);
   if (unit.faction === 'hive') Object.assign(unit, { crouched: false, slept: false });
   unit.fought = true;
+  // Whoever is shot at remembers where from, until the end of its next turn.
+  battle.trails.push({ side: target.side, q: from.q, r: from.r });
   if (reaction === null) {
     unit.fired = true;
     slot.shots -= 1;
@@ -912,6 +915,7 @@ function endTurn(content, battle) {
   if (battle.active === 0) dig(content, battle);
   if (battle.winner !== null) return undefined;
   for (const unit of living(battle, battle.active)) keepGuard(content, battle, unit);
+  battle.trails = battle.trails.filter((trail) => trail.side !== battle.active);
   battle.active = enemyOf(battle.active);
   if (battle.active === battle.first) battle.round += 1;
   if (battle.mission.type === 'survive' && battle.round > battle.mission.rounds) return finish(content, battle, 0);
