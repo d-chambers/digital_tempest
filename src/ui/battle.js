@@ -81,6 +81,9 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
 /** Everything the player may see now, and nothing else. */
 const shownUnits = () => [...living(battle, ME), ...visibleEnemies(content, battle, ME)];
 
+/** 1.25 as "25%". */
+const more = (factor) => `${Math.round(100 * factor - 100)}%`;
+
 // ---- Commands
 
 function command(order) {
@@ -312,9 +315,9 @@ function refresh() {
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id })));
-        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Power ${rules.laneCost}. Until your next turn: two full-accuracy reactions per enemy in one direction, a quarter harder, none elsewhere.` }));
+        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Power ${rules.laneCost}. Until your next turn: two full-accuracy reactions per enemy in one direction, ${more(rules.laneForce)} harder, none elsewhere.` }));
         unit.weapons.forEach((slot, index) => {
-          if (slot.shots === 0 && !unit.debt && (!unit.repaying || unit.stats.redlineAgain)) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { title: 'One more shot now, half as hard again. The reactor gives half as much next turn.' }));
+          if (slot.shots === 0 && !unit.debt && (!unit.repaying || unit.stats.redlineAgain)) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { title: `One more shot now, ${more(rules.redlineForce)} harder. The reactor gives half as much next turn.` }));
         });
       }
       if (unit.faction === 'hive') {
@@ -322,7 +325,7 @@ function refresh() {
         extra.push(button(unit.brooding ? 'Feeding the Knell' : 'Mending', () => command({ type: 'brood', unit: unit.id, on: !unit.brooding }), { title: 'What unspent power does at the start of your next turn' }));
       }
       if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery. Not after firing.` }));
-      if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: 'Fire through a linked machine, for a quarter more power. Used by itself when there is no direct shot.' }));
+      if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine, for ${more(rules.relayCost)} more power. Used by itself when there is no direct shot.` }));
       if (canRetreat(battle, unit)) extra.push(button('Retreat', () => { if (command({ type: 'retreat', unit: unit.id })) nextUnit(); }, { title: 'Leave the field for good, with machine and pilot safe.' }));
       const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'joins' : 'stays out of'} reactions` })]));
       const threshold = document.createElement('select');

@@ -23,8 +23,8 @@ The ore is the Hiveswarm asleep. Caldian burns it in every reactor and grows its
 Ugly, rented and insured. Everything has a serial number, including the crew. Machines are named for work. The ledger has become scripture: debt is sin, interest is prayed over, and every hull carries tally marks and votive lamps.
 
 - **Battery.** Unused reactor power is stored for firing, never for movement.
-- **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits half as hard again. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
-- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit a quarter harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
+- **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits 35% harder. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
+- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit 10% harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
 - **Pilots: proxies.** Grown, short-lived, numbered. Each has a job title and one petty clause it cares about ("owed eleven minutes' leave"), and its replacement inherits the claim.
 
 *Look:* boxes on two legs. Top-heavy blocks, mismatched arms, chipped orange and bone paint, small warm lamps. Stomps, settles, recoils.
