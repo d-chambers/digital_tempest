@@ -400,7 +400,7 @@ const contracts = {
 const goals = {
   destroy: 'Destroy every enemy.',
   seam: 'From round 4, you score 1 point at the start of each of your turns if you have an upright unit on the central seam and the enemy doesn’t. First to 8 wins.',
-  mine: 'Gather {ore} ore. Each of your units standing on an ore hex at the end of your turn gathers at least 10. Crouching or dormant units gather nothing. Each hex runs out after a while, and the enemy can hear you dig. You have 30 rounds.',
+  mine: 'Gather {ore} ore. Each of your units standing on an ore hex at the end of your turn gathers at least 10, and the lift carries up to {lift} a turn. Crouching or dormant units gather nothing. Each hex runs out after a while, and the enemy can hear you dig. You have 30 rounds.',
   survive: 'Survive through round {rounds}.',
   recon: 'Visit all {sites} marked hexes.',
   base: 'Destroy every building within 30 rounds.',
@@ -575,4 +575,14 @@ const named = {
   },
 };
 
-export const story = { title: 'Digital Tempest', factions, acts, missions, places, contracts, goals, risks, traits, named };
+// What each machine is for, in the shop.
+const roles = {
+  courier: 'A light runner. Quick, but easily broken.', lampman: 'A scout that finds hidden beasts.', drover: 'An all-rounder that can redline two turns in a row.', sexton: 'Repairs the frames near it.',
+  breaker: 'Fights up close with a heavy ram.', steeplejack: 'A marksman that shoots best when it stands still.', overburden: 'Heavy guns and a very large battery.', foreman: 'The heaviest frame. Once a battle it reloads the frames around it.',
+  tick: 'A scout that is hard to see.', rasp: 'Cheap and quick. Its bite heals it.', hiss: 'Spits from far away.', retch: 'An all-rounder whose spit splashes.', hum: 'Helps the beasts near it to heal.',
+  gnash: 'Fights up close with an enormous jaw.', knell: 'Gives birth to Rasps when the beasts near it feed it their spare power. The young do not come home with you.', dirge: 'The largest beast. Slow and very hard to kill.',
+  scud: 'A scout that folds for little power.', cirrus: 'Light and quick. It can swap places with a linked machine.', pileus: 'Fires from far back, through the machines in front.', virga: 'An all-rounder that keeps its Eye when others lose theirs.',
+  stratus: 'Recharges the Eyes of the machines near it.', nimbus: 'Fights up close, and shocks everything around it when bitten.', anvilhead: 'Slow and heavy. It calls storms from far away.', arcus: 'The largest machine. It can call two storms a turn.',
+};
+
+export const story = { title: 'Digital Tempest', factions, acts, missions, places, contracts, goals, risks, traits, named, roles };

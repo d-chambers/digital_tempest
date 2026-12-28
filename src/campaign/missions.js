@@ -77,6 +77,27 @@ export function foeSquad(ctx, { faction, points, rank, most }, rng) {
   return squad.length ? squad : [loadouts.find((loadout) => cost(loadout) === least)];
 }
 
+/** What a mining mission asks for, how much each hex holds, and the most one turn can bring. */
+export function oreGoal(ctx, state, offer) {
+  const { orePerPoint, spread, hexes, turns } = ctx.rules.goals.mine;
+  const ore = Math.round(orePerPoint * rankOf(ctx, state).points);
+  return { ore, perHex: Math.ceil(ore * spread / hexes[offer.size]), lift: Math.ceil(ore / turns) };
+}
+
+/** The buildings of a base. None in other missions. */
+function buildingsOf(ctx, offer) {
+  if (offer.type !== 'base') return [];
+  const types = Object.values(ctx.content.chassis).filter((type) => type.building && type.faction === offer.foe);
+  return Array.from({ length: ctx.rules.goals.base.buildings[offer.size] }, (_, i) => types[i % types.length]);
+}
+
+/** The points an enemy has for machines. In a base its buildings use up a part. */
+export function guardPoints(ctx, state, offer) {
+  const points = foePoints(ctx, state, offer);
+  const { least, share, counts } = ctx.rules.goals.base;
+  return offer.type === 'base' ? Math.max(points * least, points * share - sum(buildingsOf(ctx, offer).map((type) => type.cost)) * counts) : points;
+}
+
 /** Everything createBattle needs. The same offer and squad always give the same battle. */
 export function battleSetup(ctx, state, offer, machines) {
   const { goals, sizes, foePilots, maps } = ctx.rules;
@@ -84,16 +105,9 @@ export function battleSetup(ctx, state, offer, machines) {
   const rng = createRng(offer.seed);
   const rank = rankOf(ctx, state);
   const mission = { type: offer.type };
-  let points = foePoints(ctx, state, offer);
+  const points = guardPoints(ctx, state, offer);
   if (offer.type === 'survive') mission.rounds = goals.survive[offer.size];
-  if (offer.type === 'mine') mission.ore = Math.round(goals.mine.orePerPoint * rank.points);
-  if (offer.type === 'mine') mission.perHex = Math.ceil(mission.ore * goals.mine.spread / goals.mine.hexes[offer.size]);
-  const buildings = [];
-  if (offer.type === 'base') {
-    const types = Object.values(content.chassis).filter((type) => type.building && type.faction === offer.foe);
-    for (let i = 0; i < goals.base.buildings[offer.size]; i++) buildings.push(types[i % types.length]);
-    points = Math.max(points * goals.base.least, points * goals.base.share - sum(buildings.map((type) => type.cost)) * goals.base.counts);
-  }
+  if (offer.type === 'mine') Object.assign(mission, oreGoal(ctx, state, offer));
   const map = generateMap(content, {
     ...sizes[offer.size], seed: offer.seed, style: offer.style,
     ore: offer.type === 'mine' ? goals.mine.hexes[offer.size] : 0,
@@ -105,7 +119,7 @@ export function battleSetup(ctx, state, offer, machines) {
     chassis: loadout.chassis, weapons: loadout.weapons, devices: loadout.devices ?? [], structure: 1, tag: `foe${i}`,
     pilot: { id: `foe${i}`, name: null, gunnery: skill, handling: skill, nerve: skill },
   }));
-  buildings.forEach(({ id }, i) => foes.push({ chassis: id, weapons: goals.base.weapons[offer.foe], devices: [], structure: 1, tag: `building${i}` }));
+  buildingsOf(ctx, offer).forEach(({ id }, i) => foes.push({ chassis: id, weapons: goals.base.weapons[offer.foe], devices: [], structure: 1, tag: `building${i}` }));
   const mine = machines.map((machine) => ({
     chassis: machine.chassis, weapons: machine.weapons.filter(Boolean), devices: machine.devices, structure: machine.structure, tag: machine.id,
     pilot: inBattle(ctx, state.pilots.find((pilot) => pilot.id === machine.pilot)),

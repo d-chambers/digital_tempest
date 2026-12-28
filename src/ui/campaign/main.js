@@ -2,7 +2,7 @@
 import { autoplayGently } from './autoplay.js';
 import { emblem, trace } from './marks.js';
 import { buyPrice, chassisFor, changeCost, devicesFor, pointsOf, rankOf, repairPrice, sellPrice, unlockRank, weaponsFor } from '../../campaign/gear.js';
-import { foePoints } from '../../campaign/missions.js';
+import { foePoints, guardPoints, oreGoal } from '../../campaign/missions.js';
 import { SKILLS, trained, trainPrice, wageOf } from '../../campaign/pilots.js';
 import { embark, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem, unitLimit } from '../../campaign/state.js';
 import { content } from '../../data/index.js';
@@ -14,7 +14,7 @@ const ctx = { content, rules, story };
 const SLOT = 'digital-tempest-campaign';
 const PORTRAITS = new URL('../../../assets/portraits/', import.meta.url);
 const REASONS = {
-  no_credits: 'You can’t afford that', no_growth: 'This beast needs more growth', no_room: 'There is no room', locked: 'Your rank does not allow that yet', no_pilot: 'It needs a pilot first',
+  no_credits: 'You can’t afford that', no_growth: 'This beast needs more growth', no_room: 'There is no room', locked: 'Your rank does not allow that yet', no_pilot: 'Nobody is assigned to it yet',
   too_many: 'Your squad exceeds the machine limit for your rank', too_heavy: 'Your squad exceeds the point limit for your rank', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
   twice: 'It already has one of those', nothing_to_do: 'Nothing to improve', would_strand: 'You’d have no way to field a squad', no_fit: 'That does not fit',
 };
@@ -184,8 +184,9 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   }
 
   const goalText = (offer) => {
-    const { rounds, ore, sites } = { rounds: rules.goals.survive[offer.size], ore: Math.round(rules.goals.mine.orePerPoint * rankOf(ctx, state).points), sites: rules.goals.recon[offer.size] };
-    return story.goals[offer.type].replace('{rounds}', rounds).replace('{ore}', ore).replace('{sites}', sites);
+    const { ore, lift } = oreGoal(ctx, state, offer);
+    const numbers = { rounds: rules.goals.survive[offer.size], sites: rules.goals.recon[offer.size], ore, lift };
+    return story.goals[offer.type].replace(/{(\w+)}/g, (_, name) => numbers[name]);
   };
   function wordsFor(offer) {
     if (offer.story) {
@@ -217,7 +218,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
         h('div', {}, h('h2', {}, about.title), h('div', { class: 'dim' }, about.place)),
         h('div', { class: 'speech serif' }, paragraphs(about.lines)),
         h('table', {},
-          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${foePoints(ctx, state, offer)} points`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `Up to ${number(foePoints(ctx, state, offer) * eats.fresh)} ${words().money} if beasts eat them during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
+          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${foePoints(ctx, state, offer)} points`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `Up to ${number(guardPoints(ctx, state, offer) * eats.fresh)} ${words().money} if beasts eat them during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
             .map(([name, value]) => h('tr', {}, h('th', {}, name), h('td', {}, value)))),
         h('div', { class: 'row' }, h('button', { class: 'main', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null)));
   }
@@ -243,7 +244,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           const locked = unlockRank(ctx, type.id) > state.rank;
           const price = buyPrice(ctx, state, type.id);
           const stats = figures(statsOf(content, type.id, [], null));
-          return h('div', { class: `card${locked ? ' locked' : ''}` }, h('b', {}, type.name), h('span', { class: 'small dim' }, `${type.cost} points, mounts ${type.mounts.join(' + ')}, ${count(type.slots, 'slot')}`),
+          return h('div', { class: `card${locked ? ' locked' : ''}` }, h('b', {}, type.name), h('span', { class: 'small dim' }, `${type.cost} points, mounts ${type.mounts.join(' + ')}, ${count(type.slots, 'slot')}`), h('span', { class: 'small' }, story.roles[type.id]),
             h('span', { class: 'small dim' }, `${words().growth ? 'Body' : 'Hull'} ${number(stats.structure)}${stats.shield ? `, ${state.faction === 'imperion' ? 'Eye' : 'shield'} ${number(stats.shield)}` : ''}, ${words().growth ? 'hide' : 'armour'} ${stats.armour}, power ${number(stats.power)}, ${number(stats.move)} to walk a hex`),
             locked ? h('span', { class: 'small' }, `From ${words().ranks[unlockRank(ctx, type.id)]}`)
               : h('button', { disabled: price > state.credits, onclick: () => { const { machine: id } = act({ type: 'buy', chassis: type.id }); if (id) { machineId = id; base(); } } }, `${number(price)} ${words().money}`));

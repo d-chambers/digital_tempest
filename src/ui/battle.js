@@ -12,7 +12,7 @@ import { directionTo, distance, neighbour } from '../sim/hex.js';
 
 const $ = (id) => document.getElementById(id);
 const ME = 0;
-const REASONS = { not_home: 'Retreat from your own edge of the map', no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up or wake up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Your side can’t see the target', no_shot: 'Out of range, outside the firing arc or blocked by terrain', no_relay: 'No linked machine can relay this shot', no_link: 'It can only swap with a linked machine', nothing_spent: 'No frame nearby has fired yet', cannot: 'Not possible now', battle_over: 'The battle is over' };
+const REASONS = { no_unit: 'That unit is already lost', not_home: 'Retreat from your own edge of the map', no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up or wake up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Your side can’t see the target', no_shot: 'Out of range, outside the firing arc or blocked by terrain', no_relay: 'No linked machine can relay this shot', no_link: 'It can only swap with a linked machine', nothing_spent: 'No frame nearby has fired yet', cannot: 'Not possible now', battle_over: 'The battle is over' };
 
 let battle = null;
 let selected = null; // unit id
@@ -73,6 +73,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   used.clear();
   lastSeen.clear();
   hover = null;
+  $('bark').classList.remove('on'); // or the last line of the battle before would be spoken again
   known = new Set();
   $('log').textContent = '';
   say('Scroll the wheel to zoom. Drag with the right mouse button to look around.', '#a99c86');
@@ -115,7 +116,8 @@ function command(order) {
   const result = issue(content, battle, order);
   if (!result.ok) say(REASONS[result.reason] ?? result.reason, '#ff8a70');
   else if (order.type === 'endTurn') used.clear();
-  else if (!['shields', 'guard', 'reactions', 'brood'].includes(order.type)) used.add(order.unit);
+  // Getting up is not yet doing something.
+  else if (!['shields', 'guard', 'reactions', 'brood'].includes(order.type) && !(order.type === 'crouch' && !unitById(battle, order.unit).crouched)) used.add(order.unit);
   drain();
   // The enemy's turn is saved as a whole: taken up again, it is thought through from its start and comes out the same.
   if (result.ok && (battle.active === ME || order.type === 'endTurn')) keepBattle(battle);
@@ -128,6 +130,7 @@ async function walk(entry) {
   const mine = game;
   busy = true;
   const seen = visibleEnemies(content, battle, ME);
+  if (unitById(battle, id).crouched) command({ type: 'crouch', unit: id });
   for (const step of stepsTo(entry)) {
     const { q, r, facing } = unitById(battle, id);
     if (!command({ type: 'step', unit: id, step }) || !unitById(battle, id).alive || battle.winner !== null) break;
@@ -265,7 +268,7 @@ function drain() {
     else if (event.type === 'call' && isKnown(event.unit)) say(`${label(event.unit)} calls in the debt: ${reloaded(event.frames.filter(isKnown).length)}`, '#ffb347');
     else if (event.type === 'swap' && isKnown(event.unit)) say(`${label(event.unit)} and ${label(event.with, true)} swap places`);
     else if (event.type === 'born' && isKnown(event.unit)) say(`${label(event.unit)} is born`);
-    else if (event.type === 'ore' && event.total) say(`Ore gathered: ${event.total}${battle.mission.ore ? ` of ${battle.mission.ore}` : ''}${event.gone ? '. That hex is empty now.' : ''}`, '#8fb7d9');
+    else if (event.type === 'ore' && event.total) say(`Ore gathered: ${event.total}${battle.mission.ore ? ` of ${battle.mission.ore}` : ''}${event.gone ? '. That hex is empty now' : ''}${event.full ? '. The lift is full for this turn' : ''}`, '#8fb7d9');
     else if (event.type === 'site') say('Site reached', '#8fb7d9');
     else if (event.type === 'end') say(event.winner === 'draw' ? 'A draw' : event.winner === ME ? 'You win' : 'You lose', '#ffb347');
   });
@@ -427,7 +430,7 @@ function refresh() {
     const type = { ...content.chassis[unit.chassis], ...unit.stats };
     const { rules } = content;
     const mine = unit.side === ME;
-    if (mine && unit.alive && battle.active === ME && battle.winner === null) places = bestPlaces(unit);
+    if (mine && unit.alive && battle.active === ME && battle.winner === null) places = bestPlaces(upright(unit));
     const title = document.createElement('h2');
     title.textContent = `${content.chassis[unit.chassis].name}${unit.pilot?.name ? `, ${unit.pilot.name}` : ''}${unit.side === ME ? '' : ' (enemy)'}`;
     const vitals = Object.assign(document.createElement('div'), { className: 'vitals' }), bars = document.createElement('div');
@@ -469,6 +472,8 @@ function refresh() {
       }
       if (unit.faction === 'hive') {
         extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${more(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
+        const awake = living(battle, ME).filter((other) => !other.crouched && other.reactor >= other.stats.crouch);
+        if (awake.length > 1) extra.push(button('All lie dormant', () => awake.forEach((other) => command({ type: 'crouch', unit: other.id })), { title: 'Hides every beast that is still awake and has the power for it. Do this last, before you end your turn.' }));
         // Only worth asking when there is somebody to feed.
         if (unit.brooding || living(battle, ME).some((other) => other.stats.broods)) extra.push(button(unit.brooding ? 'Feeding the Knell' : 'Mending', () => command({ type: 'brood', unit: unit.id, on: !unit.brooding }), { title: `Click to choose what spare power does next turn: heal this beast, or feed a Knell within ${rules.broodRange} hexes so it can give birth.` }));
         if (unit.stats.broods) {
@@ -524,12 +529,11 @@ function explain() {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
       if (place && place.cost) {
-        lines.push(`Move: ${Math.round(place.cost)} of ${Math.round(unit.reactor)} power, ending up facing ${DIRECTIONS[place.facing]}`);
+        lines.push(`Move: ${Math.round(place.cost + unit.reactor - upright(unit).reactor)} of ${Math.round(unit.reactor)} power${unit.crouched ? `, with ${unit.faction === 'hive' ? 'waking' : 'standing'} up` : ''}, ending up facing ${DIRECTIONS[place.facing]}`);
         const links = linked(content, battle, unit).length, there = linked(content, battle, { ...unit, q: place.q, r: place.r }).length;
         if (links !== there) lines.push(there ? `It would be linked to ${there} ${there === 1 ? 'machine' : 'machines'} there, not ${links}.` : 'It would have no links there.');
         lines.push(...shotsFrom(unit, place));
       }
-      else if (unit.crouched) lines.push(unit.faction === 'hive' ? 'This beast is dormant. Wake it to move.' : 'This frame is crouching. Stand up to move.');
       else if (![...places.values()].some(({ cost }) => cost > 0) && battle.active === ME) lines.push('No power left for walking. Walking uses the reactor. The battery is for weapons only.');
       else lines.push('Click a lit hex to move or click an enemy to inspect it.');
     } else if (mode === 'fold') lines.push(...(hover && !foldProblem(content, battle, unit, hover) ? [`Linked there to ${linked(content, battle, { ...unit, q: hover.q, r: hover.r }).length} machines. After a fold it can’t react, and its Eye doesn’t recharge next turn.`] : []), ...(hover && !foldProblem(content, battle, unit, hover) ? shotsFrom(unit, { ...hover, facing: foldFacing, fold: true }) : []), `Click a lit hex to fold there facing ${DIRECTIONS[foldFacing]}. Use Q or E to change facing.`);
@@ -587,7 +591,7 @@ function shotsFrom(unit, place) {
   const after = { ...battle, units: battle.units.map((each) => ({ ...each })) };
   const ghost = unitById(after, unit.id);
   if (fold) drainBatteries(content, after, ghost, content.rules.foldCost * unit.stats.foldCost);
-  Object.assign(ghost, { q, r, facing, reactor: unit.reactor - cost, moved: true, folded: fold });
+  Object.assign(ghost, { q, r, facing, crouched: false, reactor: upright(unit).reactor - cost, moved: true, folded: fold });
   // Only enemies seen now, so that hovering never scouts.
   const enemies = visibleEnemies(content, after, ME).filter(({ id }) => inSight.includes(id));
   const alike = new Map(); // equal weapons with equal chances share a line
@@ -656,6 +660,9 @@ function relayFor(unit, index, target, on = battle) {
   return linked(content, on, unit).filter((other) => hitChance(content, on, slot.id, other, target) !== null)
     .sort((a, b) => hitChance(content, on, slot.id, b, target) - hitChance(content, on, slot.id, a, target))[0] ?? null;
 }
+
+/** The unit as it would be after getting up, for planning a walk. */
+const upright = (unit) => (unit.crouched ? { ...unit, crouched: false, reactor: unit.reactor - unit.stats.crouch } : unit);
 
 /** The way into each hex: the cheapest that ends up facing the nearest enemy, or else the way it went, if that costs no more than two turns extra. */
 function bestPlaces(unit) {

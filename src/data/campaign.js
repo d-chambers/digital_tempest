@@ -185,7 +185,8 @@ export const campaign = {
     mostFoes: 9,
     survive: { small: 9, medium: 11, large: 12 },
     // The ground holds `spread` times the ore that is asked for, shared out evenly over its hexes.
-    mine: { orePerPoint: 0.6, spread: 1.8, hexes: { small: 10, medium: 14, large: 18 } },
+    // No turn brings up more than a share of it, one in `turns`, however many are digging.
+    mine: { orePerPoint: 0.6, spread: 1.8, turns: 5, hexes: { small: 10, medium: 14, large: 18 } },
     recon: { small: 2, medium: 3, large: 4 },
     base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },

@@ -342,3 +342,8 @@ test('every pilot with a name has a portrait', () => {
   assert.deepEqual(Object.keys(portraits).sort(), ids);
   assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), ids.map((id) => `${id}.webp`).sort());
 });
+
+test('every machine that can be bought says what it is for', () => {
+  const sold = Object.values(content.chassis).filter((type) => !type.building).map((type) => type.id);
+  assert.deepEqual(Object.keys(story.roles).sort(), sold.sort());
+});

@@ -233,6 +233,10 @@ test('missions end when their task is done, or when time runs out', () => {
   for (let i = 0; i < 5; i++) poor.order({ type: 'endTurn' });
   assert.deepEqual(poor.battle.trails, []);
   assert.deepEqual([poor.battle.ore, hexAt(poor.battle, { q: 2, r: 4 }).ore, poor.battle.winner], [15, 0, null]);
+  // However many dig, the lift carries only so much a turn.
+  const crowd = scene([['drover', 2, 4, 0], ['drover', 3, 4, 0]], [['drover', 13, 4, 3]], { map: { ...map, ore: [{ q: 2, r: 4 }, { q: 3, r: 4 }] }, mission: { type: 'mine', ore: 90, perHex: 40, lift: 15 } });
+  crowd.order({ type: 'endTurn' });
+  assert.deepEqual([crowd.battle.ore, ...[2, 3].map((q) => hexAt(crowd.battle, { q, r: 4 }).ore)], [15, 30, 35]);
   assert.equal(wait(calm({ type: 'mine', ore: 30, maxRounds: 6 })).winner, 1);
   // Ore counts at the end of the very turn a machine stands on it, also in the last round.
   const late = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 1, maxRounds: 1 } });

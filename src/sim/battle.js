@@ -12,7 +12,7 @@ export function offsetToAxial(column, row) {
  * options: { map, squads: [entry[], entry[]], seed, first, mission }
  * map: an id from content.maps, or a map object of the same shape.
  * entry: a loadout id, or { chassis, weapons, devices, pilot, structure, tag }.
- * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore, perHex: how much each ore hex holds }, `recon` { sites },
+ * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore, perHex: how much each ore hex holds, lift: the most a turn can bring }, `recon` { sites },
  * `base` destroy every building. Any of them can set `maxRounds`.
  */
 export function createBattle(content, options) {
@@ -202,15 +202,17 @@ function dig(content, battle) {
   const { mission } = battle;
   const { rules } = content;
   if (mission.type === 'mine') {
+    let lift = mission.lift ?? Infinity;
     for (const unit of living(battle, 0)) {
       const hex = hexAt(battle, unit);
-      if (unit.crouched || !hex.ore) continue;
-      const ore = Math.min(hex.ore, rules.oreByHand + unit.stats.extract);
+      if (unit.crouched || !hex.ore || !lift) continue;
+      const ore = Math.min(hex.ore, rules.oreByHand + unit.stats.extract, lift);
       hex.ore -= ore;
+      lift -= ore;
       // Drills are heard across the whole field.
       battle.trails.push({ side: 1, q: unit.q, r: unit.r, loud: true });
       battle.ore += ore;
-      battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore, gone: !hex.ore });
+      battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore, gone: !hex.ore, full: !lift });
     }
     if (battle.ore >= mission.ore) finish(content, battle, 0);
   }
