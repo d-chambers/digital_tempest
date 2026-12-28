@@ -52,6 +52,23 @@ test('a new campaign can go to battle at once, with two or three kinds of machin
   }
 });
 
+test('the swarm lives on the wrecks it eats, not on bounties', () => {
+  const reports = Object.fromEntries(['hive', 'caldian'].map((faction) => {
+    const state = newCampaign(ctx, { faction, seed: 3 });
+    const { setup } = embark(ctx, state, state.offers.find((offer) => offer.story).id);
+    const battle = decide(setup, 0, (unit) => (unit.side ? 0 : 1));
+    const [first, ...rest] = battle.units.filter((unit) => unit.side === 1).map((unit) => ({ id: unit.id, cost: content.chassis[unit.chassis].cost }));
+    if (faction === 'hive') battle.eaten.push({ unit: first.id, side: 0 });
+    return [faction, { first: first.cost, rest: rest.reduce((total, { cost }) => total + cost, 0), before: state.credits, state, report: settle(ctx, state, battle) }];
+  }));
+  const { eats } = campaign.factions.hive;
+  const { hive, caldian } = reports;
+  assert.deepEqual([hive.report.bounty, hive.report.eaten, hive.report.scraps], [0, Math.round(hive.first * eats.fresh), Math.round(hive.rest * eats.scraps)]);
+  assert.ok(eats.fresh > campaign.contracts.bounty && eats.scraps < campaign.contracts.bounty);
+  assert.deepEqual([caldian.report.bounty, caldian.report.eaten, caldian.report.scraps], [Math.round((caldian.first + caldian.rest) * campaign.contracts.bounty), 0, 0]);
+  assert.equal(hive.state.credits, hive.before + hive.report.pay + hive.report.eaten + hive.report.scraps + hive.report.bonus - hive.report.months.costs);
+});
+
 test('trading back and forth never makes money', () => {
   for (const faction of FACTIONS) {
     const state = newCampaign(ctx, { faction, seed: 3 });

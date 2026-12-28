@@ -19,6 +19,7 @@ Damage carries over. A destroyed machine is sometimes dragged home as a wreck, a
 |---|---|---|---|
 | Machines | Bought and sold at full value | Cheap; heal some wounds by themselves; worth little when given up | Dear to buy and to repair |
 | Changing gear | Costs marks | Costs **growth**, which a beast earns by surviving and killing. Never money | Costs energy |
+| Paid for a kill | A bounty | Nothing. It eats: a wreck eaten in battle brings twice what the machine cost, and what is left on a field it has won brings its cost | A bounty |
 | Pilots | Cheap and short-lived. A dead one's petty claim passes to the next hired | In between | Few, dear, long-lived. When one dies the others keep part of what it knew |
 | Squad size | By rank | Three more | By rank |
 
