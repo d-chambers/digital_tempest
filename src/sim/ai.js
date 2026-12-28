@@ -190,7 +190,7 @@ function choosePlace(content, battle, unit, enemies, habit) {
   const { type: task } = battle.mission;
   const hunts = !enemies.some((enemy) => !enemy.building) && ((battle.round >= 4 && (task === 'destroy' || (unit.side === 1 && ['recon', 'mine'].includes(task)))) || (unit.side === 1 && task === 'survive'));
   // With nobody in sight, go and look where the last shots came from.
-  const trail = enemies.length || unit.building ? [] : battle.trails.filter((each) => each.side === unit.side && distance(each, unit) <= SEARCH);
+  const trail = enemies.length || unit.building ? [] : battle.trails.filter((each) => each.side === unit.side && (each.loud || distance(each, unit) <= SEARCH));
   const goals = flees ? [homeOf(battle, unit)] : trail.length ? trail : hunts ? [huntingGround(battle, unit)] : goalsOf(battle, unit.side);
   const nearestOf = (place, list) => list.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b));
   const helps = unit.stats.support ? living(battle, unit.side).filter((other) => other !== unit) : [];

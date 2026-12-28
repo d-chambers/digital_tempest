@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { answerCost, createBattle, hitChance, issue, linked, shotCost, sideSees, statsOf, stepCost, strike } from '../../src/sim/battle.js';
+import { answerCost, createBattle, hexAt, hitChance, issue, linked, shotCost, sideSees, statsOf, stepCost, strike } from '../../src/sim/battle.js';
 
 const heights = Array(9).fill('1'.repeat(16));
 const map = { id: 'flat', heights, terrain: Array(9).fill('.'.repeat(16)) };
@@ -226,6 +226,11 @@ test('missions end when their task is done, or when time runs out', () => {
   const dig = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 30 } });
   assert.equal(wait(dig).winner, 0);
   assert.equal(dig.battle.ore, 30);
+  // An ore hex runs out, and the enemy hears the digging.
+  const poor = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 30, perHex: 15 } });
+  for (let i = 0; i < 6; i++) poor.order({ type: 'endTurn' });
+  assert.deepEqual([poor.battle.ore, hexAt(poor.battle, { q: 2, r: 4 }).ore, poor.battle.winner], [15, 0, null]);
+  assert.ok(dig.battle.trails.some((trail) => trail.loud && trail.side === 1));
   assert.equal(wait(calm({ type: 'mine', ore: 30, maxRounds: 6 })).winner, 1);
   // Ore counts at the end of the very turn a machine stands on it, also in the last round.
   const late = scene([['drover', 2, 4, 0]], [['drover', 13, 4, 3]], { map: mineMap, mission: { type: 'mine', ore: 1, maxRounds: 1 } });

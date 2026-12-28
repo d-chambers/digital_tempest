@@ -18,7 +18,7 @@ const REASONS = {
   too_many: 'Your squad exceeds the machine limit for your rank', too_heavy: 'Your squad exceeds the point limit for your rank', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
   twice: 'It already has one of those', nothing_to_do: 'Nothing to improve', would_strand: 'You’d have no way to field a squad', no_fit: 'That does not fit',
 };
-const STATS = [['structure', { hive: 'Body' }, 'Hull'], ['shield', { imperion: 'Eye' }, 'Shield'], ['reactor', 'Reactor'], ['battery', 'Battery'], ['regen', 'Shield recovery'], ['sensor', 'Sensor range']];
+const STATS = [['structure', { hive: 'Body' }, 'Hull'], ['shield', { imperion: 'Eye' }, 'Shield'], ['armour', { hive: 'Hide, front and rear' }, 'Armour, front and rear'], ['power', 'Power a turn'], ['battery', 'Battery'], ['regen', 'Shield recovery'], ['sensor', 'Sensor range']];
 
 /** h('p', { class: 'dim' }, 'text', node, ...) makes an element. */
 function h(tag, props = {}, ...children) {
@@ -31,6 +31,8 @@ function h(tag, props = {}, ...children) {
   node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
   return node;
 }
+/** The numbers of a machine as a battle will show them. */
+const figures = (stats) => ({ ...stats, power: stats.reactor - stats.upkeep, armour: `${Math.round(stats.armor.front)} / ${Math.round(stats.armor.rear)}` });
 const paragraphs = (lines) => lines.map((line) => h('p', {}, line));
 const bar = (share) => h('div', { class: `bar${share < 0.35 ? ' low' : ''}` }, h('i', { style: `width:${Math.round(share * 100)}%` }));
 /** The picture of a pilot with a name, or their trace if it cannot be loaded. Kept, so that drawing a screen again does not load it again. */
@@ -169,12 +171,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     if (state.status !== 'active') return ending();
     const rank = rankOf(ctx, state);
     const next = rules.ranks[state.rank + 1];
-    const dial = (label, value) => h('div', {}, h('span', { class: 'dim small' }, label), h('span', { class: 'read' }, value));
+    const wages = state.pilots.reduce((all, pilot) => all + wageOf(ctx, state, pilot), 0);
+    const dial = (label, value, title = null) => h('div', { title }, h('span', { class: 'dim small' }, label), h('span', { class: 'read' }, value));
     const tabs = { contracts: 'Contracts', machines: words().machines[0].toUpperCase() + words().machines.slice(1), pilots: words().pilots[0].toUpperCase() + words().pilots.slice(1), records: 'Records' };
     show(h('main', { class: 'page' },
       h('header', { class: 'plate top' },
         h('div', {}, h('h2', {}, words().base), h('div', { class: 'dim' }, `${words().ranks[state.rank]}${next ? `, ${next.merit - state.merit} more merit to reach ${words().ranks[state.rank + 1]}` : ''}`)),
-        h('div', { class: 'dials' }, dial('Month', state.month), dial(capital(words().money), number(state.credits)), dial(`Next ${words().bills.replace(/s$/, '').toLowerCase()}`, number(monthlyBill(ctx, state))), dial('Squad points', `${number(squadOf(ctx, state).reduce((all, each) => all + pointsOf(ctx, each), 0))} / ${rank.points}`))),
+        h('div', { class: 'dials' }, dial('Month', state.month), dial(capital(words().money), number(state.credits)), dial(`Next ${words().bills.replace(/s$/, '').toLowerCase()}`, number(monthlyBill(ctx, state)), `${rules.rent} for ${words().base}, ${number(wages)} for your ${words().pilots}, ${number(monthlyBill(ctx, state) - rules.rent - wages)} for the upkeep of your ${words().machines}`), dial('Squad points', `${number(squadOf(ctx, state).reduce((all, each) => all + pointsOf(ctx, each), 0))} / ${rank.points}`))),
       h('nav', {}, Object.entries(tabs).map(([id, label]) => h('button', { class: tab === id ? 'on' : null, onclick: () => { tab = id; base(); } }, label)), h('button', { onclick: title }, 'Leave')),
       { contracts, machines, pilots, records }[tab]()));
     return undefined;
@@ -235,10 +238,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           bar(each.structure), h('span', { class: 'small dim' }, state.pilots.find((pilot) => pilot.id === each.pilot)?.name ?? `No ${words().pilot}`)))),
         fitting(machine)) : h('p', {}, `You have no ${words().machines}. Get one below.`),
       h('section', { class: 'plate stack' }, h('h3', {}, state.faction === 'hive' ? 'Grow another' : 'Get another'),
+        h('p', { class: 'dim small' }, `If you ${words().growth ? 'eat' : 'sell'} an undamaged ${words().machine}, you get back what it cost.`),
         h('div', { class: 'cards' }, chassisFor(ctx, state.faction).map((type) => {
           const locked = unlockRank(ctx, type.id) > state.rank;
           const price = buyPrice(ctx, state, type.id);
-          return h('div', { class: `card${locked ? ' locked' : ''}` }, h('b', {}, type.name), h('span', { class: 'small dim' }, `${type.cost} points, ${count(type.mounts.length, 'mount')}, ${count(type.slots, 'slot')}`),
+          const stats = figures(statsOf(content, type.id, [], null));
+          return h('div', { class: `card${locked ? ' locked' : ''}` }, h('b', {}, type.name), h('span', { class: 'small dim' }, `${type.cost} points, mounts ${type.mounts.join(' + ')}, ${count(type.slots, 'slot')}`),
+            h('span', { class: 'small dim' }, `${words().growth ? 'Body' : 'Hull'} ${number(stats.structure)}${stats.shield ? `, ${state.faction === 'imperion' ? 'Eye' : 'shield'} ${number(stats.shield)}` : ''}, armour ${stats.armour}, power ${number(stats.power)}, ${number(stats.move)} to walk a hex`),
             locked ? h('span', { class: 'small' }, `From ${words().ranks[unlockRank(ctx, type.id)]}`)
               : h('button', { disabled: price > state.credits, onclick: () => { const { machine: id } = act({ type: 'buy', chassis: type.id }); if (id) { machineId = id; base(); } } }, `${number(price)} ${words().money}`));
         }))));
@@ -262,7 +268,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   function fitting(machine) {
     const type = content.chassis[machine.chassis];
     const pilot = state.pilots.find((each) => each.id === machine.pilot);
-    const stats = statsOf(content, machine.chassis, machine.devices, pilot);
+    const stats = figures(statsOf(content, machine.chassis, machine.devices, pilot));
     const going = state.chosen.includes(machine.id);
     const locks = (id) => unlockRank(ctx, id) > state.rank;
     const mounts = type.mounts.map((size, mount) => {
@@ -290,7 +296,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           machine.structure < 1 ? repairButton(machine) : null,
           sure({}, `${words().growth ? 'Eat it' : 'Sell'} (${number(sellPrice(ctx, state, machine))})`, `${words().growth ? 'Eat' : 'Sell'} ${type.name} ${machine.number}?`, () => act({ type: 'sell', machine: machine.id })))),
       bar(machine.structure), h('span', { class: 'small dim' }, `${Math.round(machine.structure * 100)}% ${words().growth ? 'body' : 'hull'} remaining`),
-      h('div', { class: 'cards' }, STATS.filter(([id]) => stats[id]).map(([id, ...labels]) => h('div', { class: 'card' }, h('span', { class: 'dim small' }, labels[0][state.faction] ?? labels.at(-1)), h('span', { class: 'read' }, number(stats[id]))))),
+      h('div', { class: 'cards' }, STATS.filter(([id]) => stats[id]).map(([id, ...labels]) => h('div', { class: 'card' }, h('span', { class: 'dim small' }, labels[0][state.faction] ?? labels.at(-1)), h('span', { class: 'read' }, typeof stats[id] === 'string' ? stats[id] : number(stats[id]))))),
       h('label', { class: 'fit' }, h('span', { class: 'dim' }, capital(words().pilot)), h('select', { onchange: (event) => act({ type: 'assign', machine: machine.id, pilot: event.target.value || null }) },
         h('option', { value: '', selected: !pilot }, 'Nobody'), state.pilots.map((each) => h('option', { value: each.id, selected: each === pilot }, `${each.name} (${SKILLS.map((skill) => Math.round(each[skill])).join(', ')})${state.machines.some((other) => other.pilot === each.id && other !== machine) ? ', already assigned' : ''}`)))),
       h('h3', {}, words().gear), mounts, h('div', { class: 'cards' }, devices));
@@ -365,6 +371,14 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     debrief(report);
   }
 
+  /** What a new rank opens up. */
+  function news(rank) {
+    const from = (list) => list.filter((each) => unlockRank(ctx, each.id) === rank);
+    const mounted = chassisFor(ctx, state.faction).map((type) => type.id);
+    const names = [...from(chassisFor(ctx, state.faction)), ...from(Object.values(content.weapons)).filter((weapon) => weapon.faction === state.faction && (!weapon.only || mounted.includes(weapon.only))), ...from(Object.values(content.devices)).filter((device) => device.faction === state.faction && (!device.only || mounted.includes(device.only)))].map((each) => each.name);
+    return names.length ? `You can now get: ${names.join(', ')}.` : '';
+  }
+
   function debrief(report) {
     const { offer, won } = report;
     const lines = offer.story ? story.missions[offer.id][state.faction][won ? 'won' : 'lost'] : [];
@@ -386,7 +400,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       won ? h('p', { class: 'dim' }, `You earned ${offer.merit} merit.${next && report.promoted === null ? ` ${next.merit - state.merit} more to reach ${words().ranks[state.rank + 1]}.` : ''}`) : null,
       report.months?.unpaid ? h('p', { class: 'bad' }, `You couldn’t pay for everything, so your ${words().pilots} lost nerve.`) : null,
       report.months?.retired.length ? h('p', {}, `${report.months.retired.join(', ')}. ${words().retired}`) : null,
-      report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. Check for new ${words().machines}, ${words().gear.toLowerCase()}.`) : null,
+      report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. ${news(report.promoted)}`) : null,
       joined ? h('div', { class: 'card named' }, portrait(report.joined, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
       h('button', { class: 'main', onclick: () => { delete state.report; store(); if (report.months?.reprieve && state.status === 'active') relief(); else base(); } }, state.status === 'active' ? 'Return' : 'Go on'));
   }

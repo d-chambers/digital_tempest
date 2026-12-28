@@ -29,7 +29,10 @@ export function createPilot(ctx, state) {
     pilot.name = words.numbered ? `${pick(rng, words.first)} ${randomInt(rng, 11, 989)}` : `${pick(rng, words.first)} ${pick(rng, words.last)}`;
   }
   pilot.job = pick(rng, words.jobs);
-  pilot.saying = pick(rng, words.sayings);
+  // Nor two with the same thing to say, while there are others left.
+  const said = new Set([...state.pilots, ...state.recruits].map((other) => other.saying));
+  const unsaid = words.sayings.filter((line) => !said.has(line));
+  pilot.saying = pick(rng, unsaid.length ? unsaid : words.sayings);
   for (const skill of SKILLS) {
     pilot[skill] = clamp(randomInt(rng, ...faction.skill) + (gives[skill] ?? 0), 5, 95);
     pilot.cap[skill] = clamp(randomInt(rng, ...faction.cap) + (gives[skill] ?? 0), pilot[skill], 99);

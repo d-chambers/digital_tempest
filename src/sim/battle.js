@@ -12,7 +12,7 @@ export function offsetToAxial(column, row) {
  * options: { map, squads: [entry[], entry[]], seed, first, mission }
  * map: an id from content.maps, or a map object of the same shape.
  * entry: a loadout id, or { chassis, weapons, devices, pilot, structure, tag }.
- * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore }, `recon` { sites },
+ * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore, perHex: how much each ore hex holds }, `recon` { sites },
  * `base` destroy every building. Any of them can set `maxRounds`.
  */
 export function createBattle(content, options) {
@@ -26,7 +26,7 @@ export function createBattle(content, options) {
     for (let column = 0; column < columns; column++) {
       const { q, r } = offsetToAxial(column, row);
       hexes[key(q, r)] = { q, r, height: Number(map.heights[row][column]), terrain: chars[map.terrain[row][column]] };
-      if (map.ore?.some((at) => at.q === q && at.r === r)) hexes[key(q, r)].ore = true;
+      if (map.ore?.some((at) => at.q === q && at.r === r)) hexes[key(q, r)].ore = options.mission?.perHex ?? 999;
     }
   }
   const battle = {
@@ -203,10 +203,14 @@ function dig(content, battle) {
   const { rules } = content;
   if (mission.type === 'mine') {
     for (const unit of living(battle, 0)) {
-      if (unit.crouched || !hexAt(battle, unit).ore) continue;
-      const ore = rules.oreByHand + unit.stats.extract;
+      const hex = hexAt(battle, unit);
+      if (unit.crouched || !hex.ore) continue;
+      const ore = Math.min(hex.ore, rules.oreByHand + unit.stats.extract);
+      hex.ore -= ore;
+      // Drills are heard across the whole field.
+      battle.trails.push({ side: 1, q: unit.q, r: unit.r, loud: true });
       battle.ore += ore;
-      battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore });
+      battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore, gone: !hex.ore });
     }
     if (battle.ore >= mission.ore) finish(content, battle, 0);
   }
@@ -285,7 +289,8 @@ function giveBirth(content, battle, mother) {
   if (!place) return;
   mother.brood -= cost;
   const child = createUnit(content, rules.broodChild, `${'ab'[mother.side]}${battle.units.filter((unit) => unit.side === mother.side).length + 1}`, mother.side, place, mother.facing);
-  Object.assign(child, { born: true, reactor: 0, fresh: false });
+  // It is whole, so its power goes to the next birth until somebody decides otherwise.
+  Object.assign(child, { born: true, reactor: 0, fresh: false, brooding: true });
   battle.units.push(child);
   battle.events.push({ type: 'born', unit: child.id, by: mother.id });
 }
@@ -588,6 +593,8 @@ function lunge(content, battle, dead, killer) {
   const { rules } = content;
   for (const beast of living(battle, dead.side)) {
     if (beast.crouched || beast.lunged || distance(beast, dead) > rules.lungeRange) continue;
+    // A beast with its teeth in somebody else does not let go.
+    if (distance(beast, killer) > 1 && living(battle, killer.side).some((enemy) => distance(enemy, beast) === 1)) continue;
     beast.lunged = true;
     for (let i = 0; i < rules.lungeSteps && distance(beast, killer) > 1; i++) {
       const ahead = directionTo(beast, killer, beast.facing);

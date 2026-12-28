@@ -87,6 +87,7 @@ export function battleSetup(ctx, state, offer, machines) {
   let points = foePoints(ctx, state, offer);
   if (offer.type === 'survive') mission.rounds = goals.survive[offer.size];
   if (offer.type === 'mine') mission.ore = Math.round(goals.mine.orePerPoint * rank.points);
+  if (offer.type === 'mine') mission.perHex = Math.ceil(mission.ore * goals.mine.spread / goals.mine.hexes[offer.size]);
   const buildings = [];
   if (offer.type === 'base') {
     const types = Object.values(content.chassis).filter((type) => type.building && type.faction === offer.foe);

@@ -184,7 +184,8 @@ export const campaign = {
     // In a base the enemy has `share` of its usual points. Buildings use up `counts` of their cost; the rest is guards, never less than `least`.
     mostFoes: 9,
     survive: { small: 9, medium: 11, large: 12 },
-    mine: { orePerPoint: 0.7, hexes: { small: 10, medium: 14, large: 18 } },
+    // The ground holds `spread` times the ore that is asked for, shared out evenly over its hexes.
+    mine: { orePerPoint: 0.7, spread: 1.8, hexes: { small: 10, medium: 14, large: 18 } },
     recon: { small: 2, medium: 3, large: 4 },
     base: { buildings: { small: 1, medium: 2, large: 3 }, share: 0.85, counts: 1, least: 0.2, weapons: { caldian: ['laser', 'autocannon'], hive: ['acid', 'quills'], imperion: ['beam', 'needle'] } },
   },

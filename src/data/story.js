@@ -398,10 +398,10 @@ const contracts = {
 const goals = {
   destroy: 'Destroy every enemy.',
   seam: 'From round 4, you score 1 point at the start of each of your turns if you have an upright unit on the central seam and the enemy doesn’t. First to 8 wins.',
-  mine: 'Gather {ore} ore. Each of your units standing on an ore hex at the end of your turn gathers at least 10. Crouching or dormant units gather nothing.',
+  mine: 'Gather {ore} ore. Each of your units standing on an ore hex at the end of your turn gathers at least 10. Crouching or dormant units gather nothing. Each hex runs out after a while, and the enemy can hear you dig. You have 30 rounds.',
   survive: 'Survive through round {rounds}.',
   recon: 'Visit all {sites} marked hexes.',
-  base: 'Destroy every building.',
+  base: 'Destroy every building within 30 rounds.',
 };
 const risks = ['Low', 'Moderate', 'High'];
 
