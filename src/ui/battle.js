@@ -358,6 +358,7 @@ function refresh() {
   const idle = living(battle, ME).filter(untouched).length;
   $('turn').textContent = over ? outcome : `Round ${battle.round}, ${battle.active === ME ? `your turn${idle ? ` · ${idle} not used yet` : ''}` : 'enemy turn'}`;
   $('score').textContent = picture?.task ?? taskText();
+  $('score').title = battle.mission.type === 'seam' ? `From round ${content.rules.seamRound}, you score a point at the start of each of your turns if a standing unit of yours is on the green ground in the middle and no standing enemy is.` : '';
   $('leave').hidden = !over && !mayQuit;
   $('end').disabled = $('next').disabled = busy || battle.winner !== null;
   // An enemy that slips out of sight can no longer be inspected.
@@ -415,9 +416,13 @@ function refresh() {
         extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${more(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
         extra.push(button(unit.brooding ? 'Feeding the Knell' : 'Mending', () => command({ type: 'brood', unit: unit.id, on: !unit.brooding }), { title: 'Click to choose what spare power does next turn: heal this beast, or feed a nearby Knell so it can give birth.' }));
       }
-      if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery power. Fold before firing. Folding prevents reactions and skips the next shield recharge.` }));
-      if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine once per turn, normally for ${more(rules.relayCost)} extra power. The enemy’s return fire hits the machine that relays. Relay is automatic if you have no direct shot. Dotted lines show the links, which reach ${rules.linkRange} hexes.` }));
-      if (type.swaps && rules.swap) extra.push(button('Swap', () => { mode = 'swap'; refresh(); }, { on: mode === 'swap', off: !linked(content, battle, unit).some((other) => !swapProblem(content, battle, unit, other)), title: `Once per turn, trade places with a linked machine for ${rules.swapCost} battery power. Both can still fire.` }));
+      // Why these cannot be used now, or null.
+      const lacks = (cost) => (batteryLeft(content, battle, unit) < cost ? `Not now: it needs ${Math.round(cost)} battery power and ${Math.floor(batteryLeft(content, battle, unit))} is left.` : null);
+      const foldStop = unit.folded ? 'Already used this turn.' : unit.fired ? 'Not now: this machine has fired.' : lacks(rules.foldCost * unit.stats.foldCost);
+      const swapStop = unit.swapped ? 'Already used this turn.' : !linked(content, battle, unit).length ? 'Not now: no machine is linked to this one.' : lacks(rules.swapCost);
+      if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: Boolean(foldStop), title: `${foldStop ? `${foldStop}\n` : ''}Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery power. Fold before firing. Folding prevents reactions and skips the next shield recharge.` }));
+      if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine once per turn, normally for ${more(rules.relayCost)} extra power. The enemy’s return fire hits the machine that relays. If there is no direct shot even after turning, this happens by itself. Dotted lines show the links, which reach ${rules.linkRange} hexes.` }));
+      if (type.swaps && rules.swap) extra.push(button('Swap', () => { mode = 'swap'; refresh(); }, { on: mode === 'swap', off: Boolean(swapStop), title: `${swapStop ? `${swapStop}\n` : ''}Once per turn, trade places with a linked machine for ${rules.swapCost} battery power. Both can still fire.` }));
       extra.push(button(leaving?.id === unit.id ? 'Really retreat?' : 'Retreat', () => {
         if (leaving?.id !== unit.id) { leaving = { id: unit.id, since: Date.now() }; refresh(); } else if (Date.now() - leaving.since > 350) command({ type: 'retreat', unit: unit.id });
       }, { on: leaving?.id === unit.id, off: !canRetreat(battle, unit), title: 'Withdraw safely for the rest of this battle. Only possible while standing in the two columns at the left edge of the map.' }));
@@ -454,12 +459,14 @@ function explain() {
       const place = hover && places.get(`${hover.q},${hover.r}`);
       if (place && place.cost) {
         lines.push(`Move: ${Math.round(place.cost)} of ${Math.round(unit.reactor)} power, ending up facing ${DIRECTIONS[place.facing]}`);
+        const links = linked(content, battle, unit).length, there = linked(content, battle, { ...unit, q: place.q, r: place.r }).length;
+        if (links !== there) lines.push(there ? `It would be linked to ${there} ${there === 1 ? 'machine' : 'machines'} there, not ${links}.` : 'It would have no links there.');
         lines.push(...shotsFrom(unit, place));
       }
       else lines.push('Click a lit hex to move or click an enemy to inspect it.');
     } else if (mode === 'fold') lines.push(...(hover && !foldProblem(content, battle, unit, hover) ? shotsFrom(unit, { ...hover, facing: foldFacing, fold: true }) : []), `Click a lit hex to fold there facing ${DIRECTIONS[foldFacing]}. Use Q or E to change facing.`);
     else if (mode === 'forecast') lines.push('Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies.');
-    else if (mode === 'swap') lines.push('Click a marked machine to trade places with it.');
+    else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power. Each keeps facing the way it does now.` : 'Click a marked machine to trade places with it.');
     else if (mode === 'guard') lines.push('Click a hex to shift shields toward it.');
     else if (mode === 'lane') lines.push('Click a hex to cover that direction.');
     else if (target && target.side !== ME && canSee(target)) {
@@ -504,16 +511,19 @@ function whyNoShot(unit, weaponId, target) {
   const far = distance(unit, target), reach = rangeOf(content, weaponId, unit), { minRange = 0 } = content.weapons[weaponId];
   if (far > reach) return `Too far. It is ${far} hexes away and this weapon reaches ${reach}.`;
   if (far < minRange) return `Too close. This weapon needs at least ${minRange} hexes.`;
-  const turn = (directionTo(unit, target, unit.facing) - unit.facing + 6) % 6;
-  return turn > 1 && turn < 5 ? 'It is behind this machine. Turn with Q or E.' : 'The ground is in the way.';
+  if (!turnsToHit(unit, weaponId, target)) return 'The ground is in the way.';
+  return `It is behind this machine. Turn with Q or E${content.weapons[weaponId].relay && !unit.relayed && linked(content, battle, unit).length ? ', or choose Relay to fire through a linked machine' : ''}.`;
 }
 
 const canSee = (unit) => unit.side === ME || visibleEnemies(content, battle, ME).includes(unit);
 
-/** A linked machine to fire through when there is no shot from the unit itself. */
+/** Whether the unit could hit the target itself, if need be by turning first. */
+const turnsToHit = (unit, weaponId, target, on = battle) => [0, 1, 2, 3, 4, 5].some((facing) => hitChance(content, on, weaponId, { ...unit, facing }, target) !== null);
+
+/** A linked machine to fire through when the unit cannot hit the target itself. */
 function relayFor(unit, index, target, on = battle) {
   const slot = unit.weapons[index];
-  if (!content.weapons[slot.id].relay || unit.relayed || !content.rules.relay || (!relaying && hitChance(content, on, slot.id, unit, target) !== null)) return null;
+  if (!content.weapons[slot.id].relay || unit.relayed || !content.rules.relay || (!relaying && turnsToHit(unit, slot.id, target, on))) return null;
   return linked(content, on, unit).filter((other) => hitChance(content, on, slot.id, other, target) !== null)
     .sort((a, b) => hitChance(content, on, slot.id, b, target) - hitChance(content, on, slot.id, a, target))[0] ?? null;
 }
@@ -650,9 +660,9 @@ function drawLabels() {
   const unit = unitById(battle, selected);
   const at = unit?.alive && view.where(unit.id);
   if (at && unit.side === ME) {
-    ctx.lineWidth = 2;
-    ctx.setLineDash([3, 5]);
-    ctx.strokeStyle = '#8fdcffb0';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = '#8fdcff';
     for (const other of linked(content, battle, unit)) {
       const to = view.where(other.id);
       if (!to) continue;
@@ -662,6 +672,20 @@ function drawLabels() {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    // The way a relayed shot would go.
+    const target = typeof mode === 'number' && hover && unitAt(battle, hover);
+    const via = target && target.side !== ME && canSee(target) ? relayFor(unit, mode, target) : null;
+    if (via) {
+      const [through, to] = [view.where(via.id), view.where(target.id)];
+      if (through && to) {
+        ctx.strokeStyle = '#ffd24a';
+        ctx.beginPath();
+        ctx.moveTo(at.x, at.y);
+        ctx.lineTo(through.x, through.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      }
+    }
   }
   // A dot over every machine that has done nothing yet.
   if (!busy && battle.winner === null) for (const other of living(battle, ME).filter((each) => each.id !== selected && untouched(each))) {
