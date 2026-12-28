@@ -208,7 +208,7 @@ export const content = {
     // The seam in the middle of the map: hold it alone at the start of your turn for a point.
     seamRound: 4, seamRange: 2, seamWin: 8,
     // Caldian
-    redline: true, redlineDebt: 0.5, redlineForce: 1.5, lane: true, laneCost: 10, laneForce: 1.35, call: true, callRange: 3,
+    redline: true, redlineDebt: 0.5, redlineForce: 1.5, lane: true, laneCost: 10, laneForce: 1.45, call: true, callRange: 3,
     // The Hiveswarm
     mend: true, mendRate: 0.5, mendMax: 40, hide: true, hideShare: 0.6, dormant: true, dormantSeen: 2, ambush: 1.5, sleepMends: 2, lungeBites: true, lunge: true, lungeRange: 3, lungeSteps: 2,
     brood: true, broodCost: 150, broodRange: 4, broodChild: 'rasp', sideLimit: 10,

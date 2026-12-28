@@ -15,8 +15,8 @@ export const HABITS = {
   spender: { reserve: 0, minHit: 0, wary: 0.5, hold: 0 },
   keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5, hold: 0 },
   // Like the judge, but takes badly hurt machines home. For whoever has to pay for them.
-  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 45, hold: 6, fleesAt: 0.35 },
-  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 45, hold: 6 },
+  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 0, hold: 6, fleesAt: 0.35 },
+  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3, loan: 0, hold: 6 },
 };
 
 const SHIELD_VALUE = 0.4;
@@ -304,7 +304,7 @@ function bestShot(content, battle, unit, enemies, habit) {
   return best;
 }
 
-/** A borrowed extra shot, when it is worth more than half of next turn's reactor and the reactions it gives up. */
+/** A borrowed extra shot, when it is worth more than the reactions it gives up. */
 function overtime(content, battle, unit, enemies, habit) {
   let best = null;
   unit.weapons.forEach((slot, index) => {
