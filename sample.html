@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Digital Tempest: machine sample</title>
+<style>
+  body { margin: 0; background: #050608; color: #b9c4cc; font: 13px/1.2 ui-monospace, monospace; overflow: hidden; height: 100vh; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 177.78vh); height: auto; }
+  nav { position: fixed; left: 16px; bottom: 16px; display: grid; gap: 6px; padding: 10px 12px; background: #0c1015e0; border: 1px solid #2b353f; border-radius: 3px; }
+  nav div { display: flex; gap: 4px; align-items: center; }
+  nav span { width: 74px; color: #6f7f8c; }
+  button { font: inherit; color: #d6dde2; background: #1a222a; border: 1px solid #34414d; border-radius: 2px; padding: 5px 9px; cursor: pointer; }
+  button:hover { background: #26323d; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.on { border-color: #e0792a; color: #ffb573; }
+  #status { position: fixed; right: 16px; bottom: 16px; color: #6f7f8c; }
+  .still nav, .still #status { display: none; }
+</style>
+<canvas></canvas>
+<nav>
+  <div id="who"><span>Machine</span></div>
+  <div id="facing"><span>Facing</span></div>
+  <div><span>Move</span><button id="walk">Walk</button><button id="left">Turret left</button><button id="right">Turret right</button></div>
+  <div><span>Act</span><button id="fire">Attack</button><button id="sleep">Lie dormant</button></div>
+  <div id="hit"><span>Hit from</span></div>
+  <div><span>View</span><button id="close">Close view</button></div>
+</nav>
+<div id="status"></div>
+<script type="module" src="src/art/sample.js"></script>
+</html>
