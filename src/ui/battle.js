@@ -254,6 +254,7 @@ function drain() {
       if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
     } else if (event.type === 'destroyed' && isKnown(event.unit)) {
       say(`${label(event.unit)} destroyed`, '#ffb347');
+      if (battle.mission.relief && !living(battle, 1 - ME).length) say(`No enemies are left on the field for now. Their reinforcements arrive in round ${battle.mission.relief.round}.`, '#ffb347');
       const lost = unitById(battle, event.unit);
       if (lost.side !== ME) speak(unitById(battle, event.by), 'kill');
       else if (barksOf(lost)) speak(lost, 'death');
@@ -425,7 +426,7 @@ function refresh() {
   const idle = living(battle, ME).filter(untouched).length, dormant = living(battle, ME).filter((unit) => unit.crouched && unit.faction === 'hive').length;
   $('turn').textContent = over ? outcome : `Round ${battle.round}, ${battle.active === ME ? `your turn${idle ? ` · ${idle} not used yet` : ''}${dormant ? ` · ${dormant} dormant` : ''}` : 'enemy turn'}`;
   $('score').textContent = picture?.task ?? taskText();
-  $('score').title = battle.mission.type === 'seam' ? SEAM : '';
+  $('score').title = [battle.mission.type === 'seam' ? SEAM : '', battle.mission.relief ? 'You can also win by destroying every enemy, but only once the reinforcements have arrived.' : ''].filter(Boolean).join('\n');
   $('leave').hidden = !over && !mayQuit;
   $('end').disabled = $('next').disabled = busy || battle.winner !== null;
   // An enemy that slips out of sight can no longer be inspected.

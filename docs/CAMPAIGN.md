@@ -11,6 +11,8 @@ Code is in `src/campaign/` and never touches the page. Numbers are in `src/data/
 3. **Battle.** Squads are limited by rank, in points and in machines.
 4. **Return.** Pay, a bounty for each enemy destroyed (a failed mission pays only for harm done), wounds, experience and graves. Then the months pass: bills, healing, age.
 
+**Idle money.** Each time a mission is signed or a month waited out, half of whatever lies above 3.2 marks for each point of the rank's limit is lost, before the new pay comes in. The Concern taxes it, biomass rots, energy leaks. It only touches a company that does well, which would otherwise pile up money with nothing to decide; one that struggles never gets that far. The base says how much is about to go.
+
 Damage carries over. A destroyed machine is sometimes dragged home as a wreck, and its pilot sometimes gets out. Otherwise both are gone for good.
 
 ## Differences between the factions
@@ -26,7 +28,7 @@ Damage carries over. A destroyed machine is sometimes dragged home as a wreck, a
 
 ## Missions
 
-Six kinds: destroy the enemy, hold the middle, gather ore, last a number of rounds, reach marked places, destroy a base. In a base, buildings use up part of the enemy's points.
+Six kinds: destroy the enemy, hold the middle, gather ore, last a number of rounds, reach marked places, destroy a base. In a base, buildings use up part of the enemy's points. In the others, except for destroying, reinforcements make up part of them (`goals.relief`): the first enemies are 60% to 75% of the usual strength and 35% to 55% more come later. When the later part would not buy a machine, everybody is there from the start.
 
 Twelve authored missions in three acts open one at a time as rank rises. A lost one can be tried again on other ground. Contracts fill the time between, at three risks. One of the lowest risk is always on offer, and its enemy shrinks with a weakened company, so that recovery is possible. At the lowest rank the player always moves first.
 

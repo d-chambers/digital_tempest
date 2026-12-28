@@ -109,9 +109,11 @@ Run `node tools/balance.js 16 habits` to check.
 
 Side 0 has the task. Time running out counts as failure for ore, scouting and raids, and as success for holding out.
 
-- **Seam:** hold the middle, as above.
+- **Seam:** hold the middle, as above, but four points win on a small map and five on a larger one.
 - **Destroy:** leave nothing standing.
 - **Survive:** last a number of rounds.
 - **Mine:** end your turns upright on ore hexes. An extractor gathers two and a half times as fast as bare hands. Each hex holds only so much, all of them together 1.8 times what is asked, so the miners have to move on. No turn brings up more than a fifth of what is asked, however many dig. The enemy hears digging and comes to it.
 - **Recon:** set foot on every marked site.
 - **Base:** destroy every building. Winning needs nothing else. Buildings are on everybody's map from the start.
+
+**Reinforcements.** In seam, survive, mine and recon missions part of the enemy comes later. It walks on from its own edge at the start of the enemy's turn in a round the player knows from the start, between the 5th and the 8th. Killing everybody else before that does not win. This makes the goal the quicker way: whoever reaches it in time never has to fight the rest, and whoever stays to fight earns more bounties and wrecks. Destroy and base missions have none.

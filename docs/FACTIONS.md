@@ -23,9 +23,9 @@ The ore is the Hiveswarm asleep. Caldian burns it in every reactor and grows its
 Ugly, rented and insured. Everything has a serial number, including the crew. Machines are named for work. The ledger has become scripture: debt is sin, interest is prayed over, and every hull carries tally marks and votive lamps.
 
 - **Battery.** Unused reactor power is stored for firing, never for movement.
-- **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits 35% harder. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
+- **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits 50% harder. In return it cannot react or cover a lane until its next turn, and its reactor then gives half as much. It cannot redline again until that is repaid. So a frame either presses the attack or guards the ground.
 - **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit 35% harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
-- **Call in the debt.** Once per battle a Foreman lets every frame within three hexes reload each weapon it has emptied, with all its shots. They cost no power and hit 35% harder. A frame that fires any of them pays with half its reactor next turn, once, however many it fires. A frame that had already redlined owes for both.
+- **Call in the debt.** Once per battle a Foreman lets every frame within three hexes reload each weapon it has emptied, with all its shots. They cost no power and hit 50% harder. A frame that fires any of them pays as for a redline, once, however many it fires: no reactions, then half its reactor. A frame that had already redlined owes for both.
 - **Pilots: proxies.** Grown, short-lived, numbered. Each has a job title and one petty clause it cares about ("owed eleven minutes' leave"), and its replacement inherits the claim.
 
 *Look:* boxes on two legs. Top-heavy blocks, mismatched arms, chipped orange and bone paint, small warm lamps. Stomps, settles, recoils.
@@ -53,7 +53,7 @@ It was built to keep everyone safe and on schedule. It still is. Machines are na
 - **Relay.** Once a turn a machine may fire through a linked one, for a quarter more power.
 - **Swap.** Once a turn a Cirrus trades places with a machine it is linked to, for 30 battery power. Both can still act.
 - **Fold.** Vanish and reappear up to five hexes away on ground your side can see, for battery power. Not after firing or forecasting, and no reactions or regeneration until next turn.
-- **Forecast.** Mark a hex. At your next turn everything within one hex is struck, friend or foe. Both sides see the mark.
+- **Forecast.** Mark a hex. At your next turn everything within one hex is struck, friend or foe. Both sides see the mark, but until it strikes, every hex left on foot under it costs three times the power. So the enemy pays either way: with its hull, or with power it wanted for something else. Folding out costs nothing extra.
 - **Pilots: echoes.** Every machine runs a copy of one mind and speaks only in forecasts. When one dies, the others keep part of what it knew.
 
 *Look:* a tall thing that never touches the ground. A slim mast under a flat canopy with trailing vanes, white ceramic and black glass, one cold strip of light.
