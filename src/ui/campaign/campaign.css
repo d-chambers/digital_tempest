@@ -29,6 +29,7 @@ svg.mark { stroke: var(--glow); fill: none; stroke-width: 2; filter: drop-shadow
 .top { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
 .dials { display: flex; gap: 22px; } .dials div { text-align: right; } .dials span { display: block; } .dials .read { font-size: 22px; line-height: 1.2; }
 nav { display: flex; gap: 4px; border-bottom: 1px solid var(--edge); }
+button.on { border-color: var(--glow, #ffb347); color: var(--glow, #ffb347); }
 nav button { border-radius: 3px 3px 0 0; border-bottom: 0; } nav button.on { color: var(--glow); border-color: var(--glow); }
 .split { display: grid; grid-template-columns: 390px 1fr; gap: 16px; align-items: start; }
 .item { display: grid; gap: 4px; width: 100%; text-align: left; padding: 10px 12px; }
@@ -50,3 +51,4 @@ table { border-collapse: collapse; width: 100%; } td, th { text-align: left; pad
 button.ask { border-color: var(--bad); color: #ffb3a4; background: #2a1512; } .stack.tight { gap: 3px; } tr.total > * { border-top: 1px solid #55565a; border-bottom: 0; } td.num:last-child { padding-right: 0; }
 label.fit { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
 @media (max-width: 900px) { .sides, .split { grid-template-columns: 1fr; } .top { grid-template-columns: 1fr; } .cards .card.named { grid-column: 1 / -1; } .card.named { grid-template-columns: minmax(90px, 220px) 1fr; } .side { grid-template-rows: 80px auto; } h1 { font-size: 32px; } }
+.grave { border-left: 2px solid var(--bad); padding: 2px 0 2px 12px; display: grid; gap: 2px; } .grave p { margin: 0; }

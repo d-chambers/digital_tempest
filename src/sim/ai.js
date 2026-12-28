@@ -277,7 +277,8 @@ function bestShot(content, battle, unit, enemies, habit) {
         const hit = hitChance(content, battle, slot.id, from, enemy);
         if (hit === null || hit < habit.minHit) continue;
         let worth = shotValue(content, unit, enemy, slot.id, hit, from) * forceOf(content, battle, unit, slot, enemy);
-        if (content.rules.discharge && enemy.shields.length === 1 && enemy.shields[0] > 0 && distance(from, enemy) === 1) worth -= content.rules.dischargeDamage * 0.7;
+        // Biting an open Eye hurts, but standing beside one and doing nothing is worse.
+        if (content.rules.discharge && content.weapons[slot.id].bite && enemy.shields.length === 1 && enemy.shields[0] > 0) worth -= content.rules.dischargeDamage * 0.3;
         if (worth <= 0) continue;
         const value = worth / (cost + 5);
         if (!best || value > best.value) best = { index, target: enemy.id, via: via?.id, value, worth, cost, hit };

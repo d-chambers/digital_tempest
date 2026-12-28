@@ -137,8 +137,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const old = stored();
     show(h('main', { class: 'page title' },
       h('header', {}, h('h1', {}, story.title), h('p', { class: 'dim' }, 'The ore is alive, and the mines are waking it up. Choose a side.')),
-      old && (old.status === 'active' || old.report) ? h('div', { class: 'plate row apart' },
-        h('span', {}, `Saved campaign · ${story.factions[old.faction].name}, month ${old.month}, ${story.factions[old.faction].ranks[old.rank]}`),
+      old ? h('div', { class: 'plate row apart' },
+        h('span', {}, `Saved campaign · ${story.factions[old.faction].name}, month ${old.month}, ${story.factions[old.faction].ranks[old.rank]}${old.difficulty ? `, ${rules.difficulties[old.difficulty].name.toLowerCase()}` : ''}${old.status === 'active' ? '' : `, ${old.status}`}`),
         h('button', { class: 'main', onclick: () => { state = old; if (state.report) debrief(state.report); else if (state.pending) fight(pendingSetup(ctx, state)); else base(); } }, 'Continue')) : null,
       h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Difficulty of a new campaign'), Object.entries(rules.difficulties).map(([id, { name, text }]) => h('button', { class: id === difficulty ? 'on' : null, title: text, onclick: () => { difficulty = id; title(); } }, name)),
         h('span', { class: 'dim small' }, rules.difficulties[difficulty].text)),
@@ -209,21 +209,20 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
           h('span', { class: 'row apart' }, h('b', {}, wordsFor(each).title), h('span', { class: 'read' }, number(each.pay))),
           h('span', { class: 'small dim' }, each.story ? `${story.acts[chapter.act].title}, ${each.months} mo.` : `${story.risks[each.risk]} risk, ${each.months} mo., expires in ${each.until - state.month} mo.`))),
         chapter && !state.offers.some((each) => each.story) ? h('p', { class: 'dim small' }, `The next story mission unlocks when you reach ${words().ranks[chapter.rank]}. Win contracts to earn merit.`) : null,
-        h('button', { onclick: () => { const { months } = act({ type: 'wait' }); if (months) monthNotice(months); } }, words().wait)),
+        h('button', { onclick: () => { const { months } = act({ type: 'wait' }); if (months?.reprieve && state.status === 'active') relief(); else if (months) monthNotice(months); } }, words().wait)),
       h('article', { class: 'plate stack' },
         h('div', {}, h('h2', {}, about.title), h('div', { class: 'dim' }, about.place)),
         h('div', { class: 'speech serif' }, paragraphs(about.lines)),
         h('table', {},
-          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${foePoints(ctx, state, offer)} points`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}.`], ...(eats ? [['Wrecks', `Up to ${number(foePoints(ctx, state, offer) * eats.fresh)} ${words().money} if beasts eat them during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
+          [['Goal', goalText(offer)], ['Against', `${story.factions[offer.foe].name}, about ${foePoints(ctx, state, offer)} points`], ['You send', squad.length ? `${squad.length} ${squad.length === 1 ? words().machine : words().machines}, about ${strength} points after damage. You may send up to ${unitLimit(ctx, state)}.` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money} and ${offer.merit} merit. Takes ${offer.months} ${offer.months === 1 ? 'month' : 'months'}. If you fail, you are still paid up to ${number(offer.pay * rules.contracts.lostShare)} for the enemies you destroy.`], ...(eats ? [['Wrecks', `Up to ${number(foePoints(ctx, state, offer) * eats.fresh)} ${words().money} if beasts eat them during the battle. Those left over bring less than half as much, and only if you win.`]] : [])]
             .map(([name, value]) => h('tr', {}, h('th', {}, name), h('td', {}, value)))),
         h('div', { class: 'row' }, h('button', { class: 'main', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null)));
   }
 
-  function monthNotice({ costs, unpaid, retired, reprieve }) {
+  function monthNotice({ costs, unpaid, retired }) {
     const parts = [`${words().bills}: ${number(costs)} ${words().money}.`];
     if (unpaid) parts.push(`You couldn’t pay for everything, so your ${words().pilots} lost nerve.`);
     if (retired.length) parts.push(`${retired.join(', ')}: ${words().retired}`);
-    if (reprieve) parts.push('You couldn’t field a squad, so you’ve been given a small one.');
     notice(parts.join(' '));
   }
 
@@ -251,6 +250,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     if (words().growth && !credits && gear.devices.length < machine.devices.length) return 'its growth is lost';
     if (!credits) return 'free';
     return credits > 0 ? `${number(credits)}` : `returns ${number(-credits)}`;
+  }
+
+  /** Mends as much as there is money for, and says how much that is. */
+  function repairButton(machine) {
+    const price = repairPrice(ctx, state, machine), paid = Math.min(state.credits, price);
+    const to = Math.floor(100 * (machine.structure + (1 - machine.structure) * paid / price));
+    return h('button', { disabled: paid < 1, onclick: () => act({ type: 'repair', machine: machine.id }) }, `${words().growth ? 'Heal' : 'Repair'}${paid < price ? ` to ${to}%` : ''} (${number(paid)})`);
   }
 
   function fitting(machine) {
@@ -281,7 +287,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       h('div', { class: 'row apart' }, h('div', {}, h('h2', {}, `${type.name} ${machine.number}`), h('span', { class: 'dim small' }, `${pointsOf(ctx, machine)} points, ${count(machine.missions, 'mission')}, ${count(machine.kills, 'kill')}${words().growth ? `, ${machine.growth} ${words().growth}` : ''}`)),
         h('div', { class: 'row' },
           h('button', { class: going ? null : 'main', onclick: () => act({ type: 'choose', machine: machine.id, on: !going }) }, going ? 'Leave behind' : 'Send on the mission'),
-          machine.structure < 1 ? h('button', { onclick: () => act({ type: 'repair', machine: machine.id }) }, `${words().growth ? 'Heal' : 'Repair'} (${number(Math.min(state.credits, repairPrice(ctx, state, machine)))})`) : null,
+          machine.structure < 1 ? repairButton(machine) : null,
           sure({}, `${words().growth ? 'Eat it' : 'Sell'} (${number(sellPrice(ctx, state, machine))})`, `${words().growth ? 'Eat' : 'Sell'} ${type.name} ${machine.number}?`, () => act({ type: 'sell', machine: machine.id })))),
       bar(machine.structure), h('span', { class: 'small dim' }, `${Math.round(machine.structure * 100)}% ${words().growth ? 'body' : 'hull'} remaining`),
       h('div', { class: 'cards' }, STATS.filter(([id]) => stats[id]).map(([id, ...labels]) => h('div', { class: 'card' }, h('span', { class: 'dim small' }, labels[0][state.faction] ?? labels.at(-1)), h('span', { class: 'read' }, number(stats[id]))))),
@@ -323,7 +329,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   function records() {
     const causes = { battle: 'Lost in battle', age: words().retired, left: 'Let go' };
-    return h('div', { class: 'plate stack' }, h('p', {}, `${state.won} missions won and ${state.lost} lost.`), h('h3', {}, `Former ${words().pilots}`),
+    return h('div', { class: 'plate stack' }, h('p', {}, `${count(state.won, 'mission')} won and ${state.lost} lost.`), h('h3', {}, `Former ${words().pilots}`),
       state.fallen.length ? h('table', {}, h('tr', {}, ['Month', 'Name', 'Missions', 'Kills', ''].map((label) => h('th', {}, label))),
         [...state.fallen].reverse().map((each) => h('tr', {}, h('td', {}, String(each.month)), h('td', { class: each.named ? 'read' : null }, each.name), h('td', {}, String(each.missions)), h('td', {}, String(each.kills)), h('td', { class: 'dim small' }, causes[each.cause])))) : h('p', { class: 'dim' }, 'Nobody yet.'));
   }
@@ -363,29 +369,39 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const { offer, won } = report;
     const lines = offer.story ? story.missions[offer.id][state.faction][won ? 'won' : 'lost'] : [];
     const fates = { home: 'Home', rescued: 'Pulled out alive', dead: 'Dead' };
+    const why = { gone: 'You had nobody left on the field.', seam: `The enemy held the seam long enough to score ${content.rules.seamWin} points.`, time: 'Time ran out before the task was done.' };
+    const dead = report.machines.filter((line) => line.fate === 'dead');
     const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Wrecks eaten in battle', report.eaten], ['Scraps eaten afterwards', report.scraps], ['Scavenger bonus', report.bonus], [words().bills, -(report.months?.costs ?? 0)], ['Fresh start', report.months?.granted]].filter(([, value]) => value);
     const total = money.reduce((all, [, value]) => all + value, 0);
     const next = rules.ranks[state.rank + 1];
     const joined = report.joined && story.named[report.joined];
     page(`${wordsFor(offer).title}: ${won ? 'done' : 'failed'}`, words().voice, lines,
+      report.cause ? h('p', { class: 'bad' }, why[report.cause]) : null,
       h('table', {}, h('tr', {}, ['', capital(words().pilot), '', 'Kills', words().growth ? 'Body' : 'Hull'].map((label) => h('th', {}, label))), report.machines.map((line) => h('tr', {}, h('td', {}, `${typeName(line.chassis)} ${line.number}`), h('td', { class: line.named ? 'read' : null }, line.pilot),
-        h('td', { class: line.fate === 'dead' ? 'bad' : null }, fates[line.fate]), h('td', {}, String(line.kills)), h('td', {}, line.fate !== 'home' && !line.wreck ? 'Wreck left behind' : line.wreck ? 'Dragged home' : `${Math.round(line.after * 100)}%`)))),
-      report.machines.filter((line) => line.named && line.fate === 'dead').map((line) => h('div', { class: 'last' }, portrait(line.named, state.faction), h('p', { class: 'serif' }, `${line.pilot}: “${story.named[line.named].barks.death}”`))),
+        h('td', { class: line.fate === 'dead' ? 'bad' : null }, line.left ? 'Retreated' : fates[line.fate]), h('td', {}, String(line.kills)), h('td', {}, line.fate !== 'home' && !line.wreck ? 'Wreck left behind' : line.wreck ? 'Dragged home' : `${Math.round(line.after * 100)}%`)))),
+      dead.filter((line) => !line.named).map((line) => h('div', { class: 'grave' }, h('b', {}, line.pilot), h('span', { class: 'dim small' }, line.job), h('p', { class: 'serif' }, line.saying))),
+      dead.filter((line) => line.named).map((line) => h('div', { class: 'last' }, portrait(line.named, state.faction), h('p', { class: 'serif' }, `${line.pilot}: “${story.named[line.named].barks.death}”`))),
       h('table', {}, money.map(([label, value]) => h('tr', {}, h('th', {}, label), h('td', { class: `num ${value < 0 ? 'bad' : 'read'}` }, number(value)))),
         h('tr', { class: 'total' }, h('th', {}, `${capital(words().money)} now ${number(state.credits)}`), h('td', { class: `num ${total < 0 ? 'bad' : 'read'}` }, `${total < 0 ? '' : '+'}${number(total)}`))),
       won ? h('p', { class: 'dim' }, `You earned ${offer.merit} merit.${next && report.promoted === null ? ` ${next.merit - state.merit} more to reach ${words().ranks[state.rank + 1]}.` : ''}`) : null,
       report.months?.unpaid ? h('p', { class: 'bad' }, `You couldn’t pay for everything, so your ${words().pilots} lost nerve.`) : null,
       report.months?.retired.length ? h('p', {}, `${report.months.retired.join(', ')}. ${words().retired}`) : null,
-      report.months?.reprieve ? h('p', { class: 'bad' }, `You couldn’t field a squad, so you’ve been given a small one. ${state.reprieves ? 'You can get one more replacement squad.' : 'This is your last replacement squad.'}`) : null,
       report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. Check for new ${words().machines}, ${words().gear.toLowerCase()}.`) : null,
       joined ? h('div', { class: 'card named' }, portrait(report.joined, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
-      h('button', { class: 'main', onclick: () => { delete state.report; store(); base(); } }, state.status === 'active' ? 'Return' : 'Go on'));
+      h('button', { class: 'main', onclick: () => { delete state.report; store(); if (report.months?.reprieve && state.status === 'active') relief(); else base(); } }, state.status === 'active' ? 'Return' : 'Go on'));
+  }
+
+  /** The company had nothing left to send, and starts over with what it is given. */
+  function relief() {
+    page('A new squad', null, [`You had nothing left to send. You have been given ${count(state.machines.length, words().machine)} and ${number(rules.reprieveCredits)} ${words().money} to start again.`,
+      state.reprieves ? 'This can happen once more. After that, a company with nothing left is finished.' : 'This was the last time. If you have nothing left to send again, the campaign is lost.'],
+    h('button', { class: 'main', onclick: base }, 'Go on'));
   }
 
   function ending() {
     const won = state.status === 'won';
     page(won ? 'Campaign won' : 'Campaign lost', words().voice, words().ending[won ? 'won' : 'lost'],
-      h('p', { class: 'dim' }, `${state.month} months, ${state.won} missions won, ${state.lost} lost, ${state.fallen.filter((each) => each.cause === 'battle').length} dead in battle.`),
+      h('p', { class: 'dim' }, `${count(state.month, 'month')}, ${count(state.won, 'mission')} won, ${state.lost} lost, ${state.fallen.filter((each) => each.cause === 'battle').length} dead in battle.`),
       h('button', { class: 'main', onclick: title }, 'Begin again'));
   }
 

@@ -341,6 +341,13 @@ function shields(weights) {
   command({ type: 'shields', unit: selected, weights });
 }
 
+/** What the battle cost, for the banner at its end. */
+function toll() {
+  const all = battle.units.filter((unit) => unit.side === ME), noun = all[0].faction === 'hive' ? 'beast' : 'machine';
+  const parts = [['still standing', all.filter((unit) => unit.alive)], ['retreated', all.filter((unit) => unit.left)], ['destroyed', all.filter((unit) => !unit.alive && !unit.left)]].filter(([, units]) => units.length);
+  return parts.map(([what, { length }], i) => (i ? `${length} ${what}` : `${length} ${noun}${length === 1 ? '' : 's'} ${what}`)).join(', ') + '.';
+}
+
 /** Who stands on the seam, as far as the player can tell. */
 function seamText() {
   const [mine, theirs] = [living(battle, ME), visibleEnemies(content, battle, ME)].map((units) => units.some((unit) => !unit.crouched && distance(unit, battle.seam) <= content.rules.seamRange));
@@ -371,7 +378,8 @@ function refresh() {
   if (over && $('result').hidden) {
     const [heading, text, button] = $('result').children;
     heading.textContent = outcome;
-    text.textContent = `${battle.round} ${battle.round === 1 ? 'round' : 'rounds'}. ${living(battle, ME).length || 'None'} of your ${battle.units.find((unit) => unit.side === ME).faction === 'hive' ? 'beasts' : 'machines'} still ${battle.units.some((unit) => unit.side === ME && unit.left) ? 'on the field' : 'standing'}.`;
+    const rounds = Math.min(battle.round, battle.mission.rounds ?? Infinity);
+    text.textContent = `${rounds} ${rounds === 1 ? 'round' : 'rounds'}. ${toll()}`;
     button.textContent = $('leave').textContent;
     button.onclick = $('leave').onclick;
     $('result').hidden = false;
@@ -449,7 +457,7 @@ function refresh() {
       if (type.swaps && rules.swap) extra.push(button('Swap', () => { mode = 'swap'; refresh(); }, { on: mode === 'swap', off: Boolean(swapStop), title: `${swapStop ? `${swapStop}\n` : ''}Once per turn, trade places with a linked machine for ${rules.swapCost} battery power. Both can still fire.` }));
       extra.push(button(leaving?.id === unit.id ? 'Really retreat?' : 'Retreat', () => {
         if (leaving?.id !== unit.id) { leaving = { id: unit.id, since: Date.now() }; refresh(); } else if (Date.now() - leaving.since > 350) command({ type: 'retreat', unit: unit.id });
-      }, { on: leaving?.id === unit.id, off: !canRetreat(battle, unit), title: 'Withdraw safely for the rest of this battle. Only possible while standing in the two columns at the left edge of the map.' }));
+      }, { on: leaving?.id === unit.id, off: !canRetreat(battle, unit), title: 'The machine and its pilot get away safely and take no further part in this battle. The others can still win it. Only possible while standing in the two columns at the left edge of the map.' }));
       if (ready(unit).length > 1) weapons.push(button('Fire all (F)', () => { mode = 'all'; refresh(); }, { on: mode === 'all', title: 'Click an enemy to fire every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed.' }));
       const holds = unit.weapons.every((slot) => !slot.react);
       const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'is enabled for' : 'is disabled for'} reactions` })]));

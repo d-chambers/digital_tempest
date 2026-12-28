@@ -206,6 +206,7 @@ test('the dead stay dead, and a proxy’s claim passes on', () => {
   }
   const [dead] = state.fallen;
   assert.ok(dead);
+  assert.ok(dead.missions >= 1, 'the last mission counts');
   assert.ok(!state.pilots.some((pilot) => pilot.name === dead.name));
   state.credits = 9999;
   const { id } = state.recruits.at(-1);

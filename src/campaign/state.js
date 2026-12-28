@@ -216,6 +216,8 @@ export function settle(ctx, state, battle) {
   if (!offer || battle.winner === null) throw new Error('No finished battle to settle');
   const won = battle.winner === 0;
   const report = { offer: { ...offer }, chapter: state.chapter, won, rounds: battle.round, machines: [], joined: null, promoted: null, ended: null };
+  // Why a mission failed.
+  if (!won) report.cause = !battle.units.some((unit) => unit.side === 0 && unit.alive) ? 'gone' : battle.score[1] >= ctx.content.rules.seamWin ? 'seam' : 'time';
   const crew = battle.units.filter((unit) => unit.side === 0 && unit.tag).map((unit) => {
     const machine = state.machines.find((each) => each.id === unit.tag);
     return { unit, machine, pilot: state.pilots.find((each) => each.id === machine.pilot) };
@@ -265,7 +267,7 @@ export function settle(ctx, state, battle) {
 function comeHome(ctx, state, { unit, machine, pilot }, won) {
   const { growth, contracts, pilots } = ctx.rules;
   const { kills } = unit;
-  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, named: pilot.named, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
+  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, named: pilot.named, job: pilot.job, saying: pilot.saying, left: unit.left, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
   if (unit.alive || unit.left) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
@@ -282,13 +284,18 @@ function comeHome(ctx, state, { unit, machine, pilot }, won) {
   }
   const outcome = won ? 'won' : 'lost';
   line.wreck = chance(state.rng, contracts.wrecks[outcome] * 100);
-  if (line.wreck) machine.structure = line.after = Math.min(machine.structure, contracts.wrecks.structure);
-  else state.machines = state.machines.filter((each) => each !== machine);
+  if (line.wreck) {
+    machine.structure = line.after = Math.min(machine.structure, contracts.wrecks.structure);
+    machine.missions += 1;
+    machine.kills += kills;
+  } else state.machines = state.machines.filter((each) => each !== machine);
   if (chance(state.rng, (pilots.rescue[outcome] + (traitOf(ctx, pilot).rescue ?? 0) + (pilot.named ? pilots.namedRescue : 0)) * 100)) {
     line.fate = 'rescued';
     learn(ctx, state, pilot, { won, kills, structure: 0 });
   } else {
     line.fate = 'dead';
+    pilot.missions += 1;
+    pilot.kills += kills;
     bury(ctx, state, pilot, 'battle');
   }
   return line;
