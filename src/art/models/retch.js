@@ -1,38 +1,28 @@
-// The Retch: the Hiveswarm's middle beast. A lopsided dome of plates, one upright mouth, and somebody's
-// gun barrel sticking out of its back.
+// The Retch: a beetle with a throat full of bile. Its wing cases have split over what has grown under them, and
+// somebody's gun barrel sticks out of its back.
 import { beast, pairs } from '../kits/beast.js';
 
 export const retch = beast({
-  id: 'retch',
-  // Laid by hand like roof tiles: each leans back over the one behind.
-  slabs: [
-    { at: [1.12, 3.19, 1.66], n: [0.305, 0.753, 0.584], size: 0.95, thick: 0.16, off: 0.00 },
-    { at: [-1.44, 3.17, 1.84], n: [-0.263, 0.743, 0.616], size: 1.03, thick: 0.18, off: 0.02 },
-    { at: [2.20, 2.53, 1.27], n: [0.624, 0.522, 0.582], size: 0.90, thick: 0.14, off: -0.02 },
-    { at: [-2.63, 2.53, 1.40], n: [-0.603, 0.516, 0.608], size: 0.99, thick: 0.16, off: 0.00 },
-    { at: [0.10, 3.81, 0.35], n: [0.072, 0.951, 0.302], size: 1.12, thick: 0.20, off: 0.05 },
-    { at: [1.83, 3.26, 0.00], n: [0.487, 0.829, 0.274], size: 0.99, thick: 0.16, off: 0.00 },
-    { at: [-2.08, 3.40, 0.15], n: [-0.413, 0.862, 0.292], size: 1.17, thick: 0.26, off: 0.12 },
-    { at: [2.62, 2.35, -0.30], n: [0.833, 0.488, 0.261], size: 1.03, thick: 0.15, off: -0.02 },
-    { at: [-3.11, 2.39, -0.15], n: [-0.814, 0.500, 0.295], size: 1.08, thick: 0.20, off: 0.04 },
-    { at: [-1.07, 3.66, -1.17], n: [-0.185, 0.982, 0.032], size: 1.30, thick: 0.36, off: 0.24 },
-    { at: [1.15, 3.42, -1.40], n: [0.342, 0.940, -0.016], size: 1.03, thick: 0.20, off: 0.05 },
-    { at: [-2.49, 2.82, -1.51], n: [-0.648, 0.761, -0.046], size: 1.22, thick: 0.32, off: 0.18 },
-    { at: [2.15, 2.42, -1.77], n: [0.790, 0.600, -0.127], size: 0.99, thick: 0.18, off: 0.00 },
-    { at: [1.86, 1.94, 2.10], n: [0.560, 0.220, 0.799], size: 0.99, thick: 0.18, off: 0.00 },
-    { at: [-2.00, 1.92, 2.44], n: [-0.457, 0.208, 0.865], size: 1.03, thick: 0.20, off: 0.00 },
-    { at: [0.23, 2.68, 2.68], n: [0.112, 0.551, 0.827], size: 1.12, thick: 0.18, off: 0.02 },
-    { at: [0.05, 1.54, 3.02], n: [0.078, 0.007, 0.997], size: 0.95, thick: 0.16, off: -0.04 },
-    { at: [-0.12, 3.14, -2.55], n: [0.038, 0.950, -0.310], size: 1.12, thick: 0.26, off: 0.10 },
-    { at: [-1.64, 2.55, -2.71], n: [-0.500, 0.747, -0.438], size: 1.08, thick: 0.24, off: 0.06 },
-    { at: [1.15, 2.50, -2.74], n: [0.515, 0.727, -0.454], size: 0.99, thick: 0.20, off: 0.00 },
-    { at: [-0.25, 2.12, -3.30], n: [0.000, 0.572, -0.820], size: 1.03, thick: 0.20, off: 0.00 },
-  ],
-  flesh: 'float flesh(vec3 q){ return egg(q-vec3(-.25,1.75,-.15),vec3(3.+.1*uSwell,2.1+.16*uSwell,3.2)); }',
-  legs: pairs({ count: 5, hipX: 2.3, hipY: 1.15, span: 4.48, reach: 4.35 }),
-  mouths: [{ at: [0, 1.85, 2.45] }],
-  always: 'swallowed(q,vec3(-1.6,2.2,-1.4),vec3(-2.7,4.7,-2.6),.24); U(max(cyx(q-vec3(1.7,2.9,-1.2),.62,.16),.36-length((q-vec3(1.7,2.9,-1.2)).yz)),5.,q);',
-  bound: [[-0.2, 2.2, 0], [5, 2.9, 4.8]], centre: 1.9, half: 5.2,
-  mounts: { guns: [{ at: [0.1, 1.9, 3.7] }] },
-  body: { centre: 2.0, radius: [4.6, 3.6, 4.6] },
+  id: 'retch', tint: ['.012,.014,.018', '.040,.044,.052', '.19,.13,.075'],
+  shape: `
+  vec3 s=vec3(abs(q.x),q.yz), e=q-vec3(0,2.35,-1.25); float t;
+  float d=egg(e,vec3(2.6,2.05,2.95)); vec3 hole_=q-vec3(1.45,3.7,-2.7);
+  float under=smin(egg(e+vec3(0,.10,0),vec3(2.42,1.88,2.80)),length(q-vec3(1.25,3.05,-2.45))-.85,.5); U(under-.05*sin(e.z*5.)*smoothstep(.2,-1.2,e.y)-.05*n3(q*2.5),11.,q);
+  float ridge=.045*abs(sin(atan(s.x,e.y+1.2)*9.)); float wing=max(max(d-.14-ridge,(.07+.34*smoothstep(1.2,-2.8,e.z)+.05*sin(e.z*4.)-s.x)),max(-.55-e.y+.12*sin(e.z*3.),-(length(hole_)-1.05-.2*n3(q*3.))));
+  bool spot=length(vec2(s.x-1.15,e.z-1.0))<.55||length(vec2(s.x-1.5,e.z+.85))<.50||length(vec2(s.x-2.1,e.z-.35))<.36; U(wing*.75,spot?12.:8.,q);
+  young(q-vec3(1.05,3.72,-2.35),vec3(.40,.44,.40),1.); young(q-vec3(1.75,3.45,-2.65),vec3(.34,.38,.34),2.); young(q-vec3(1.30,3.35,-3.15),vec3(.36,.36,.36),3.);
+  U(egg(q-vec3(0,2.65,1.45),vec3(1.95,1.15,.95))-.05*n3(q*3.),8.,q);
+  /* head, and the bag of bile under it */
+  vec3 m=rx(q-vec3(0,2.62,3.42),.12); U(max(egg(q-vec3(0,2.80,2.75),vec3(1.0,.62,.80)),-pit(m,.44)),8.,q); maw(m,.44,9.);
+  U(smin(egg(q-vec3(0,1.42,2.65),vec3(1.50,1.05,1.30)*(1.+.12*uSwell)),length(q-vec3(.75,1.25,3.15))-.62,.3),15.,q);
+  eye(s,vec3(.80,3.08,2.95),.29); eye(s,vec3(.55,3.32,2.80),.19); eye(s,vec3(.95,2.82,3.18),.17); eye(s,vec3(.52,3.16,3.18),.15); eye(s,vec3(.90,3.20,2.58),.13);
+  vec3 j=s-vec3(.60,2.50,3.20); j.xz=rot(.25+.90*uGape)*j.xz; j.xy=rot(-.50)*j.xy; sickle(j,.98,1.9,.27,.03,3.,.40);
+  U(bend(s,vec3(.35,3.25,3.25),vec3(1.0,4.7,3.9),vec3(1.9,3.9,4.7),.08,.07,t)-.10*smoothstep(.75,.95,t),16.,q);
+  slime(q-vec3(.22,2.30,3.72),1.5,.06); slime(q-vec3(-.25,2.32,3.70),1.0,.05); slime(q-vec3(0.,2.25,3.75),.6,.04); slime(q-vec3(-.55,2.40,4.05),1.7,.035);
+  swallowed(q,vec3(-1.2,3.2,-1.6),vec3(-2.3,5.6,-3.0),.25); U(max(cyx(q-vec3(-1.9,3.4,-.4),.62,.16),.36-length((q-vec3(-1.9,3.4,-.4)).yz)),5.,q);`,
+  slabs: [{ at: [0.5, 4.45, -0.6], n: [0.15, 0.97, 0.12], size: 0.75, thick: 0.26, off: 0.03 }, { at: [-0.75, 4.35, -1.7], n: [-0.25, 0.95, -0.1], size: 0.8, thick: 0.3, off: 0.05 }, { at: [2.05, 3.5, -0.9], n: [0.7, 0.7, 0.05], size: 0.6, thick: 0.22, off: 0.02 }, { at: [-0.4, 3.75, -3.1], n: [-0.1, 0.75, -0.65], size: 0.6, thick: 0.24, off: 0.03 }, { at: [0.55, 3.75, 1.3], n: [0.25, 0.92, 0.3], size: 0.5, thick: 0.18, off: 0.0 }],
+  legs: pairs({ count: 3, hipX: 1.9, hipY: 1.75, hips: 3.0, span: 7.0, reach: 4.6, knee: 2.3, wave: 0.33, r: 0.27, z: -0.5 }),
+  sleep: { r: 3.4, h: 2.7 },
+  bound: [[0, 2.9, 0], [5.2, 3.1, 5.3]], centre: 2.2, half: 6.0,
+  mounts: { guns: [{ at: [0, 2.6, 4.0] }] }, body: { centre: 2.3, radius: [4.4, 3.4, 4.4] },
 });

@@ -1,22 +1,35 @@
-// The Knell: the brood mother. A tall cracked bell of plates, open at the crown, with young hanging under it.
-import { beast, ring } from '../kits/beast.js';
+// The Knell: the brood mother. A spider that carries her eggs grown into her skin; the young leave through the
+// crater at the top.
+import { beast, pairs } from '../kits/beast.js';
 
-const LEGS = 9;
+const C = [0, 5.7, -1.55], R = [2.55, 2.9, 2.45];
+// Eggs in clusters over the skin: angle round, height, size.
+const eggs = [[0.35, -0.35, 0.62], [0.85, -0.05, 0.7], [0.55, 0.35, 0.55], [1.25, 0.35, 0.6], [1.3, -0.45, 0.66], [-0.45, -0.1, 0.72], [-0.95, 0.3, 0.6], [-0.95, -0.45, 0.66], [-1.5, 0.0, 0.56], [-0.3, 0.45, 0.5], [2.1, 0.1, 0.72], [2.7, -0.3, 0.7], [-2.3, -0.2, 0.74], [-2.8, 0.25, 0.62], [-0.05, 0.05, 0.42], [2.45, 0.5, 0.5]]
+  .map(([a, h, r]) => { const w = Math.sqrt(1 - h * h); return [C[0] + Math.sin(a) * w * R[0], C[1] + h * R[1], C[2] + Math.cos(a) * w * R[2], r]; });
 export const knell = beast({
-  id: 'knell', speed: 3.4, turnRate: 20, cycles: 3, step: 0.8,
-  slabs: [
-    ...ring({ y: 4.35, r: [3.75, 3.55], up: 0.18, count: 11, size: 1.12, thick: 0.24, gap: 0.42 }), ...ring({ y: 5.35, r: [3.15, 3.0], up: 0.32, count: 9, size: 1.28, thick: 0.28, from: 0.3, gap: 0.36 }),
-    ...ring({ y: 6.9, r: [2.35, 2.2], up: 0.55, count: 7, size: 1.12, thick: 0.28, from: 0.1 }), ...ring({ y: 8.05, r: [1.45, 1.35], up: 0.7, count: 5, size: 0.82, thick: 0.26, from: 0.5 }),
-  ],
-  // A bell with a hollow under it and a hole at the top.
-  flesh: `float flesh(vec3 q){ float y=clamp((q.y-3.5)/5.0,0.,1.), r=mix(3.75,1.15,y*y*.55+y*.45)+.06*uSwell; float w=length(q.xz)-r; float d=max(w*.86,max(q.y-8.5,3.5-q.y)); d=max(d,-max(length(q.xz)-r+.85,q.y-5.2)); return max(d,-max(length(q.xz)-.72,6.8-q.y)); }`,
-  legs: Array.from({ length: LEGS }, (_, i) => { const a = ((i + 0.5) / LEGS) * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a); return { hip: [s * 2.9, 3.3, c * 2.8], foot: [s * 4.75, 0.1, c * 4.5], knee: 0.9, phase: (i * 4 / LEGS) % 1, r: 0.36 }; }),
-  mouths: [{ at: [0.1, 4.9, 2.95], tilt: 0.42, size: 1.15, tall: 1.5 }],
-  // The young: sacs on cords, each with something folded up in it.
-  extra: `for(int i=0;i<6;i++){ float a=float(i)*1.0472+.4, l=.3+.8*h11(float(i)+2.); vec3 c=vec3(sin(a)*2.75,2.95-l,cos(a)*2.65); if(length(p-c)-2.6>gD) continue; U(egg(p-c,vec3(.74,1.05,.74)),6.,p-c); U(caps(p,c+vec3(0,.8,0),vec3(c.x*.8,4.4,c.z*.8),.12),2.,p); }`,
-  always: 'swallowed(q,vec3(2.0,6.3,-1.0),vec3(3.9,8.3,-1.9),.30); swallowed(q,vec3(-2.6,4.8,-1.6),vec3(-4.5,5.5,-2.7),.22);',
-  sleep: { drop: 1.75, flat: 0.32, rubble: 4.3 },
-  bound: [[0, 4.4, 0], [5.4, 5.0, 5.2]], centre: 4.2, half: 6.7,
-  mounts: { guns: [{ at: [0, 8.6, 0] }], kinetic: [{ at: [0.1, 5, 4] }] },
-  body: { centre: 4.5, radius: [5.2, 5.2, 5.2] },
+  id: 'knell', speed: 3.4, turnRate: 20, cycles: 3, step: 0.8, tint: ['.016,.009,.014', '.058,.024,.034', '.20,.115,.085'],
+  helpers: `const vec4 EGGS[${eggs.length}]=vec4[](${eggs.map((e) => `vec4(${e.map((x) => x.toFixed(3)).join(',')})`).join(',')});`,
+  shape: `
+  vec3 s=vec3(abs(q.x),q.yz), b=q-vec3(0,5.7,-1.55); float t;
+  /* the brood sac, with its eggs */
+  float d=egg(b,vec3(${R.join(',')})*(1.+.03*uSwell))+.05*sin(b.y*5.), near=1e4; int which=0; for(int i=0;i<${eggs.length};i++){ float e=length(q-EGGS[i].xyz)-EGGS[i].w; if(e<near){ near=e; which=i; } }
+  vec3 m=vec3(q.x-.05,-(q.z+1.45),q.y-8.35); d=smin(d,length(q-vec3(.05,7.9,-1.45))-1.15,.7); d=smin(d,near+.10,.40); d=max(d,-pit(m,.85)); U(d,11.,q); U(near,6.,(q-EGGS[which].xyz)/EGGS[which].w+10.*float(which+1)); maw(m,.85,11.); gClear=-(length(m.xy)-1.15);
+  /* a strip of shell down her back */
+  float k=(b.y+2.9)*.95; rings(max(egg(b,vec3(2.62,2.97,2.55)),.35-near),k,1.05,-b.z-1.35,.14,2.,q);
+  bristles(vec3(b.x,-b.z,b.y),vec3(2.55,2.45,2.9),.75,14.,9.);
+  /* two that have hatched */
+  U(bend(q,vec3(1.7,7.3,-.1),vec3(2.4,7.4,1.1),vec3(1.25,5.9,1.5),.16,.09,t)-.05*sin(t*34.),16.,q); U(bend(q,vec3(-.7,8.1,-.2),vec3(-1.9,8.0,.5),vec3(-2.1,6.6,.6),.15,.08,t)-.05*sin(t*34.),16.,q);
+  /* the front of her */
+  vec3 h=q-vec3(0,3.65,1.75); U(egg(h,vec3(1.45,1.0,1.75)),abs(s.x-.55)<.18&&h.y>0.&&h.z<.6?12.:8.,q); bristles(h,vec3(1.45,1.0,1.75),.55,16.,8.);
+  eye(s,vec3(.36,4.05,3.22),.33); eye(s,vec3(.88,4.10,2.85),.24); eye(s,vec3(.30,4.52,2.72),.19); eye(s,vec3(.72,4.50,2.50),.15); eye(s,vec3(.74,3.78,3.22),.13);
+  U(egg(rx(s-vec3(.46,3.05,3.25),-.2),vec3(.44,.78,.48)),8.,q); U(bend(s,vec3(.50,2.45,3.45),vec3(.70+.55*uGape,1.7,4.35),vec3(.22+.55*uGape,1.05,3.55),.24,.03,t),13.,vec3(t,0,0)); U(length(q-vec3(0,2.75,3.15))-.42,4.,q);
+  U(bend(s,vec3(.95,3.2,2.9),vec3(1.6,4.7,4.2),vec3(1.25,2.3,5.0),.20,.12,t)-.03*sin(t*22.),16.,q);
+  slime(s-vec3(.24+.52*uGape,1.08,3.55),.85,.05); slime(q-vec3(.1,2.4,3.4),1.6,.06); slime(q-vec3(-.15,2.4,3.35),1.0,.045);
+  swallowed(q,vec3(1.6,6.4,-2.6),vec3(3.3,8.4,-3.7),.28); swallowed(q,vec3(-1.9,5.0,-2.6),vec3(-3.7,5.6,-3.9),.22);`,
+  slabs: [{ at: [-1.0, 7.7, -2.6], n: [-0.3, 0.75, -0.55], size: 0.75, thick: 0.28, off: 0.05 }, { at: [1.0, 7.85, -2.4], n: [0.35, 0.8, -0.45], size: 0.7, thick: 0.28, off: 0.04 }, { at: [0.1, 6.6, -3.85], n: [0, 0.35, -0.93], size: 0.8, thick: 0.26, off: 0.05 }, { at: [2.3, 6.8, -1.5], n: [0.85, 0.5, 0], size: 0.6, thick: 0.24, off: 0.04 }, { at: [-2.35, 6.7, -1.3], n: [-0.85, 0.5, 0.05], size: 0.62, thick: 0.24, off: 0.04 }, { at: [0, 4.6, 1.3], n: [0, 0.97, 0.1], size: 0.6, thick: 0.22, off: 0.02 }],
+  legs: pairs({ count: 4, hipX: 1.15, hipY: 3.55, hips: 2.4, span: 8.2, reach: 4.9, knee: 3.3, wave: 0.27, r: 0.29, z: 0.7, spike: 0.36, bow: 0.12 }),
+  sleep: { r: 4.1, h: 4.2 },
+  bound: [[0, 4.9, 0], [5.4, 5.1, 5.4]], centre: 4.2, half: 7.0,
+  mounts: { guns: [{ at: [0, 8.8, -1.45] }], kinetic: [{ at: [0, 2.6, 4.2] }] },
+  body: { centre: 4.5, radius: [5.0, 5.0, 5.0] },
 });
