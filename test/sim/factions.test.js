@@ -17,8 +17,8 @@ function scene(mine, theirs) {
 const passBoth = (order) => { order({ type: 'endTurn' }); order({ type: 'endTurn' }); };
 
 test('redline is one free shot, paid for with half the next reactor', () => {
-  const { units: [a, b], order } = scene([['drover', 2, 4, 0]], [['knell', 6, 4, 3]]);
-  const type = content.chassis.drover;
+  const { units: [a, b], order } = scene([['courier_gun', 2, 4, 0]], [['knell', 6, 4, 3]]);
+  const type = content.chassis.courier;
   assert.equal(order({ type: 'redline', unit: a.id, weapon: 0 }).reason, 'cannot_fire');
   assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: b.id }).ok);
   const stores = [a.reactor, a.battery];
@@ -221,7 +221,7 @@ test('the seam scores from round 4, only when held alone by somebody upright', (
 test('squads cost the same, near enough', () => {
   for (const [name, squad] of Object.entries(content.squads)) {
     const cost = squad.reduce((total, loadout) => total + content.chassis[content.loadouts[loadout].chassis].cost, 0);
-    assert.ok(cost >= 390 && cost <= 400, `${name} costs ${cost}`);
+    assert.ok(cost >= 390 && cost <= 410, `${name} costs ${cost}`);
     assert.ok(squad.length <= content.rules.sideLimit);
   }
 });

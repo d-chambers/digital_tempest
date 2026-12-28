@@ -1,0 +1,469 @@
+// The battle screen. It only reads battle state and issues commands.
+//   const screen = createBattleScreen(element);
+//   const battle = await screen.play(setup, { title, brief });   setup: the options of createBattle. Side 0 is the player.
+import { createBattleView } from '../art/battleview.js';
+import { content } from '../data/index.js';
+import { HABITS, turnOrders } from '../sim/ai.js';
+import {
+  batteryLeft, canFire, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
+  sideFacing, stepsTo, strike, sum, unitAt, unitById, visibleEnemies,
+} from '../sim/battle.js';
+import { directionTo, distance } from '../sim/hex.js';
+
+const $ = (id) => document.getElementById(id);
+const ME = 0;
+const REASONS = { no_energy: 'Not enough power', blocked: 'The way is blocked', crouched: 'Stand up first', cannot_fire: 'That weapon cannot fire now', not_seen: 'Nobody can see it', no_shot: 'Out of reach or out of arc', no_relay: 'Nothing to relay through', cannot: 'Not possible now', battle_over: 'The battle is over' };
+
+let battle = null;
+let selected = null; // unit id
+let mode = 'move'; // move, fold, forecast, lane, guard, or a weapon index
+let relaying = false; // fire through a linked machine even when a direct shot exists
+let foldFacing = 0;
+let known = new Set(); // enemies the player has seen since the last events were shown
+let shown = Promise.resolve(); // settles when everything that happened has been acted out
+let hover = null;
+let places = new Map();
+let busy = false;
+let view = null;
+let finished = null; // tells whoever started the battle that it is over
+let game = 0; // counts battles, so that a running animation notices when a new one starts
+
+const MARKUP = `
+  <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><p id="wait">Raising the ground…</p></div>
+  <aside>
+    <header><strong id="turn"></strong><span id="score"></span></header>
+    <section id="unit"></section>
+    <section id="aim"></section>
+    <ol id="log"></ol>
+    <footer><button id="next">Next (Tab)</button><button id="end">End turn (Enter)</button><button id="pace" title="Battle speed">1×</button><button id="leave"></button></footer>
+  </aside>`;
+
+export function createBattleScreen(root) {
+  root.classList.add('battle');
+  root.innerHTML = MARKUP;
+  view = createBattleView($('field'), { content, me: ME });
+  listen();
+  drawLabels();
+  return { play };
+}
+
+/** Plays one battle to its end, and resolves with it once the player leaves. */
+async function play(setup, { leave = 'Leave' } = {}) {
+  battle = createBattle(content, setup);
+  game += 1;
+  mode = 'move';
+  hover = null;
+  known = new Set();
+  $('log').textContent = '';
+  $('leave').textContent = leave;
+  $('wait').hidden = false;
+  busy = true;
+  // Give the message a chance to appear before the ground is built.
+  await new Promise((resolve) => { setTimeout(resolve, 30); });
+  view.setBattle(battle, shownUnits());
+  $('wait').hidden = true;
+  busy = false;
+  drain();
+  selected = living(battle, ME)[0].id;
+  if (battle.active !== ME) enemyTurn();
+  refresh();
+  return new Promise((resolve) => { finished = resolve; });
+}
+
+/** Everything the player may see now, and nothing else. */
+const shownUnits = () => [...living(battle, ME), ...visibleEnemies(content, battle, ME)];
+
+// ---- Commands
+
+function command(order) {
+  for (const unit of visibleEnemies(content, battle, ME)) known.add(unit.id);
+  const result = issue(content, battle, order);
+  if (!result.ok) say(REASONS[result.reason] ?? result.reason, '#ff8a70');
+  drain();
+  refresh();
+  return result.ok;
+}
+
+async function walk(entry) {
+  const id = selected;
+  const mine = game;
+  busy = true;
+  const seen = visibleEnemies(content, battle, ME);
+  for (const step of stepsTo(entry)) {
+    const { q, r, facing } = unitById(battle, id);
+    if (!command({ type: 'step', unit: id, step }) || !unitById(battle, id).alive || battle.winner !== null) break;
+    const now = unitById(battle, id);
+    if (now.q === q && now.r === r && now.facing === facing) break;
+    if (visibleEnemies(content, battle, ME).some((unit) => !seen.includes(unit))) { say('Contact! Movement stopped.', '#ffb347'); break; }
+    await shown;
+    if (mine !== game) return;
+  }
+  busy = false;
+  refresh();
+}
+
+function endTurn() {
+  if (busy || !battle || battle.winner !== null) return;
+  mode = 'move';
+  command({ type: 'endTurn' });
+  if (battle.winner === null) enemyTurn();
+}
+
+async function enemyTurn() {
+  const mine = game;
+  busy = true;
+  refresh();
+  await shown;
+  for (const order of turnOrders(content, battle, HABITS.judge)) {
+    if (mine !== game) return;
+    command(order);
+    await shown;
+  }
+  if (mine !== game) return;
+  if (battle.winner === null) command({ type: 'endTurn' });
+  await shown;
+  busy = false;
+  const alive = living(battle, ME);
+  if (!unitById(battle, selected)?.alive && alive.length) selected = alive[0].id;
+  refresh();
+}
+
+function select(id) {
+  selected = id;
+  mode = 'move';
+  refresh();
+}
+
+function nextUnit() {
+  const alive = living(battle, ME);
+  if (!alive.length) return;
+  const at = alive.findIndex((unit) => unit.id === selected);
+  select(alive[(at + 1) % alive.length].id);
+}
+
+// ---- What happened
+
+const label = (id) => {
+  const unit = unitById(battle, id);
+  return `${unit.side === ME ? 'Your' : 'Enemy'} ${content.chassis[unit.chassis].name}`;
+};
+
+function say(text, colour = '') {
+  const item = document.createElement('li');
+  item.textContent = text;
+  item.style.color = colour;
+  $('log').prepend(item);
+  while ($('log').childElementCount > 80) $('log').lastChild.remove();
+}
+
+function drain() {
+  for (const unit of visibleEnemies(content, battle, ME)) known.add(unit.id);
+  const isKnown = (id) => unitById(battle, id).side === ME || known.has(id);
+  for (const event of battle.events) {
+    if (event.type === 'shot') {
+      const weapon = content.weapons[event.weapon].name;
+      const effect = event.shield + event.structure > 0 ? `${Math.round(event.shield)} shield, ${Math.round(event.structure)} body` : 'miss';
+      const why = event.reaction === 'return' ? ' returns fire' : event.reaction ? ' reacts' : '';
+      say(`${isKnown(event.unit) ? label(event.unit) : 'Something'}${why}: ${weapon} at ${label(event.target)}, ${Math.round(event.chance)}%: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
+    } else if (event.type === 'destroyed' && isKnown(event.unit)) say(`${label(event.unit)} destroyed`, '#ffb347');
+    else if (event.type === 'turn') say(`Round ${event.round}: ${event.side === ME ? 'your turn' : 'enemy turn'}`, '#8fb7d9');
+    else if (event.type === 'seam') say(`${event.side === ME ? 'You hold' : 'The enemy holds'} the seam: ${event.score}`, '#8fb7d9');
+    else if (event.type === 'storm') say('A forecast storm breaks', '#8fb7d9');
+    else if (event.type === 'forecast') say('A storm is forecast. It breaks at the start of its owner’s next turn.', '#ffb347');
+    else if (event.type === 'feedback' && isKnown(event.unit)) say(`${label(event.unit)} loses its Eye; linked machines falter`);
+    else if (event.type === 'bump') say(`${label(event.unit)} runs into something hidden: ${label(event.into)}!`, '#ffb347');
+    else if (event.type === 'discharge' && isKnown(event.unit)) say(`${label(event.unit)} is shocked by the Eye it bit`);
+    else if (event.type === 'lunge' && isKnown(event.unit)) say(`${label(event.unit)} lunges at the killer`, '#ffb347');
+    else if (event.type === 'born' && isKnown(event.unit)) say(`${label(event.unit)} is born`);
+    else if (event.type === 'ore' && event.total) say(`Ore gathered: ${event.total}${battle.mission.ore ? ` of ${battle.mission.ore}` : ''}`, '#8fb7d9');
+    else if (event.type === 'site') say(`Site ${event.site + 1} reached`, '#8fb7d9');
+    else if (event.type === 'end') say(event.winner === 'draw' ? 'A draw' : event.winner === ME ? 'You win' : 'You lose', '#ffb347');
+  }
+  shown = view.play(battle.events, shownUnits());
+  battle.events.length = 0;
+  known = new Set(visibleEnemies(content, battle, ME).map((unit) => unit.id));
+}
+
+// ---- Panel
+
+function button(text, action, { on = false, off = false, title = '' } = {}) {
+  const element = document.createElement('button');
+  element.textContent = text;
+  element.title = title;
+  element.className = on ? 'on' : '';
+  element.disabled = off || busy || battle.winner !== null;
+  element.onclick = action;
+  return element;
+}
+
+function bar(name, value, max, colour) {
+  const box = document.createElement('div');
+  box.textContent = `${name} ${Math.round(value)} / ${Math.round(max)}`;
+  const line = document.createElement('div');
+  line.className = 'bar';
+  const fill = document.createElement('i');
+  fill.style.cssText = `width:${Math.max(0, Math.min(100, 100 * value / max))}%;background:${colour}`;
+  line.append(fill);
+  box.append(line);
+  return box;
+}
+
+const row = (...items) => {
+  const element = document.createElement('div');
+  element.className = 'row';
+  element.append(...items);
+  return element;
+};
+
+/** Shifts shield strength toward a hex, by degrees. */
+function guard(unit, hex) {
+  const side = sideFacing(unit, hex);
+  const weights = unit.shields.map((value) => value * 0.6);
+  const moved = sum(unit.shields) * 0.4;
+  weights[side] += moved * 0.6;
+  weights[(side + 1) % 6] += moved * 0.2;
+  weights[(side + 5) % 6] += moved * 0.2;
+  shields(weights);
+}
+
+function shields(weights) {
+  command({ type: 'shields', unit: selected, weights });
+}
+
+/** The task and how far it has got. */
+function taskText() {
+  const { mission, score, ore, visited, round } = battle;
+  const last = mission.maxRounds ?? content.rules.maxRounds;
+  switch (mission.type) {
+    case 'destroy': return 'Destroy them all';
+    case 'survive': return `Hold out: ${Math.min(round, mission.rounds)} of ${mission.rounds}`;
+    case 'mine': return `Ore ${ore} of ${mission.ore}, by round ${last}`;
+    case 'recon': return `Sites ${visited.length} of ${mission.sites.length}, by round ${last}`;
+    case 'base': return `Buildings left ${living(battle, 1 - ME).filter((unit) => unit.building).length}, by round ${last}`;
+    default: return `Seam ${score[ME]} : ${score[1 - ME]} of ${content.rules.seamWin}`;
+  }
+}
+
+function refresh() {
+  $('turn').textContent = battle.winner !== null ? (battle.winner === 'draw' ? 'Draw' : battle.winner === ME ? 'Victory' : 'Defeat') : `Round ${battle.round}, ${battle.active === ME ? 'your turn' : 'enemy turn'}`;
+  $('score').textContent = taskText();
+  $('leave').disabled = battle.winner === null && busy;
+  $('end').disabled = $('next').disabled = busy || battle.winner !== null;
+  // An enemy that slips out of sight can no longer be inspected.
+  const chosen = unitById(battle, selected);
+  if (chosen && !(chosen.alive && canSee(chosen))) selected = living(battle, ME)[0]?.id ?? null;
+  const unit = unitById(battle, selected);
+  const panel = $('unit');
+  panel.textContent = '';
+  places = new Map();
+  if (unit?.alive) {
+    const type = { ...content.chassis[unit.chassis], ...unit.stats };
+    const { rules } = content;
+    const mine = unit.side === ME;
+    if (mine && battle.active === ME && battle.winner === null) places = bestPlaces(unit);
+    const title = document.createElement('h2');
+    title.textContent = `${content.chassis[unit.chassis].name}${unit.pilot?.name ? `, ${unit.pilot.name}` : ''}${unit.side === ME ? '' : ' (enemy)'}`;
+    panel.append(title, bar('Body', unit.structure, type.structure, '#c96f4a'));
+    if (type.shield) panel.append(bar(type.arcs === 1 ? 'Eye' : 'Shield', sum(unit.shields), type.shield, '#4fb4ff'));
+    if (unit.hide) panel.append(`Hide hardened against ${unit.hide} damage`);
+    if (mine) {
+      panel.append(bar('Reactor', unit.reactor, type.reactor, '#e8c14a'));
+      if (type.battery) panel.append(bar(unit.faction === 'imperion' ? 'Linked batteries' : 'Battery', batteryLeft(content, battle, unit), type.battery + sum(linked(content, battle, unit).map((other) => other.stats.battery)), '#8bc34a'));
+      const weapons = unit.weapons.map((slot, index) => {
+        const weapon = content.weapons[slot.id];
+        return button(`${index + 1}. ${weapon.name} ${slot.shots}/${weapon.shots}${slot.ammo === null ? '' : `, ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
+          on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index),
+          title: `${weapon.kind}, power ${weapon.energy}, range ${weapon.range}; shield ${weapon.shield}, body ${weapon.armor}, penetrating ${weapon.penetrating}`,
+        });
+      });
+      const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
+      if (unit.faction === 'caldian') {
+        extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id })));
+        if (unit.crouched) extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Power ${rules.laneCost}. Two full-accuracy reactions per enemy in one direction.` }));
+        unit.weapons.forEach((slot, index) => {
+          if (slot.shots === 0 && !unit.debt && (!unit.repaying || unit.stats.redlineAgain)) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { title: 'One more shot now. The reactor gives half as much next turn.' }));
+        });
+      }
+      if (unit.faction === 'hive') {
+        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `Hidden beyond ${rules.dormantSeen} hexes` }));
+        extra.push(button(unit.brooding ? 'Feeding the Knell' : 'Mending', () => command({ type: 'brood', unit: unit.id, on: !unit.brooding }), { title: 'What unspent power does at the start of your next turn' }));
+      }
+      if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery. Not after firing.` }));
+      if (unit.faction === 'imperion' && rules.relay) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: 'Fire through a linked machine, for half as much power again. Used by itself when there is no direct shot.' }));
+      const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'joins' : 'stays out of'} reactions` })]));
+      const threshold = document.createElement('select');
+      threshold.append(...[20, 35, 50, 65, 80].map((at) => new Option(`from ${at}%`, at, false, at === unit.reactAt)));
+      threshold.disabled = busy;
+      threshold.onchange = () => command({ type: 'reactions', unit: unit.id, at: Number(threshold.value) });
+      panel.append(row(...extra), row(...weapons), row('React with', ...reactions, threshold));
+      if (type.arcs === 6) panel.append(row('Shields:', button('Even', () => shields([1, 1, 1, 1, 1, 1])), button('Front', () => shields([4, 2, 0.3, 0.3, 0.3, 2])), button('Toward…', () => { mode = 'guard'; refresh(); }, { on: mode === 'guard', title: 'Then click a direction. Click it again for a tighter focus.' }), button('At nearest', () => {
+        const enemies = visibleEnemies(content, battle, ME);
+        if (!enemies.length) return say('No enemy in sight');
+        return guard(unit, enemies.reduce((a, b) => (distance(unit, a) <= distance(unit, b) ? a : b)));
+      })));
+    }
+  }
+  mark();
+  explain();
+}
+
+/** The aiming preview, or a hint about the current mode. */
+function explain() {
+  const box = $('aim');
+  box.textContent = '';
+  if (!battle) return;
+  const unit = unitById(battle, selected);
+  const target = hover && unitAt(battle, hover);
+  const here = hover && hexAt(battle, hover);
+  const lines = [];
+  if (here) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? ', ore' : ''}`);
+  if (unit?.alive && unit.side === ME) {
+    if (mode === 'move') {
+      const place = hover && places.get(`${hover.q},${hover.r}`);
+      if (place && place.cost) lines.push(`Move: ${Math.round(place.cost)} of ${Math.round(unit.reactor)} power`);
+      else lines.push('Click a lit hex to move, an enemy to inspect it.');
+    } else if (mode === 'fold') lines.push(`Click a hex to fold to. It will face ${['right', 'down right', 'down left', 'left', 'up left', 'up right'][foldFacing]}; Q and E turn it.`);
+    else if (mode === 'forecast') lines.push('Click a hex to mark. Everything within one hex is hit at your next turn.');
+    else if (mode === 'guard') lines.push('Click in the direction to shield.');
+    else if (mode === 'lane') lines.push('Click in the direction to cover.');
+    else if (target && target.side !== ME && canSee(target)) {
+      const slot = unit.weapons[mode];
+      const via = relayFor(unit, mode, target);
+      const chance = hitChance(content, battle, slot.id, via ?? unit, target);
+      if (chance === null) lines.push('No shot from here.');
+      else {
+        const side = sideFacing(target, via ?? unit);
+        const result = strike(content, target, slot.id, side);
+        lines.push(`${Math.round(chance)}% to hit for ${Math.round(shotCost(content, unit, slot, via))} of ${Math.round(energyLeft(content, battle, unit))} power${via ? ', relayed' : ''}`);
+        lines.push(`On a hit: ${Math.round(result.shield)} shield, ${Math.round(result.structure)} body. Shield there: ${Math.round(shieldAt(target, side))}`);
+      }
+    } else lines.push('Click an enemy to fire.');
+  }
+  for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
+}
+
+const canSee = (unit) => unit.side === ME || visibleEnemies(content, battle, ME).includes(unit);
+
+/** A linked machine to fire through when there is no shot from the unit itself. */
+function relayFor(unit, index, target) {
+  const slot = unit.weapons[index];
+  if (!content.weapons[slot.id].relay || unit.relayed || !content.rules.relay || (!relaying && hitChance(content, battle, slot.id, unit, target) !== null)) return null;
+  return linked(content, battle, unit).filter((other) => hitChance(content, battle, slot.id, other, target) !== null)
+    .sort((a, b) => hitChance(content, battle, slot.id, b, target) - hitChance(content, battle, slot.id, a, target))[0] ?? null;
+}
+
+/** The cheapest way into each hex. */
+function bestPlaces(unit) {
+  const best = new Map();
+  for (const entry of reachable(content, battle, unit).values()) {
+    const id = `${entry.q},${entry.r}`;
+    if (!best.has(id) || best.get(id).cost > entry.cost) best.set(id, entry);
+  }
+  return best;
+}
+
+// ---- Input
+
+const hexFrom = (event) => {
+  const box = $('field').getBoundingClientRect();
+  return view.pick(event.clientX - box.left, event.clientY - box.top).hex;
+};
+
+function listen() {
+$('field').onmousemove = (event) => {
+  if (!battle || !$('wait').hidden) return;
+  const hex = hexFrom(event);
+  if (hex?.q === hover?.q && hex?.r === hover?.r) return;
+  hover = hex;
+  mark();
+  explain();
+};
+$('field').onclick = (event) => {
+  if (!battle || busy || battle.winner !== null || battle.active !== ME) return;
+  const hex = hexFrom(event);
+  if (!hex) return;
+  const there = unitAt(battle, hex);
+  const unit = unitById(battle, selected);
+  const mine = unit?.alive && unit.side === ME;
+  if (mine && mode === 'fold') { if (command({ type: 'fold', unit: unit.id, ...hex, facing: foldFacing })) { mode = 'move'; refresh(); } return; }
+  if (mine && mode === 'forecast') { if (command({ type: 'forecast', unit: unit.id, weapon: unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed), ...hex })) { mode = 'move'; refresh(); } return; }
+  if (mine && mode === 'guard') { if (distance(unit, hex)) guard(unit, hex); return; }
+  if (mine && mode === 'lane') { if (command({ type: 'lane', unit: unit.id, direction: directionTo(unit, hex, unit.facing) })) { mode = 'move'; refresh(); } return; }
+  if (there && canSee(there)) {
+    if (mine && there.side !== ME && typeof mode === 'number') {
+      const via = relayFor(unit, mode, there);
+      command({ type: 'fire', unit: unit.id, weapon: mode, target: there.id, via: via?.id });
+      if (unit.alive && !canFire(content, battle, unit, mode)) { mode = 'move'; refresh(); }
+    } else select(there.id);
+    return;
+  }
+  const place = mine && mode === 'move' && places.get(`${hex.q},${hex.r}`);
+  if (place) walk(place);
+};
+$('end').onclick = endTurn;
+$('next').onclick = nextUnit;
+$('pace').onclick = () => {
+  view.pace = view.pace >= 4 ? 1 : view.pace * 2;
+  $('pace').textContent = `${view.pace}×`;
+};
+$('leave').onclick = () => {
+  game += 1;
+  finished?.(battle);
+};
+addEventListener('keydown', (event) => {
+  if (!battle || busy || battle.winner !== null || document.querySelector('dialog[open]')) return;
+  const unit = unitById(battle, selected);
+  if (event.key === 'Tab') { event.preventDefault(); nextUnit(); }
+  else if (event.key === 'Enter') { event.preventDefault(); endTurn(); }
+  else if (event.key === 'Escape') { mode = 'move'; refresh(); }
+  else if (mode === 'fold' && 'qe'.includes(event.key)) { foldFacing = (foldFacing + (event.key === 'q' ? 5 : 1)) % 6; explain(); }
+  else if (unit?.side === ME && 'qe'.includes(event.key)) command({ type: 'step', unit: unit.id, step: event.key === 'q' ? 'left' : 'right' });
+  else if (unit?.side === ME && unit.weapons[Number(event.key) - 1]) { const index = Number(event.key) - 1; mode = content.weapons[unit.weapons[index].id].delayed ? 'forecast' : index; refresh(); }
+});
+}
+
+// ---- Marks and labels
+
+const same = (a, b) => a && b && a.q === b.q && a.r === b.r;
+
+function mark() {
+  const unit = unitById(battle, selected);
+  const hexes = [];
+  for (const hex of Object.values(battle.hexes)) {
+    const lit = !busy && ((mode === 'move' && places.get(`${hex.q},${hex.r}`)?.cost > 0) || (mode === 'fold' && unit && !foldProblem(content, battle, unit, hex)));
+    const site = battle.mission.type === 'recon' && battle.mission.sites.some((at, i) => same(at, hex) && !battle.visited.includes(i));
+    const seam = battle.mission.type === 'seam' && distance(hex, battle.seam) <= content.rules.seamRange;
+    const wash = lit ? '#ffffff' : hex.ore ? '#d08a2c' : site || seam ? '#58c98a' : null;
+    const edge = same(hover, hex) ? '#ffffff' : lit ? '#c8d4dc' : site ? '#58c98a' : null;
+    if (wash || edge) hexes.push({ q: hex.q, r: hex.r, wash, edge, strength: lit ? 0.35 : 0.3 });
+  }
+  view.setMarks({ hexes, selected, storms: battle.storms.map(({ q, r }) => ({ q, r })) });
+}
+
+/** The height of the ground under the mouse. */
+function drawLabels() {
+  requestAnimationFrame(drawLabels);
+  const canvas = $('labels');
+  const ctx = canvas.getContext('2d');
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (canvas.width !== Math.round(width * devicePixelRatio) || canvas.height !== Math.round(height * devicePixelRatio)) {
+    canvas.width = Math.round(width * devicePixelRatio);
+    canvas.height = Math.round(height * devicePixelRatio);
+  }
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (!battle || !$('wait').hidden) return;
+  if (hover) {
+    const at = view.project(hover);
+    ctx.font = '600 13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000c';
+    ctx.fillStyle = '#fff';
+    ctx.strokeText(hexAt(battle, hover).height, at.x, at.y + 4);
+    ctx.fillText(hexAt(battle, hover).height, at.x, at.y + 4);
+  }
+}
+
+// For browser tests.
+window.game = { get battle() { return battle; }, get busy() { return busy; }, get view() { return view; }, centre: (hex) => view.project(hex), endTurn, select };

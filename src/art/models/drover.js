@@ -1,123 +1,17 @@
-// The Drover: Caldian's main machine, which began life hauling ore. Distances are in world units
-// (about a metre); the machine faces +z, with +x on the right as seen by a viewer it faces.
-import { PLATES } from '../materials.js';
-import { TURNS, turnAngle } from '../sprites.js';
+// The Drover: Caldian's main machine, which began life hauling ore. A wide deck, an autocannon on one
+// side and a cutting laser on the other.
+import { walker } from '../kits/walker.js';
 
-const THIGH = 2.95, SHIN = 3.05, HIP = 5.35, STRIDE = 1.65, STANCE = 0.6;
-/** How far the machine moves in one walk cycle, so planted feet do not slide: half a hex, so it stops as it started. */
-const CYCLE = (2 * STRIDE) / STANCE;
-
-/** Joint positions for a walk phase (0 to 1), or standing still for null. */
-function legPose(phase) {
-  const moving = phase !== null;
-  const wave = moving ? Math.sin(phase * 4 * Math.PI) : 0;
-  const hipY = HIP - (moving ? 0.12 : 0) + wave * 0.1;
-  const sway = moving ? Math.sin((phase - 0.05) * 2 * Math.PI) * 0.22 : 0;
-  const knees = [], ankles = [], pitch = [];
-  for (const side of [0, 1]) {
-    let z = side ? -1.485 : 1.265, y = 0, a = 0;
-    if (moving) {
-      const t = (phase + side * 0.5) % 1;
-      if (t < STANCE) {
-        z = STRIDE - (2 * STRIDE * t) / STANCE;
-        a = Math.max(0, t / STANCE - 0.82) * 1.6;
-      } else {
-        const s = (t - STANCE) / (1 - STANCE), e = s * s * (3 - 2 * s);
-        z = -STRIDE + 2 * STRIDE * e;
-        y = Math.sin(s * Math.PI) * 1.15;
-        a = 0.29 * (1 - s) - 0.3 * Math.sin(s * Math.PI) * s;
-      }
-    }
-    const ay = 0.78 + y + Math.max(0, a) * 1.1;
-    const dy = hipY - ay, d = Math.min(Math.hypot(dy, z), THIGH + SHIN - 0.02);
-    const reach = Math.atan2(z, dy);
-    const bend = Math.acos((THIGH ** 2 + d ** 2 - SHIN ** 2) / (2 * THIGH * d));
-    knees.push(hipY - THIGH * Math.cos(reach + bend), THIGH * Math.sin(reach + bend));
-    ankles.push(ay, z);
-    pitch.push(a);
-  }
-  return { knees, ankles, pitch, hip: [sway, hipY] };
-}
-
-// The walk begins where the feet stand, a little way into the first step.
-const WALK = 24, START = 0.07, RECOIL = 3, KICK = 0.75;
-const poses = { stand: { legs: legPose(null), recoil: 0 } };
-for (let i = 0; i < WALK; i++) poses[`walk${i}`] = { legs: legPose((i / WALK + START) % 1), recoil: 0 };
-for (let i = 1; i <= RECOIL; i++) poses[`recoil${i}`] = { legs: poses.stand.legs, recoil: (i / RECOIL) * KICK };
-
-export const drover = {
+export const drover = walker({
   id: 'drover',
-  speed: 4.0,
-  turnRate: 26,
-  aims: true,
-  poses,
-  uniformGlsl: 'uniform vec2 uKnee[2]; uniform vec2 uAnk[2]; uniform float uFoot[2]; uniform vec2 uHip; uniform float uRecoil;',
-  uniforms(gl, prog, { legs, recoil }) {
-    gl.uniform2fv(prog.u('uKnee'), legs.knees);
-    gl.uniform2fv(prog.u('uAnk'), legs.ankles);
-    gl.uniform1fv(prog.u('uFoot'), legs.pitch);
-    gl.uniform2fv(prog.u('uHip'), legs.hip);
-    gl.uniform1f(prog.u('uRecoil'), recoil);
-  },
-  *prepare() {
-    for (let t = 0; t < TURNS; t++) yield ['turret', t, 'stand'];
-    for (let t = 0; t < TURNS; t += 2) yield ['legs', t, 'stand'];
-    for (let d = 0; d < 6; d++) for (let f = 0; f < WALK; f++) yield ['legs', (TURNS / 12 + d * TURNS / 6) % TURNS, `walk${f}`];
-  },
-  /** @param state { turn, aim, travelled (units walked, or null), kick (0 to 1) } */
-  assemble({ turn, aim, travelled, kick = 0 }) {
-    const pose = travelled === null ? 'stand' : `walk${Math.floor((travelled / CYCLE) * WALK) % WALK}`, { hip } = poses[pose].legs;
-    // Between the six facings the legs turn in coarser steps than the turret.
-    const legTurn = pose === 'stand' ? (Math.round(turn / 2) * 2) % TURNS : Math.round(turn) % TURNS, a = turnAngle(legTurn);
-    return [
-      { part: 'legs', turn: legTurn, pose, offset: [0, 0, 0] },
-      { part: 'turret', turn: Math.round(aim) % TURNS, pose: kick > 0.05 ? `recoil${Math.max(1, Math.round(kick * RECOIL))}` : 'stand', offset: [Math.cos(a) * hip[0], hip[1] + 0.95, -Math.sin(a) * hip[0]] },
-    ];
-  },
-  /** Points on the turret used by effects; `slides` moves back with the recoil. */
-  mounts: { cannon: { at: [-2.95, 1.15, 5.95], slides: KICK }, cockpit: { at: [0.8, 2.7, 2.6] }, vents: { at: [0, 3.2, -1.4] }, stacks: [{ at: [-0.95, 3.4, -3] }, { at: [0.95, 3.4, -3] }] },
+  legs: { thigh: 2.95, shin: 3.05, hip: 5.35, stride: 1.65 },
   body: { centre: 5.4, radius: [5.1, 5.6, 5.1] },
-  parts: {
-    legs: { centre: 3.1, half: 5.0, glsl: `
-void part(vec3 p){
-  vec3 h=p-vec3(uHip.x,uHip.y,0.);
-  U(cb(h-vec3(0,.1,0),vec3(1.15,.6,.95),.2),2.,h);
-  U(cb(h-vec3(0,.05,1.0),vec3(.8,.55,.25),.15),1.,h);
-  U(cb(h-vec3(0,.05,-1.0),vec3(.7,.45,.3),.12),9.,h);
-  U(cyy(h-vec3(0,.78,0),1.3,.2),7.,h);
-  for(int i=0;i<2;i++){
-    float s=i==0?1.:-1.;
-    vec3 q=vec3((p.x-s*2.2)*s,p.y,p.z);
-    vec2 H=vec2(uHip.y,0.);
-    vec3 hq=vec3((p.x-uHip.x-s*1.5)*s,p.y-H.x,p.z);
-    U(cyx(hq,.72,.6),2.,hq);
-    U(cyx(hq-vec3(.62,0,0),.42,.12),7.,hq);
-    vec3 t=limb(q-vec3(mix(0.,-.12,.5),0,0),H,uKnee[i]);
-    U(cb(t,vec3(.5,1.25,.55),.16),2.,t);
-    U(cb(t-vec3(.42,.1,.05),vec3(.26,1.05,.82),.18),1.,t);
-    U(cb(t-vec3(.0,.0,.55),vec3(.42,.85,.2),.1),9.,t);
-    vec3 k=q-vec3(0,uKnee[i]);
-    U(cyx(k,.58,.74),2.,k); U(cyx(k,.34,.86),7.,k);
-    vec3 n=limb(q,uKnee[i],uAnk[i]);
-    U(cb(n-vec3(0,1.12,.55),vec3(.56,.52,.32),.2),3.,n);
-    float w=.66-.12*clamp(n.y,-1.2,1.2);
-    U(cb(n-vec3(0,-.15,.1),vec3(w,1.05,.72),.2)*.9,1.,n);
-    U(cb(n-vec3(0,-.25,.82),vec3(.36,.75,.12),.08),9.,n);
-    U(caps(n,vec3(.3,.9,-.85),vec3(.3,-1.05,-.75),.15),7.,n);
-    U(caps(n,vec3(-.3,.9,-.85),vec3(-.3,-1.05,-.75),.15),7.,n);
-    U(caps(n,vec3(.3,.3,-.82),vec3(.3,-1.05,-.75),.24),2.,n);
-    U(caps(n,vec3(-.3,.3,-.82),vec3(-.3,-1.05,-.75),.24),2.,n);
-    vec3 f=rx(q-vec3(0,uAnk[i]),-uFoot[i]);
-    U(cyx(f,.46,.7),2.,f);
-    float fd=cb(f-vec3(0,-.38,.1),vec3(.86,.38,1.15),.2);
-    U(max(fd,dot(f-vec3(0,-.02,.8),vec3(0,.9,.44))),9.,f);
-    U(cb(f-vec3(.48,-.46,1.45),vec3(.36,.3,.62),.16),1.,f);
-    U(cb(f-vec3(-.48,-.46,1.45),vec3(.36,.3,.62),.16),1.,f);
-    U(cb(f-vec3(0,-.45,-1.25),vec3(.42,.3,.45),.14),2.,f);
-  }
-}
-` },
-    turret: { centre: 1.0, half: 6.5, glsl: `
+  mounts: {
+    guns: [{ at: [2.9, 1.25, 3.3] }], kinetic: [{ at: [-2.95, 1.15, 5.95], slides: 0.75 }],
+    lamps: [{ at: [0.8, 2.7, 2.6], colour: [0.8, 0.4, 0.11], reach: 4 }, { at: [0, 3.2, -1.4], colour: [1.2, 0.32, 0.06], reach: 5, flicker: true }],
+    stacks: [{ at: [-0.95, 3.4, -3] }, { at: [0.95, 3.4, -3] }],
+  },
+  turret: { centre: 1.0, half: 6.5, glsl: `
 void part(vec3 p){
   /* hull: a wide chamfered block that narrows to a raked prow */
   float d=cb(p-vec3(0,1.1,-.35),vec3(1.8,.95,2.1),.32);
@@ -178,21 +72,10 @@ void part(vec3 p){
   U(caps(p,vec3(-1.3,2.1,-2.0),vec3(-1.3,3.5,-2.1),.07),7.,p);
   U(cb(p-vec3(-1.3,3.3,-1.95),vec3(.34,.2,.12),.05),9.,p);
   U(length(p-vec3(-1.3,3.6,-2.1))-.12,8.,p);
+  /* what the crew has added: lamps for the dead, rags, a tag for the debt */
+  votive(p-vec3(1.75,3.05,-1.1),.42); votive(p-vec3(-1.85,2.75,1.2),.34);
+  rags(p-vec3(0,.35,3.62),.72,1.5); rags(vec3(p.z+.2,p.y-.9,-p.x+3.42),.7,1.3);
+  U(cb(p-vec3(-1.0,1.35,3.36),vec3(.24,.30,.04),.03),12.,p);
 }
 ` },
-  },
-  // Materials: 1 armour, 2 dark metal, 3 team paint, 4 cockpit glass, 5 hot vent, 6 laser glass, 7 bright steel, 8 beacon, 9 dark armour
-  surface: `${PLATES}
-void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inout vec3 c,inout float gloss,inout float glow){
-  if(m==1.) plates(q,n,vec3(.205,.19,.155),convex,broad,.75,c,gloss);
-  else if(m==3.) plates(q,n,uTeam*.62,convex,broad,.75,c,gloss);
-  else if(m==9.) plates(q,n,vec3(.062,.064,.068),convex,broad,.75,c,gloss);
-  else if(m==2.) bareMetal(q,vec3(.052,.052,.054),convex,c,gloss);
-  else if(m==7.){ c=vec3(.19,.18,.17)*(.65+.6*fbm3(q*1.3)); gloss=.85; }
-  else if(m==4.){ float bar=smoothstep(.35,.5,n2(q.xz*vec2(9.,3.)+q.y*4.)); c=mix(vec3(.75,.27,.03),vec3(1.,.55,.13),bar); glow=.34+.34*bar; gloss=.95; }
-  else if(m==5.){ c=vec3(1.,.27,.045)*(.75+.5*n3(q*5.)); glow=.85; }
-  else if(m==6.){ c=vec3(1.,.36,.07); glow=.5; gloss=.98; }
-  else { c=vec3(1.,.06,.04); glow=1.; }
-  if(uHalf<5.5){ float mud=smoothstep(2.6,.1,p.y+1.4*(fbm3(p*1.3)-.5)); c=mix(c,vec3(.080,.050,.036),mud*.75*(1.-glow)); gloss*=1.-.6*mud; }
-}`,
-};
+});

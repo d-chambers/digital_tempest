@@ -8,6 +8,7 @@ const poses = { stand: pose(0, 0.12), glide: pose(0, 0.62), brace1: pose(0.35, 0
 
 export const virga = {
   id: 'virga',
+  faction: 'imperion',
   speed: 4.6,
   turnRate: 20,
   aims: false,
@@ -32,7 +33,7 @@ export const virga = {
       { part: 'canopy', turn: t, pose: 'stand', offset: [0, 8.1, 0], glow },
     ];
   },
-  mounts: { beams: [{ at: [-1.02, 4.55, 1.35] }, { at: [1.02, 4.55, 1.35] }], strip: { at: [0, 5.2, 1.3] } },
+  mounts: { guns: [{ at: [-1.02, 4.55, 1.35] }, { at: [1.02, 4.55, 1.35] }], lamps: [{ at: [0, 5.2, 1.3], colour: [1.1, 2.1, 2.4], reach: 8, halo: 2.2 }] },
   body: { centre: 5.0, radius: [5.2, 5.4, 5.2] },
   parts: {
     canopy: { centre: 0, half: 4.9, glsl: `
@@ -79,7 +80,7 @@ void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inou
   if(m==1.){ c=vec3(.255,.268,.280)*(.80+.34*blotch); vec3 an=abs(n); vec2 uv=an.y>.6?q.xz:(an.x>an.z?q.zy:q.xy);
     float line=min(abs(fract(uv.x/1.55+.5)-.5)*1.55,abs(fract(uv.y/2.1+.25)-.5)*2.1); c*=mix(.38,1.,smoothstep(.006,.034,line));
     float streak=n2(vec2(uv.x*6.,uv.y*.5)); c*=mix(1.,.72,smoothstep(.6,.95,streak)*.6); c=mix(c,vec3(.11,.12,.13),smoothstep(.62,.85,convex*.6+fine*.45)*.55);
-    if(uHalf>4.8&&n.y>.8){ float f=logo((q.xz-vec2(0.,-1.62))*vec2(1.,-1.)*1.05)*smoothstep(.30,.62,fbm3(q*2.6+1.)+.12); c=mix(c,vec3(.20,.085,.035),f*.85); float stripe=smoothstep(.02,.0,abs(abs(q.x)-3.62)-.07); c=mix(c,uTeam,stripe*.8); }
+    if(uHalf>4.8&&n.y>.8){ float f=logo((q.xz-vec2(0.,-1.62))*vec2(1.,-1.)*1.05)*smoothstep(.30,.62,fbm3(q*2.6+1.)+.12); c=mix(c,vec3(.20,.085,.035),f*.85); float stripe=smoothstep(.02,.0,abs(abs(q.x)-3.62)-.07); if(stripe>.5){ c=vec3(.62)*(.8+.3*blotch); gTeam=1.; } }
     gloss=.30; }
   else if(m==2.){ c=vec3(.010,.013,.018); gloss=1.; }
   else if(m==3.){ c=vec3(.055,.060,.068)*(.8+.5*blotch); c=mix(c,vec3(.2),smoothstep(.4,.8,convex)*.5); gloss=.6; }

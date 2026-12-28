@@ -21,4 +21,9 @@ void plates(vec3 q,vec3 n,vec3 base,float convex,float broad,float grime,inout v
   worn=max(worn,max(chip,scrape)); c=mix(c,vec3(.10,.085,.075),worn*.8); c=mix(c,vec3(.30,.285,.26),smoothstep(.62,.9,convex)*.55); gloss=mix(.34,.62,worn);
 }
 void bareMetal(vec3 q,vec3 base,float convex,inout vec3 c,inout float gloss){ c=base*(.7+.7*fbm3(q*1.3)); c=mix(c,vec3(.20,.19,.18),smoothstep(.3,.7,convex+(n3(q*5.)-.5)*.4)*.75); gloss=.55; }
+/* Days, shifts or debts, scratched into the paint in fives. */
+void tally(vec3 q,vec3 n,inout vec3 c){
+  vec3 an=abs(n); if(an.y>.7) return; vec2 uv=an.x>an.z?q.zy:q.xy; vec2 g=uv/vec2(1.15,.62), id=floor(g), f=(fract(g)-.5)*vec2(1.15,.62);
+  if(h21(id+41.)<.80) return; float s=1e3; for(int i=0;i<4;i++) s=min(s,max(abs(f.x-(float(i)-1.5)*.16+.03*sin(f.y*20.)),abs(f.y)-.20)); s=min(s,max(abs(f.y+f.x*.42),abs(f.x)-.36)); c=mix(c,vec3(.36,.32,.25),smoothstep(.038,.014,s)*.8);
+}
 `;

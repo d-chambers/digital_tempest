@@ -2,20 +2,12 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Digital Tempest</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/ui/style.css">
-<main>
-  <canvas id="field"></canvas>
-  <aside>
-    <header><strong id="turn"></strong><span id="score"></span></header>
-    <section id="unit"></section>
-    <section id="aim"></section>
-    <ol id="log"></ol>
-    <footer><button id="next">Next (Tab)</button><button id="end">End turn (Enter)</button><button id="again">New</button></footer>
-  </aside>
-</main>
+<main id="battle"></main>
 <dialog id="setup">
   <h1>Digital Tempest</h1>
-  <p>Test battle with placeholder pieces. Destroy the other side, or hold the seam in the middle alone for 8 turns.</p>
+  <p>Test battle. Destroy the other side, or hold the seam in the middle alone for 8 turns.</p>
   <label>You <select id="mine"></select></label>
   <label>Enemy <select id="theirs"></select></label>
   <label>Battle number <input id="seed" type="number" min="1" value="1"></label>

@@ -4,6 +4,7 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { content } from '../src/data/index.js';
 import { HABITS, playTurn } from '../src/sim/ai.js';
 import { createBattle } from '../src/sim/battle.js';
+import './tweak.js';
 
 /** One battle. Contestants are { squad, habit }. Returns who won (0, 1 or 'draw') and what happened. */
 export function playBattle(contestants, seed, first) {
@@ -58,14 +59,6 @@ function pairings(kind) {
     }
   }
   return list;
-}
-
-// RULES='{"reactionPenalty":0}' tries out other rule numbers; EDIT='{"weapons.laser.energy":40}' any other number.
-Object.assign(content.rules, JSON.parse(process.env.RULES ?? '{}'));
-for (const [path, value] of Object.entries(JSON.parse(process.env.EDIT ?? '{}'))) {
-  const keys = path.split('.');
-  const last = keys.pop();
-  keys.reduce((at, key) => at[key], content)[last] = value;
 }
 
 // ENERGY=1.5 makes every weapon cost half as much power again, to try out scarcity.

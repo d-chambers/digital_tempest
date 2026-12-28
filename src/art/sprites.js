@@ -16,15 +16,19 @@ export const TURNS = 48;
 export const turnAngle = (turn) => (turn / TURNS) * 2 * Math.PI;
 /** Sprite depth is stored in 16 bits, over this many units either side of the part's origin. */
 export const DEPTH_RANGE = 16;
-const SHADOW_SIZE = 128;
+export const SHADOW_SIZE = 128;
+/** Shadow depth is stored in 8 bits over this many half-sizes; 0 means nothing there. */
+export const SHADOW_SPAN = 3.2;
 
 const shader = (model, part) => `#version 300 es
 precision highp float;
+#define PART ${Object.keys(model.parts).indexOf(part)}
 in vec2 vUv;
-uniform vec3 uR,uU,uF,uSun,uTeam; uniform vec3 uCentre; uniform float uHalf,uYaw; uniform int uZero; uniform bool uShadow;
+uniform vec3 uR,uU,uF,uSun; uniform vec3 uCentre; uniform float uHalf,uYaw; uniform int uZero; uniform bool uShadow;
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oM;
 ${NOISE}${SHAPES}
 float gD,gM; vec3 gQ;
+float gTeam=0.; /* set by surface(): how much of the paint is the owner's colour */
 void U(float d,float m,vec3 q){ if(d<gD){ gD=d; gM=m; gQ=q; } }
 ${model.uniformGlsl ?? ''}
 ${model.parts[part].glsl}
@@ -39,7 +43,7 @@ void main(){
   for(int i=uZero;i<200;i++){
     gD=1e5; part(at); float d=gD;
     if(job==0){
-      if(d<.0025){ p=at; m=gM; q=gQ; depth=dot(uF,p); if(uShadow){ oA=vec4(depth,0.,0.,1.); oN=oM=vec4(0.); return; } job=1; at=p+corner(0)*.028; }
+      if(d<.0025){ p=at; m=gM; q=gQ; depth=dot(uF,p); if(uShadow){ oA=vec4(clamp((depth-dot(uF,uCentre))/(uHalf*${SHADOW_SPAN.toFixed(1)})+.5,.004,1.),0.,0.,1.); oN=oM=vec4(0.); return; } job=1; at=p+corner(0)*.028; }
       else { t+=d*${(model.careful ?? 0.92).toFixed(2)}; if(t>uHalf*4.||i>148) discard; at=ro+uF*t; }
     } else if(job==1){
       n+=corner(k)*d; k++;
@@ -57,7 +61,7 @@ void main(){
   surface(m,p,q,n,edge[0],edge[1],ao,c,gloss,glow);
   c*=mix(.5+.5*ao,1.,min(glow,1.));
   float cy=cos(uYaw), sy=sin(uYaw); n=vec3(cy*n.x+sy*n.z,n.y,cy*n.z-sy*n.x);
-  oA=vec4(sqrt(clamp(c,0.,1.)),1.); oN=vec4(n,sun); oM=vec4(ao,gloss,glow,depth); }`;
+  oA=vec4(sqrt(clamp(c,0.,1.)),1.); oN=vec4(n,sun); oM=vec4(ao,gloss,gTeam>.02?-gTeam:glow,depth); }`;
 
 // Averages the double-size picture down for smooth edges and packs it into 12 bytes a pixel.
 const RESOLVE_FS = `#version 300 es
@@ -66,11 +70,13 @@ layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=
 void main(){ ivec2 b=(ivec2(gl_FragCoord.xy)+uFrom)*2; vec4 A=vec4(0),N=vec4(0),M=vec4(0);
   for(int i=0;i<4;i++){ ivec2 j=b+ivec2(i&1,i>>1); vec4 a=texelFetch(uA,j,0); if(a.a<.5) continue; A+=a; N+=texelFetch(uN,j,0); M+=texelFetch(uM,j,0); }
   if(A.a<.5) discard; float k=1./A.a; vec3 n=normalize(N.xyz); n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
+  /* one byte holds either glow (0 to 127) or owner's paint (128 to 255) */
+  float g=M.z*k, two=g<0.?(128.+127.*min(-g,1.))/255.:min(g,1.)*127./255.;
   float d=clamp(M.w*k/${(DEPTH_RANGE * 2).toFixed(1)}+.5,0.,1.)*65535.; float hi=floor(d/256.);
-  oA=vec4(A.rgb*k,A.a*.25); oN=vec4(e*.5+.5,N.w*k,M.x*k); oM=vec4(M.y*k,M.z*k,hi/255.,(d-hi*256.)/255.); }`;
+  oA=vec4(A.rgb*k,A.a*.25); oN=vec4(e*.5+.5,N.w*k,M.x*k); oM=vec4(M.y*k,two,hi/255.,(d-hi*256.)/255.); }`;
 
 /** @param model one of src/art/models @param ppu screen pixels per world unit */
-export function createSprites(gl, model, { ppu, team }) {
+export function createSprites(gl, model, { ppu }) {
   const names = Object.keys(model.parts);
   const progs = Object.fromEntries(names.map((n) => [n, program(gl, QUAD_VS, shader(model, n))]));
   const resolve = program(gl, QUAD_VS, RESOLVE_FS);
@@ -92,7 +98,6 @@ export function createSprites(gl, model, { ppu, team }) {
     gl.uniform1f(prog.u('uYaw'), yaw);
     gl.uniform1i(prog.u('uZero'), 0);
     gl.uniform1i(prog.u('uShadow'), view === SUN_VIEW ? 1 : 0);
-    gl.uniform3fv(prog.u('uTeam'), team);
     model.uniforms(gl, prog, model.poses[pose]);
     drawQuad(gl);
   }
@@ -136,19 +141,21 @@ export function createSprites(gl, model, { ppu, team }) {
     gl.uniform2i(resolve.u('uFrom'), x0, y0);
     bindTextures(gl, resolve, [['uA', big.tex[0]], ['uN', big.tex[1]], ['uM', big.tex[2]]]);
     drawQuad(gl);
-    const shadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, ['r16f']);
-    gl.clearColor(1000, 0, 0, 0); // nothing there: nothing is ever behind it
+    const shadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, ['r8']);
+    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     draw(part, turn, pose, SUN_VIEW, SHADOW_SIZE);
-    s = { x: x0 - size / 2, y: y0 - size / 2, w, h, half, centre: model.parts[part].centre, tex: out.tex, shadow: shadow.tex[0], free() { out.free(); shadow.free(); } };
+    s = { ppu, x: x0 - size / 2, y: y0 - size / 2, w, h, half, centre: model.parts[part].centre, tex: out.tex, shadow: shadow.tex[0], free() { out.free(); shadow.free(); } };
     cache.set(key, s);
     stats.count++;
-    stats.bytes += w * h * 12 + SHADOW_SIZE * SHADOW_SIZE * 2;
+    stats.bytes += w * h * 12 + SHADOW_SIZE * SHADOW_SIZE;
     return s;
   }
 
   return {
     model, stats, get,
+    /** Drawn on demand, so everything is always ready. */
+    ready: () => true,
     free() { for (const s of cache.values()) s.free(); for (const s of scratch.values()) s.free(); cache.clear(); [...Object.values(progs), resolve].forEach((p) => gl.deleteProgram(p.p)); },
   };
 }

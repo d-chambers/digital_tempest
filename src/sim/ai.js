@@ -1,16 +1,18 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { batteryLeft, canFire, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, canFire, energyLeft, foldProblem, hexAt, hitChance, issue, linked, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
  * reserve: reaction shots' worth of energy kept back. minHit: shots less likely than this are not taken.
+ * judge: weigh every shot against what the power could do later. expects: how far enemies are thought to come,
+ * trust: how likely a reaction is, charge: the worth of one stored power.
  * holdBack: keep one ready shot for reactions. wary: how much danger counts when choosing a position.
  */
 export const HABITS = {
   spender: { reserve: 0, minHit: 0, wary: 0.5 },
   keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5 },
-  judge: { reserve: 1, minHit: 40, wary: 0.5, judge: true },
+  judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3 },
 };
 
 const SHIELD_VALUE = 0.4;
@@ -20,7 +22,7 @@ function shotValue(content, unit, target, weaponId, hit, from = unit) {
   let value = result.shield * SHIELD_VALUE + Math.min(result.structure, target.structure);
   if (result.structure >= target.structure) value += content.chassis[target.chassis].cost;
   // Finishing a weakened frame is worth more than starting on a fresh one.
-  value *= 1.4 - 0.4 * target.structure / content.chassis[target.chassis].structure;
+  value *= 1.4 - 0.4 * target.structure / target.stats.structure;
   return value * hit / 100;
 }
 
@@ -28,8 +30,8 @@ function reactionCost(content, unit) {
   return Math.min(...unit.weapons.filter((slot) => slot.ammo !== 0).map((slot) => content.weapons[slot.id].energy || 1).filter((cost) => cost > 5), 60);
 }
 
-/** Expected value of the shots the unit could take from a position with this much energy. */
-function attackValue(content, battle, unit, place, enemies, energy, habit) {
+/** The shots the unit could take from a position, best value for power first. */
+function attackShots(content, battle, unit, place, enemies, habit) {
   const shots = [];
   unit.weapons.forEach((slot) => {
     if (slot.shots <= 0 || slot.ammo === 0) return;
@@ -39,23 +41,79 @@ function attackValue(content, battle, unit, place, enemies, energy, habit) {
       if (hit === null || hit < habit.minHit) continue;
       best = Math.max(best, shotValue(content, unit, enemy, slot.id, hit, place));
     }
-    if (best > 0) for (let i = 0; i < slot.shots; i++) shots.push({ value: best, cost: content.weapons[slot.id].energy });
+    if (best > 0) for (let i = 0; i < slot.shots; i++) shots.push({ value: best, cost: shotCost(content, unit, slot) });
   });
-  shots.sort((a, b) => b.value / (b.cost + 5) - a.value / (a.cost + 5));
-  let total = 0;
+  return shots.sort(byThrift);
+}
+
+const byThrift = (a, b) => b.value / (b.cost + 5) - a.value / (a.cost + 5);
+
+/** The reactions a unit left here can expect: an enemy close by will probably move or shoot, and draw one. */
+function answerShots(content, battle, unit, place, enemies, habit) {
+  if (battle.round + 1 < content.rules.reactionsFrom) return [];
+  const answers = [];
+  for (const enemy of enemies) {
+    let best = null;
+    for (const slot of unit.weapons) {
+      const weapon = content.weapons[slot.id];
+      if (!slot.react || slot.ammo === 0 || weapon.delayed) continue;
+      const range = distance(place, enemy);
+      const turn = (directionTo(place, enemy, place.facing) - place.facing + 6) % 6;
+      if (range > rangeOf(content, slot.id, unit) + habit.expects || (turn > 1 && turn < 5)) continue;
+      const hit = hitChance(content, battle, slot.id, place, enemy, true) ?? 55;
+      if (hit < unit.reactAt) continue;
+      const value = shotValue(content, unit, enemy, slot.id, hit, place) * habit.trust;
+      const cost = answerCost(content, unit, slot);
+      if (!best || value > best.value) best = { value, cost };
+    }
+    if (best) answers.push(best);
+  }
+  return answers.sort(byThrift);
+}
+
+/** Buys shots from a list in order. Returns what they are worth and the power left. */
+function buy(shots, energy) {
+  let value = 0;
   for (const shot of shots) {
     if (shot.cost > energy) continue;
     energy -= shot.cost;
-    total += shot.value;
+    value += shot.value;
   }
-  return total;
+  return { value, energy };
+}
+
+/** What power still unspent when the next turn starts is worth: charge for later, or flesh mended. */
+function keptValue(content, unit, energy, habit) {
+  if (unit.faction === 'hive') return content.rules.mend ? Math.min(unit.ceiling - unit.structure, content.rules.mendMax, energy * content.rules.mendRate) : 0;
+  return Math.min(energy, unit.stats.battery) * habit.charge;
+}
+
+/** How much power to keep back here, and what the whole turn is then worth. */
+function weigh(content, battle, unit, place, enemies, energy, habit) {
+  const attacks = attackShots(content, battle, unit, place, enemies, habit);
+  if (!habit.judge) {
+    const keep = habit.reserve * reactionCost(content, unit);
+    return { keep, value: buy(attacks, Math.max(0, energy - keep)).value };
+  }
+  const answers = answerShots(content, battle, unit, place, enemies, habit);
+  let best = null;
+  let keep = 0;
+  for (let i = 0; i <= answers.length; i++) {
+    const now = buy(attacks, Math.max(0, energy - keep));
+    const later = buy(answers, now.energy + Math.min(keep, energy));
+    const value = now.value + later.value + keptValue(content, unit, later.energy, habit);
+    if (!best || value > best.value) best = { keep, value };
+    keep += answers[i]?.cost ?? 0;
+    if (keep > energy) break;
+  }
+  return best;
 }
 
 /** Roughly what the enemies seen could do to the unit here, if they turned to face it. */
 function danger(content, battle, unit, place, enemies) {
   let total = 0;
   for (const enemy of enemies) {
-    const turned = { q: enemy.q, r: enemy.r, crouched: enemy.crouched, facing: directionTo(enemy, place) };
+    const turned = { ...enemy, facing: directionTo(enemy, place) };
     const side = sideFacing(place, enemy);
     for (const slot of enemy.weapons) {
       const hit = hitChance(content, battle, slot.id, turned, place);
@@ -81,30 +139,32 @@ function* faceShields(unit, enemies) {
 function* places(content, battle, unit) {
   yield* reachable(content, battle, unit).values();
   const { rules } = content;
-  if (unit.faction !== 'imperion' || !rules.fold || unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost) return;
+  if (unit.faction !== 'imperion' || !rules.fold || unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost) return;
   for (let dq = -rules.foldRange; dq <= rules.foldRange; dq++) {
     for (let dr = -rules.foldRange; dr <= rules.foldRange; dr++) {
       const to = { q: unit.q + dq, r: unit.r + dr };
       if (distance(unit, to) < 2 || foldProblem(content, battle, unit, to)) continue;
-      for (let facing = 0; facing < 6; facing++) yield { ...to, facing, cost: rules.foldCost, fold: true };
+      for (let facing = 0; facing < 6; facing++) yield { ...to, facing, cost: rules.foldCost * unit.stats.foldCost, fold: true };
     }
   }
 }
 
 function choosePlace(content, battle, unit, enemies, habit) {
-  const goal = battle.seam;
-  const type = content.chassis[unit.chassis];
+  const goals = goalsOf(battle, unit.side);
+  const nearestOf = (place, list) => list.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b));
+  const helps = unit.stats.support ? living(battle, unit.side).filter((other) => other !== unit) : [];
+  const type = { ...unit.stats, prefer: content.chassis[unit.chassis].prefer };
   const reserve = habit.reserve * reactionCost(content, unit);
   const energy = energyLeft(content, battle, unit);
   const wary = habit.wary * (unit.faction === 'hive' ? 0.4 : 1);
   const friends = unit.faction === 'imperion' ? living(battle, unit.side).filter((other) => other !== unit) : [];
   const options = [];
   for (const entry of places(content, battle, unit)) {
-    const place = { q: entry.q, r: entry.r, facing: entry.facing, crouched: false, faction: unit.faction };
+    const place = { ...unit, q: entry.q, r: entry.r, facing: entry.facing, crouched: false, lane: null, moved: unit.moved || entry.q !== unit.q || entry.r !== unit.r };
+    const goal = nearestOf(place, goals);
     const left = energy - entry.cost;
     let score = entry.fold ? -22 : -entry.cost * 0.02;
-    const attack = attackValue(content, battle, unit, place, enemies, Math.max(0, left - (habit.judge ? 0 : reserve)), habit);
-    score += attack;
+    score += weigh(content, battle, unit, place, enemies, left, habit).value;
     const target = enemies.length ? enemies.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b)) : goal;
     if (enemies.length) {
       score -= Math.max(0, distance(place, target) - type.prefer) * 6;
@@ -114,13 +174,14 @@ function choosePlace(content, battle, unit, enemies, habit) {
     const off = (directionTo(place, target, place.facing) - place.facing + 6) % 6;
     score -= Math.min(off, 6 - off) * 5;
     // The seam matters more as somebody gets close to winning by it.
-    const near = distance(place, battle.seam);
-    if (battle.round + 1 >= content.rules.seamRound) score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
+    const near = distance(place, goal);
+    if (battle.mission.type === 'seam') {
+      if (battle.round + 1 >= content.rules.seamRound) score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
+    } else if (unit.side === 0 && battle.mission.type !== 'destroy') score -= near * 7;
+    if (helps.length) score -= Math.max(0, distance(place, nearestOf(place, helps)) - 1) * 12;
     if (friends.length && !friends.some((other) => distance(other, place) <= content.rules.linkRange)) score -= 30;
     if (battle.storms.some((storm) => distance(storm, place) <= 1)) score -= 70;
-    // Arriving with nothing left to answer with is a mistake, unless this turn's attack pays for it.
-    if (habit.judge) score -= Math.max(0, reserve - left) * (attack > 0 ? 0.3 : 1.5);
-    else if (left < reserve) score -= (reserve - left) * 2;
+    if (left < reserve) score -= (reserve - left) * 2;
     options.push({ score, place, entry });
   }
   // Danger only lowers a score, so once the best is known the rest need no closer look.
@@ -140,6 +201,9 @@ function* travel(content, battle, unit, entry, seen) {
     return;
   }
   for (const step of stepsTo(entry)) {
+    // A beast may have lunged into the way since the walk was planned.
+    const ahead = step === 'forward' ? neighbour(unit, unit.facing) : step === 'back' ? neighbour(unit, unit.facing + 3) : null;
+    if (ahead && [...living(battle, unit.side), ...visibleEnemies(content, battle, unit.side)].some((other) => other.q === ahead.q && other.r === ahead.r)) return;
     const before = `${unit.q},${unit.r},${unit.facing}`;
     yield { type: 'step', unit: unit.id, step };
     if (!unit.alive || battle.winner !== null || before === `${unit.q},${unit.r},${unit.facing}`) return;
@@ -149,16 +213,16 @@ function* travel(content, battle, unit, entry, seen) {
 }
 
 function bestShot(content, battle, unit, enemies, habit) {
-  const reserve = habit.reserve * reactionCost(content, unit);
   const energy = energyLeft(content, battle, unit);
+  const reserve = weigh(content, battle, unit, unit, enemies, energy, habit).keep;
   const friends = content.rules.relay && !unit.relayed ? linked(content, battle, unit) : [];
   let best = null;
   unit.weapons.forEach((slot, index) => {
     if (slot.shots <= 0 || slot.ammo === 0) return;
     if (habit.holdBack && unit.weapons.reduce((total, other) => total + (other.ammo === 0 ? 0 : other.shots), 0) <= 1) return;
     for (const via of [null, ...(content.weapons[slot.id].relay ? friends : [])]) {
-      const cost = shotCost(content, slot, via);
-      if (cost > energy || (!habit.judge && cost > 5 && energy - cost < reserve)) continue;
+      const cost = shotCost(content, unit, slot, via);
+      if (cost > energy || (cost > 5 && energy - cost < reserve)) continue;
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
         const from = via ?? unit;
@@ -193,14 +257,14 @@ function overtime(content, battle, unit, enemies, habit) {
 
 /** The hex where a delayed storm is most likely to catch enemies and no friends, or null. */
 function stormPoint(content, battle, unit, index, enemies) {
-  const { range } = content.weapons[unit.weapons[index].id];
+  const range = rangeOf(content, unit.weapons[index].id, unit);
   let best = null;
   for (const enemy of enemies) {
     for (const hex of [enemy, ...[0, 1, 2, 3, 4, 5].map((i) => neighbour(enemy, i))]) {
       if (!hexAt(battle, hex) || distance(unit, hex) > range) continue;
       if (battle.storms.some((storm) => distance(storm, hex) <= 1) || living(battle, unit.side).some((friend) => distance(friend, hex) <= 1)) continue;
       // Slow targets are less likely to walk out of it.
-      const value = sum(enemies.filter((other) => distance(other, hex) <= 1).map((other) => content.chassis[other.chassis].move));
+      const value = sum(enemies.filter((other) => distance(other, hex) <= 1).map((other) => other.stats.move));
       if (!best || value > best.value) best = { q: hex.q, r: hex.r, value };
     }
   }
@@ -210,7 +274,7 @@ function stormPoint(content, battle, unit, index, enemies) {
 /** Plays one whole unit, yielding commands for the caller to issue. */
 export function* unitOrders(content, battle, unit, habit) {
   const { rules } = content;
-  const type = content.chassis[unit.chassis];
+  const type = unit.stats;
   let enemies = visibleEnemies(content, battle, unit.side);
   const over = () => !unit.alive || battle.winner !== null;
   yield* faceShields(unit, enemies);
@@ -230,14 +294,15 @@ export function* unitOrders(content, battle, unit, habit) {
   }
   yield* faceShields(unit, enemies);
   const storm = unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed);
-  if (storm >= 0 && canFire(content, battle, unit, storm)) {
+  while (storm >= 0 && canFire(content, battle, unit, storm)) {
     const point = stormPoint(content, battle, unit, storm, enemies);
-    if (point) yield { type: 'forecast', unit: unit.id, weapon: storm, q: point.q, r: point.r };
+    if (!point) break;
+    yield { type: 'forecast', unit: unit.id, weapon: storm, q: point.q, r: point.r };
   }
   let fired = false;
   for (let guard = 0; guard < 30; guard++) {
     let shot = bestShot(content, battle, unit, enemies, habit);
-    if (!shot && unit.faction === 'caldian' && rules.redline && !unit.debt && !unit.repaying && battle.round < rules.maxRounds && habit.reserve < 2) {
+    if (!shot && unit.faction === 'caldian' && rules.redline && !unit.debt && (!unit.repaying || unit.stats.redlineAgain) && battle.round < rules.maxRounds && habit.reserve < 2) {
       shot = overtime(content, battle, unit, enemies, habit);
       if (!shot) break;
       yield { type: 'redline', unit: unit.id, weapon: shot.index };
@@ -254,7 +319,7 @@ export function* unitOrders(content, battle, unit, habit) {
   const nearest = enemies.reduce((a, b) => (distance(unit, a) <= distance(unit, b) ? a : b));
   if (unit.faction === 'hive') {
     const child = rules.brood && unit.structure > type.structure * 0.85
-      && living(battle, unit.side).some((other) => content.chassis[other.chassis].broods && distance(other, unit) <= rules.broodRange);
+      && living(battle, unit.side).some((other) => other.stats.broods && distance(other, unit) <= rules.broodRange);
     if (unit.brooding !== child) yield { type: 'brood', unit: unit.id, on: child };
     if (habit.judge && rules.dormant && !fired && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
   }

@@ -8,9 +8,15 @@ export function offsetToAxial(column, row) {
   return { q: column - (row - (row & 1)) / 2, r: row };
 }
 
-/** options: { map, squads: [loadoutId[], loadoutId[]], seed, first } */
+/**
+ * options: { map, squads: [entry[], entry[]], seed, first, mission }
+ * map: an id from content.maps, or a map object of the same shape.
+ * entry: a loadout id, or { chassis, weapons, devices, pilot, structure, tag }.
+ * mission: { type }, where side 0 is always the one with the task. `seam` hold the middle, `destroy`, `survive` { rounds }, `mine` { ore }, `recon` { sites },
+ * `base` destroy every building. Any of them can set `maxRounds`.
+ */
 export function createBattle(content, options) {
-  const map = content.maps[options.map];
+  const map = typeof options.map === 'string' ? content.maps[options.map] : options.map;
   const chars = {};
   for (const type of Object.values(content.terrain)) chars[type.char] = type.id;
   const hexes = {};
@@ -20,44 +26,121 @@ export function createBattle(content, options) {
     for (let column = 0; column < columns; column++) {
       const { q, r } = offsetToAxial(column, row);
       hexes[key(q, r)] = { q, r, height: Number(map.heights[row][column]), terrain: chars[map.terrain[row][column]] };
+      if (map.ore?.some((at) => at.q === q && at.r === r)) hexes[key(q, r)].ore = true;
     }
   }
   const battle = {
-    map: options.map, columns, rows, hexes,
+    map: map.id, mission: { type: 'seam', ...options.mission }, ore: 0, visited: [], columns, rows, hexes,
     rng: createRng(options.seed ?? 1),
     round: 1, first: options.first ?? 0, active: options.first ?? 0, winner: null, units: [], storms: [], events: [], score: [0, 0], seam: offsetToAxial(columns >> 1, rows >> 1),
   };
   options.squads.forEach((squad, side) => {
     const start = Math.max(0, Math.floor((rows - (squad.length * 2 - 1)) / 2));
-    squad.forEach((loadoutId, i) => {
+    squad.forEach((entry, i) => {
       // One column, then a second one behind it when the first is full.
       const column = start + i * 2 < rows ? 1 : 0;
       const row = column ? start + i * 2 : (start + i * 2) % rows;
       const hex = offsetToAxial(side === 0 ? column : columns - 1 - column, side === 0 ? row : rows - 1 - row);
-      battle.units.push(createUnit(content, loadoutId, `${'ab'[side]}${i + 1}`, side, hex, side === 0 ? 0 : 3));
+      battle.units.push(createUnit(content, entry, `${'ab'[side]}${i + 1}`, side, hex, side === 0 ? 0 : 3));
     });
   });
   startTurn(content, battle);
   return battle;
 }
 
-function createUnit(content, loadoutId, id, side, hex, facing) {
-  const loadout = content.loadouts[loadoutId];
-  const type = content.chassis[loadout.chassis];
+// What devices and pilots can change besides the numbers of a chassis. docs/ROSTER.md explains the last group.
+const EXTRAS = {
+  aim: 0, evade: 0, reactAim: 0, moveCost: 1, energyCost: 1, reach: 0, extract: 0,
+  redlineAgain: false, patch: 0, plumb: false, muster: 0, lamp: 0,
+  seenAt: 0, leech: 0, splash: 0, lullaby: 0, hideShare: 0, hides: 1, broodCost: 1,
+  foldCost: 1, thread: 0, relayCost: 0, sheltered: false, overcast: 0, static: false, storms: 1,
+};
+
+/** The numbers of one unit: its chassis, changed by its devices and by the constant part of its pilot. */
+export function statsOf(content, chassisId, devices = [], pilot = null) {
+  const { cost, name, prefer, ...type } = content.chassis[chassisId];
+  const stats = { ...EXTRAS, ...structuredClone(type) };
+  for (const id of devices) {
+    const device = content.devices[id];
+    for (const [field, by] of Object.entries(device.add ?? {})) stats[field] += by;
+    for (const [field, by] of Object.entries(device.times ?? {})) stats[field] = field === 'armor' ? { front: stats.armor.front * by, rear: stats.armor.rear * by } : stats[field] * by;
+    Object.assign(stats, device.set);
+  }
+  if (pilot) {
+    const { pilotAim, pilotEvade, pilotMove } = content.rules;
+    stats.aim += ((pilot.gunnery ?? 50) - 50) * pilotAim;
+    stats.evade += ((pilot.handling ?? 50) - 50) * pilotEvade;
+    stats.moveCost *= 1 - ((pilot.handling ?? 50) - 50) * pilotMove;
+    stats.reactAim += ((pilot.nerve ?? 50) - 50) * pilotAim;
+  }
+  stats.structure = Math.round(stats.structure);
+  return stats;
+}
+
+function createUnit(content, entry, id, side, hex, facing) {
+  const fit = typeof entry === 'string' ? content.loadouts[entry] : entry;
+  const pilot = fit.pilot ?? null;
+  const mods = [pilot?.mods ?? []].flat();
+  const stats = statsOf(content, fit.chassis, fit.devices, pilot);
+  for (const mod of mods) if (!mod.when && mod.structure) stats.structure = Math.round(stats.structure * (1 + mod.structure));
+  const structure = stats.structure * (fit.structure ?? 1);
   return {
-    id, side, loadout: loadoutId, chassis: loadout.chassis, q: hex.q, r: hex.r, facing,
-    faction: type.faction, crouched: false, alive: true, structure: type.structure, ceiling: type.structure,
+    id, side, loadout: typeof entry === 'string' ? entry : null, chassis: fit.chassis, q: hex.q, r: hex.r, facing,
+    stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
+    faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
-    debt: 0, repaying: false, lane: null, hide: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false,
-    folded: false, relayed: false, fired: false,
-    shields: Array(type.arcs).fill(type.arcs ? type.shield / type.arcs : 0), reactor: type.reactor, battery: type.battery, fresh: true,
-    weapons: loadout.weapons.map((weaponId) => {
+    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false,
+    folded: false, relayed: false, fired: false, moved: false,
+    shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
+    weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
       return { id: weaponId, shots: weapon.shots, answers: weapon.shots, free: false, ammo: weapon.ammo ?? null, react: true };
     }),
-    reactAt: content.rules.reactAt, shotAtMovers: [], returnedTo: [],
+    reactAt: mods.find((mod) => mod.reactAt)?.reactAt ?? content.rules.reactAt, shotAtMovers: [], returnedTo: [],
   };
 }
+
+/** The part of a pilot that depends on the moment. Skills count here as they do in `statsOf`. */
+function mood(content, battle, unit, field) {
+  if (!unit.mods?.length && !unit.pilot) return 0;
+  let total = 0;
+  for (const mod of unit.mods) if (mod[field] && moodHolds(content, battle, unit, mod.when)) total += mod[field];
+  return total;
+}
+
+const isHurt = (unit) => unit.structure < unit.stats.structure / 2;
+
+function moodHolds(content, battle, unit, when) {
+  const near = (range) => living(battle, unit.side).some((other) => other.id !== unit.id && distance(other, unit) <= range);
+  switch (when) {
+    case undefined: case null: return true;
+    case 'crouched': return unit.crouched;
+    case 'hurt': return isHurt(unit);
+    case 'alone': return !near(content.rules.aloneRange);
+    case 'linked': return near(content.rules.linkRange);
+    case 'firstTurn': return battle.round === 1;
+    default: throw new Error(`Unknown condition ${when}`);
+  }
+}
+
+/** Added to the hit chance of a shot by this unit. */
+function aimOf(content, battle, unit, reaction) {
+  if (!unit.stats) return 0;
+  const { rules } = content;
+  let aim = unit.stats.aim + mood(content, battle, unit, 'gunnery') * rules.pilotAim;
+  // Fear counts once a machine is badly hurt.
+  if (unit.pilot && isHurt(unit)) aim -= (100 - Math.min(100, unit.pilot.nerve + mood(content, battle, unit, 'nerve'))) * rules.pilotFear;
+  if (reaction) aim += unit.stats.reactAim + mood(content, battle, unit, 'nerve') * rules.pilotAim + Math.max(0, ...helpers(content, battle, unit, 'muster').map((other) => other.stats.muster));
+  return aim;
+}
+
+const evadeOf = (content, battle, unit) => (unit.stats ? unit.stats.evade + mood(content, battle, unit, 'handling') * content.rules.pilotEvade : 0);
+
+/** Friends close enough to help with something. */
+const helpers = (content, battle, unit, field) => living(battle, unit.side).filter((other) => other.stats[field] && other.id !== unit.id && distance(other, unit) <= content.rules.helpRange);
+
+/** How far a weapon reaches when this unit carries it. */
+export const rangeOf = (content, weaponId, unit) => content.weapons[weaponId].range + (content.weapons[weaponId].bite ? 0 : unit.stats?.reach ?? 0);
 
 export const unitById = (battle, id) => battle.units.find((unit) => unit.id === id);
 
@@ -87,19 +170,61 @@ function startTurn(content, battle) {
     if (!unit.fresh) recover(content, battle, unit);
     unit.fresh = false;
     for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false });
-    Object.assign(unit, { shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, fired: false });
+    for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
+    Object.assign(unit, { moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, fired: false });
   }
-  for (const unit of living(battle, side)) giveBirth(content, battle, unit);
+  for (const unit of living(battle, side)) {
+    tend(content, battle, unit);
+    giveBirth(content, battle, unit);
+  }
   for (const unit of battle.units) Object.assign(unit, { lunged: false, hidden: false });
   battle.events.push({ type: 'turn', side, round: battle.round });
-  if (battle.round >= content.rules.seamRound && holdsSeam(content, battle, side)) {
-    battle.score[side] += 1;
-    battle.events.push({ type: 'seam', side, score: battle.score[side] });
-    if (battle.score[side] >= content.rules.seamWin) return finish(battle, side);
-  }
+  progress(content, battle, side);
+  if (battle.winner !== null) return;
   const due = battle.storms.filter((storm) => storm.side === side);
   battle.storms = battle.storms.filter((storm) => storm.side !== side);
   for (const storm of due) if (battle.winner === null) breakStorm(content, battle, storm);
+}
+
+/** What a mission counts at the start of a turn. */
+function progress(content, battle, side) {
+  const { mission } = battle;
+  const { rules } = content;
+  if (mission.type === 'seam' && battle.round >= rules.seamRound && holdsSeam(content, battle, side)) {
+    battle.score[side] += 1;
+    battle.events.push({ type: 'seam', side, score: battle.score[side] });
+    if (battle.score[side] >= rules.seamWin) finish(battle, side);
+  }
+  if (side !== 0) return;
+  if (mission.type === 'survive' && battle.round > mission.rounds) finish(battle, 0);
+  if (mission.type === 'mine') {
+    for (const unit of living(battle, 0)) {
+      if (unit.crouched || !hexAt(battle, unit).ore) continue;
+      const ore = rules.oreByHand + unit.stats.extract;
+      battle.ore += ore;
+      battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore });
+    }
+    if (battle.ore >= mission.ore) finish(battle, 0);
+  }
+}
+
+/** Places the side should want to be: what the mission asks for, or the seam. */
+export function goalsOf(battle, side) {
+  const { mission } = battle;
+  let goals = [];
+  if (mission.type === 'mine') goals = Object.values(battle.hexes).filter((hex) => hex.ore);
+  if (mission.type === 'recon') goals = mission.sites.filter((site, i) => !battle.visited.includes(i));
+  if (mission.type === 'base') goals = living(battle, 1).filter((unit) => unit.building);
+  if (mission.type === 'survive') goals = living(battle, 0).filter((unit) => side === 1 || unit.building);
+  return goals.length ? goals : [battle.seam];
+}
+
+/** Help from the neighbours: hulls patched by a Sexton, Eyes restored by a Stratus. */
+function tend(content, battle, unit) {
+  const patch = Math.max(0, ...helpers(content, battle, unit, 'patch').map((other) => other.stats.patch));
+  if (patch) unit.structure = Math.max(unit.structure, Math.min(unit.ceiling, unit.structure + patch));
+  const overcast = Math.max(0, ...helpers(content, battle, unit, 'overcast').map((other) => other.stats.overcast));
+  if (overcast && unit.shields.length === 1 && !unit.folded) unit.shields[0] = Math.min(unit.stats.shield, unit.shields[0] + overcast);
 }
 
 /** True when this side alone has an upright unit on the seam. */
@@ -110,28 +235,32 @@ export function holdsSeam(content, battle, side) {
 
 function recover(content, battle, unit) {
   const { rules } = content;
-  const type = content.chassis[unit.chassis];
+  const type = unit.stats;
   const spare = unit.reactor;
   if (unit.faction === 'hive') {
     const mother = unit.brooding && rules.brood
-      ? living(battle, unit.side).find((other) => content.chassis[other.chassis].broods && distance(other, unit) <= rules.broodRange)
+      ? living(battle, unit.side).find((other) => other.stats.broods && distance(other, unit) <= rules.broodRange)
       : null;
     if (mother) mother.brood += spare;
-    else if (rules.mend) unit.structure = Math.min(unit.ceiling, unit.structure + Math.min(rules.mendMax, spare * rules.mendRate));
+    else if (rules.mend) {
+      const song = 1 + Math.max(0, ...helpers(content, battle, unit, 'lullaby').map((other) => other.stats.lullaby));
+      unit.structure = Math.min(unit.ceiling, unit.structure + Math.min(rules.mendMax, spare * rules.mendRate) * song);
+    }
   }
   unit.battery = Math.min(type.battery, unit.battery + spare);
   unit.reactor = type.reactor - type.upkeep - unit.debt;
   unit.repaying = unit.debt > 0;
   unit.debt = 0;
-  if (!unit.folded) unit.shields = spreadShields(content, unit, unit.shields, Math.min(type.shield, sum(unit.shields) + type.regen));
+  if (!unit.folded) unit.shields = spreadShields(content, unit, unit.shields, Math.min(type.shield, sum(unit.shields) + type.regen + mood(content, battle, unit, 'regen')));
 }
 
 function giveBirth(content, battle, mother) {
   const { rules } = content;
-  if (!rules.brood || mother.brood < rules.broodCost || living(battle, mother.side).length >= rules.sideLimit) return;
+  const cost = rules.broodCost * mother.stats.broodCost;
+  if (!rules.brood || !mother.stats.broods || mother.brood < cost || living(battle, mother.side).length >= rules.sideLimit) return;
   const place = [0, 1, 2, 3, 4, 5].map((i) => neighbour(mother, mother.facing + i)).find((hex) => hexAt(battle, hex) && !unitAt(battle, hex));
   if (!place) return;
-  mother.brood -= rules.broodCost;
+  mother.brood -= cost;
   const child = createUnit(content, rules.broodChild, `${'ab'[mother.side]}${battle.units.filter((unit) => unit.side === mother.side).length + 1}`, mother.side, place, mother.facing);
   Object.assign(child, { born: true, reactor: 0, fresh: false });
   battle.units.push(child);
@@ -151,7 +280,7 @@ function breakStorm(content, battle, storm) {
 /** Shares `total` (by default what the unit has) between the six sides by weight, never above the limit for one side. */
 export function spreadShields(content, unit, weights, total = sum(unit.shields)) {
   if (unit.shields.length < 6) return unit.shields.map(() => total);
-  const limit = content.chassis[unit.chassis].shield * content.rules.sideShare;
+  const limit = unit.stats.shield * content.rules.sideShare;
   const shields = Array(6).fill(0);
   let left = total;
   let open = [0, 1, 2, 3, 4, 5];
@@ -185,8 +314,9 @@ export function stepCost(content, battle, unit, from, to, backward = false) {
   if (!end) return null;
   const climb = end.height - start.height;
   if (Math.abs(climb) > content.rules.maxStep) return null;
-  const type = content.chassis[unit.chassis];
-  return (type.move * content.terrain[end.terrain].move + type.climb * Math.max(0, climb)) * (backward ? content.rules.backward : 1);
+  const type = unit.stats;
+  if (unit.building) return null;
+  return (type.move * content.terrain[end.terrain].move + type.climb * Math.max(0, climb)) * (backward ? content.rules.backward : 1) * (type.moveCost + mood(content, battle, unit, 'moveCost'));
 }
 
 /** Every position and facing the unit can reach with its reactor, as far as its side knows. Keys are "q,r,facing". */
@@ -195,7 +325,7 @@ export function reachable(content, battle, unit, budget = unit.reactor) {
   const found = new Map([[`${unit.q},${unit.r},${unit.facing}`, start]]);
   if (unit.crouched) return found;
   const taken = new Set([...living(battle, unit.side), ...visibleEnemies(content, battle, unit.side)].filter((other) => other !== unit).map((other) => key(other.q, other.r)));
-  const type = content.chassis[unit.chassis];
+  const type = unit.stats;
   const queue = [start];
   const offer = (from, q, r, facing, cost, step) => {
     if (cost > budget + 1e-9) return;
@@ -265,12 +395,13 @@ function look(content, battle, from, to) {
 }
 
 export function sideSees(content, battle, side, target) {
-  return living(battle, side).some((unit) => distance(unit, target) <= seenFrom(content, unit, target) && sight(content, battle, unit, target) > 0);
+  return living(battle, side).some((unit) => distance(unit, target) <= seenFrom(content, battle, unit, target) && sight(content, battle, unit, target) > 0);
 }
 
-function seenFrom(content, unit, target) {
-  const range = content.chassis[unit.chassis].sensor;
-  return target.crouched && target.faction === 'hive' ? Math.min(range, content.rules.dormantSeen) : range;
+function seenFrom(content, battle, unit, target) {
+  const range = unit.stats.sensor + mood(content, battle, unit, 'sensor');
+  const limit = target.crouched && target.faction === 'hive' ? content.rules.dormantSeen : target.stats?.seenAt || range;
+  return Math.min(range, Math.max(limit, unit.stats.lamp));
 }
 
 export const visibleEnemies = (content, battle, side) => living(battle, enemyOf(side)).filter((unit) => sideSees(content, battle, side, unit));
@@ -285,12 +416,14 @@ export function hitChance(content, battle, weaponId, from, to, reaction = false)
   const ready = reaction && from.lane !== null && from.lane !== undefined;
   const ambush = from.crouched && from.faction === 'hive';
   const range = distance(from, to);
-  if (range === 0 || range > weapon.range || range < (weapon.minRange ?? 0)) return null;
+  if (range === 0 || range > rangeOf(content, weaponId, from) || range < (weapon.minRange ?? 0)) return null;
   const turn = (directionTo(from, to, from.facing) - from.facing + 6) % 6;
   if (turn > 1 && turn < 5) return null;
   const view = sight(content, battle, from, to);
   if (!view && !weapon.indirect) return null;
-  let hit = weapon.accuracy - weapon.falloff * Math.max(0, range - weapon.range / 2);
+  const steady = from.stats?.plumb && !from.moved;
+  let hit = weapon.accuracy - (steady ? 0 : weapon.falloff * Math.max(0, range - weapon.range / 2));
+  hit += aimOf(content, battle, from, reaction) - evadeOf(content, battle, to);
   const above = hexAt(battle, from).height - hexAt(battle, to).height;
   hit += Math.min(rules.heightBonusMax, Math.max(0, above * rules.heightBonus));
   if (view === 1 && !weapon.indirect) hit -= rules.coverPenalty;
@@ -315,18 +448,18 @@ export function strike(content, target, weaponId, side, shield = shieldAt(target
   const power = (weapon.shield || weapon.armor * rules.shieldWear) * scale;
   const absorbed = Math.min(shield, power);
   const through = power > 0 ? 1 - absorbed / power : 1;
-  const armor = content.chassis[target.chassis].armor;
+  const { armor } = target.stats;
   const plate = side === 0 || side === 1 || side === 5 ? armor.front : armor.rear;
   const eased = target.shields.length === 1 && shield > 0 ? rules.eyeEases : 1;
   const raw = (weapon.armor * through + weapon.penetrating * eased) * scale;
-  const hardened = rules.hide && target.hide === weapon.kind ? rules.hideShare : 1;
+  const hardened = rules.hide && weapon.kind && [target.hide, target.hideToo].includes(weapon.kind) ? target.stats.hideShare || rules.hideShare : 1;
   return { shield: absorbed, structure: Math.max(raw * rules.armorFloor, raw - plate) * hardened };
 }
 
 /** Living friends whose batteries this machine shares. Empty for other factions. */
 export function linked(content, battle, unit) {
   if (unit.faction !== 'imperion' || !content.rules.link) return [];
-  return living(battle, unit.side).filter((other) => other !== unit && other.faction === 'imperion' && distance(other, unit) <= content.rules.linkRange);
+  return living(battle, unit.side).filter((other) => other !== unit && other.faction === 'imperion' && distance(other, unit) <= content.rules.linkRange + Math.max(unit.stats.thread, other.stats.thread));
 }
 
 export const batteryLeft = (content, battle, unit) => unit.battery + sum(linked(content, battle, unit).map((other) => other.battery));
@@ -349,18 +482,19 @@ function pay(content, battle, unit, amount) {
   drainBatteries(content, battle, unit, amount - fromReactor);
 }
 
-export const shotCost = (content, slot, via) => (slot.free ? 0 : content.weapons[slot.id].energy * (via ? content.rules.relayCost : 1));
-export const answerCost = (content, slot) => content.weapons[slot.id].energy * content.rules.answerCost;
+/** What a shot costs. `via` is the machine it is relayed through, if any. */
+export const shotCost = (content, unit, slot, via = null) => (slot.free ? 0 : content.weapons[slot.id].energy * unit.stats.energyCost * (via ? unit.stats.relayCost || content.rules.relayCost : 1));
+export const answerCost = (content, unit, slot) => content.weapons[slot.id].energy * unit.stats.energyCost * content.rules.answerCost;
 
 /** Reactions have shots of their own, so what limits them is the power kept back. */
 export function canAnswer(content, battle, unit, index) {
   const slot = unit.weapons[index];
-  return slot.react && slot.answers > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= answerCost(content, slot);
+  return slot.react && slot.answers > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= answerCost(content, unit, slot);
 }
 
 export function canFire(content, battle, unit, index, via = null) {
   const slot = unit.weapons[index];
-  return Boolean(slot) && slot.shots > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= shotCost(content, slot, via);
+  return Boolean(slot) && slot.shots > 0 && slot.ammo !== 0 && energyLeft(content, battle, unit) >= shotCost(content, unit, slot, via);
 }
 
 /** Half of every wound is permanent: `ceiling` is as far as the unit can mend. */
@@ -373,6 +507,7 @@ function destroyIfDead(content, battle, unit, by) {
   if (unit.structure > 0) return;
   unit.structure = 0;
   unit.alive = false;
+  if (by.side !== unit.side) by.kills += 1;
   battle.events.push({ type: 'destroyed', unit: unit.id, by: by.id });
   if (unit.faction === 'hive' && by.side !== unit.side && by.alive && content.rules.lunge) lunge(content, battle, unit, by);
 }
@@ -385,9 +520,13 @@ function harm(content, battle, target, weaponId, side, scale, by) {
   const before = target.shields[arc] ?? 0;
   if (target.shields.length) target.shields[arc] -= result.shield;
   wound(target, result.structure);
-  if (target.faction === 'hive' && !target.hidden) Object.assign(target, { hide: content.weapons[weaponId].kind, hidden: true });
+  if (target.faction === 'hive' && !target.hidden) {
+    const { kind } = content.weapons[weaponId];
+    if (target.stats.hides > 1 && target.hide !== kind) target.hideToo = target.hide;
+    Object.assign(target, { hide: kind, hidden: true });
+  }
   if (target.faction === 'imperion' && rules.feedback && before > 0 && target.shields[0] <= 1e-6) {
-    for (const other of linked(content, battle, target)) other.shields[0] = Math.max(0, other.shields[0] - rules.feedbackLoss);
+    for (const other of linked(content, battle, target).filter((each) => !each.stats.sheltered)) other.shields[0] = Math.max(0, other.shields[0] - rules.feedbackLoss);
     battle.events.push({ type: 'feedback', unit: target.id });
   }
   destroyIfDead(content, battle, target, by);
@@ -424,7 +563,7 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   const slot = unit.weapons[index];
   const from = via ?? unit;
   const hit = hitChance(content, battle, slot.id, from, target, reaction !== null);
-  pay(content, battle, unit, reaction === null ? shotCost(content, slot, via) : answerCost(content, slot));
+  pay(content, battle, unit, reaction === null ? shotCost(content, unit, slot, via) : answerCost(content, unit, slot));
   if (unit.faction === 'hive') unit.crouched = false;
   if (reaction === null) {
     unit.fired = true;
@@ -441,7 +580,15 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
     event.side = isHit ? sideFacing(target, from) : randomInt(battle.rng, 0, 5);
     const eyeUp = target.shields.length === 1 && target.shields[0] > 0;
     Object.assign(event, harm(content, battle, target, slot.id, event.side, isHit ? 1 : content.rules.nearMiss, from));
-    if (eyeUp && content.rules.discharge && content.weapons[slot.id].bite) discharge(content, battle, from, target);
+    if (isHit && unit.stats.leech && content.weapons[slot.id].bite) unit.structure = Math.max(unit.structure, Math.min(unit.ceiling, unit.structure + event.structure * unit.stats.leech));
+    if (isHit && unit.stats.splash && !content.weapons[slot.id].bite) {
+      const beside = living(battle, target.side).find((other) => other !== target && distance(other, target) === 1);
+      if (beside) harm(content, battle, beside, slot.id, sideFacing(beside, target), unit.stats.splash, from);
+    }
+    if (eyeUp && content.rules.discharge && content.weapons[slot.id].bite) {
+      const shocked = target.stats.static ? living(battle, from.side).filter((other) => distance(other, target) === 1) : [from];
+      for (const biter of shocked) discharge(content, battle, biter, target);
+    }
     checkEnd(battle);
   }
 }
@@ -485,7 +632,7 @@ export function issue(content, battle, command) {
   const unit = unitById(battle, command.unit);
   if (!unit || !unit.alive) return no('no_unit');
   if (unit.side !== battle.active) return no('not_your_turn');
-  const type = content.chassis[unit.chassis];
+  const type = unit.stats;
   switch (command.type) {
     case 'step': {
       if (unit.crouched) return no('crouched');
@@ -506,6 +653,9 @@ export function issue(content, battle, command) {
       if (to) {
         unit.q = to.q;
         unit.r = to.r;
+        unit.moved = true;
+        visit(battle, unit);
+        if (battle.winner !== null) return { ok: true };
       } else {
         unit.facing = (unit.facing + (command.step === 'left' ? 5 : 1)) % 6;
       }
@@ -547,7 +697,7 @@ export function issue(content, battle, command) {
     }
     case 'redline': {
       const slot = unit.weapons[command.weapon];
-      if (unit.faction !== 'caldian' || !content.rules.redline || unit.debt || unit.repaying || battle.round >= content.rules.maxRounds) return no('cannot');
+      if (unit.faction !== 'caldian' || !content.rules.redline || unit.debt || (unit.repaying && !unit.stats.redlineAgain) || battle.round >= content.rules.maxRounds) return no('cannot');
       if (!slot || slot.shots > 0 || slot.ammo === 0) return no('cannot_fire');
       Object.assign(slot, { shots: 1, free: true });
       unit.debt = type.reactor * content.rules.redlineDebt;
@@ -571,16 +721,17 @@ export function issue(content, battle, command) {
       if (reason) return no(reason);
       const there = unitAt(battle, command);
       if (there) return bump(content, battle, unit, there, 0);
-      drainBatteries(content, battle, unit, content.rules.foldCost);
-      Object.assign(unit, { q: command.q, r: command.r, facing: command.facing, folded: true });
+      drainBatteries(content, battle, unit, content.rules.foldCost * unit.stats.foldCost);
+      Object.assign(unit, { q: command.q, r: command.r, facing: command.facing, folded: true, moved: true });
       battle.events.push({ type: 'fold', unit: unit.id, q: unit.q, r: unit.r, facing: unit.facing });
+      visit(battle, unit);
       return { ok: true };
     }
     case 'forecast': {
       const slot = unit.weapons[command.weapon];
       if (!slot || !content.weapons[slot.id].delayed || !canFire(content, battle, unit, command.weapon)) return no('cannot_fire');
-      if (!hexAt(battle, command) || distance(unit, command) > content.weapons[slot.id].range) return no('no_shot');
-      pay(content, battle, unit, content.weapons[slot.id].energy);
+      if (!hexAt(battle, command) || distance(unit, command) > rangeOf(content, slot.id, unit)) return no('no_shot');
+      pay(content, battle, unit, shotCost(content, unit, slot));
       slot.shots -= 1;
       unit.fired = true;
       battle.storms.push({ side: unit.side, unit: unit.id, weapon: slot.id, q: command.q, r: command.r });
@@ -590,6 +741,17 @@ export function issue(content, battle, command) {
     default:
       throw new Error(`Unknown command ${command.type}`);
   }
+}
+
+/** Scouting: a site counts as soon as somebody sets foot on it. */
+function visit(battle, unit) {
+  if (battle.mission.type !== 'recon' || unit.side !== 0) return;
+  battle.mission.sites.forEach((site, i) => {
+    if (battle.visited.includes(i) || distance(site, unit) > 0) return;
+    battle.visited.push(i);
+    battle.events.push({ type: 'site', unit: unit.id, site: i });
+  });
+  if (battle.visited.length === battle.mission.sites.length) finish(battle, 0);
 }
 
 const knows = (content, battle, side, unit) => unit.side === side || sideSees(content, battle, side, unit);
@@ -606,8 +768,8 @@ function bump(content, battle, unit, there, cost) {
 /** Why a machine cannot fold to a hex, or null when it can. */
 export function foldProblem(content, battle, unit, to) {
   const { rules } = content;
-  if (unit.faction !== 'imperion' || !rules.fold || unit.folded || unit.fired) return 'cannot';
-  if (batteryLeft(content, battle, unit) < rules.foldCost) return 'no_energy';
+  if (unit.faction !== 'imperion' || unit.building || !rules.fold || unit.folded || unit.fired) return 'cannot';
+  if (batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost) return 'no_energy';
   const there = unitAt(battle, to);
   if (!hexAt(battle, to) || (there && knows(content, battle, unit.side, there))) return 'blocked';
   if (distance(unit, to) > rules.foldRange) return 'no_shot';
@@ -620,22 +782,27 @@ const no = (reason) => ({ ok: false, reason });
 function endTurn(content, battle) {
   battle.active = enemyOf(battle.active);
   if (battle.active === battle.first) battle.round += 1;
-  if (battle.round > content.rules.maxRounds) {
+  if (battle.round > (battle.mission.maxRounds ?? content.rules.maxRounds)) {
+    // Whoever has a task and has not done it in time has failed.
+    if (['mine', 'recon', 'base'].includes(battle.mission.type)) return finish(battle, 1);
+    if (battle.mission.type === 'survive') return finish(battle, 0);
     const [a, b] = [0, 1].map((side) => worth(content, battle, side));
     finish(battle, Math.abs(a - b) <= content.rules.drawMargin * Math.max(a, b) ? 'draw' : a > b ? 0 : 1);
-    return;
+    return undefined;
   }
-  startTurn(content, battle);
+  return startTurn(content, battle);
 }
 
 /** The surviving value of a side: cost scaled by structure left. */
 export function worth(content, battle, side) {
-  return sum(living(battle, side).filter((unit) => !unit.born).map((unit) => content.chassis[unit.chassis].cost * unit.structure / content.chassis[unit.chassis].structure));
+  return sum(living(battle, side).filter((unit) => !unit.born).map((unit) => content.chassis[unit.chassis].cost * unit.structure / unit.stats.structure));
 }
 
 function checkEnd(battle) {
   const [a, b] = [0, 1].map((side) => living(battle, side).length);
-  if (battle.winner === null && !(a && b)) finish(battle, a ? 0 : b ? 1 : 'draw');
+  if (battle.winner !== null) return;
+  if (!(a && b)) finish(battle, a ? 0 : b ? 1 : 'draw');
+  else if (battle.mission.type === 'base' && !living(battle, 1).some((unit) => unit.building)) finish(battle, 0);
 }
 
 function finish(battle, winner) {

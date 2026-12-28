@@ -32,12 +32,13 @@ export function program(gl, vs, fs) {
   };
 }
 
-const FORMATS = { rgba8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], rgba16f: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], rg16f: ['RG16F', 'RG', 'HALF_FLOAT'], r16f: ['R16F', 'RED', 'HALF_FLOAT'], r32f: ['R32F', 'RED', 'FLOAT'] };
+const FORMATS = { r8: ['R8', 'RED', 'UNSIGNED_BYTE'], rgba8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], rgba16f: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], rg16f: ['RG16F', 'RG', 'HALF_FLOAT'], r16f: ['R16F', 'RED', 'HALF_FLOAT'], r32f: ['R32F', 'RED', 'FLOAT'] };
 
 export function texture(gl, w, h, format, { filter = 'NEAREST', data = null } = {}) {
   const [internal, layout, type] = FORMATS[format];
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl[internal], w, h, 0, gl[layout], gl[type], data);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl[filter]);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl[filter]);
