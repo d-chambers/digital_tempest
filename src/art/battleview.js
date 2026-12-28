@@ -183,7 +183,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
         const turn = turnTo(source.at, target.at), aimed = () => (miss ?? add(middle(target), [0, 0.2, 0]));
         source.look = { turn, until: now + 1.6 };
         if (source.model.aims) await wait(Math.min(0.5, Math.abs(near(turn - source.aim)) / (source.model.turnRate * 1.8)));
-        if (via && shooter) run(0.5, (t, out) => out.effects.push({ kind: 'beam', at: middle(shooter), to: middle(via), size: 0.3, colour: [0.2, 0.75, 1], age: t, seed, power: Math.max(0, 1 - t * 2) }));
+        if (via && shooter) run(WINDUP[faction] + 0.4, (t, out) => out.effects.push({ kind: 'beam', at: middle(shooter), to: middle(via), size: 0.3, colour: [0.2, 0.75, 1], age: t, seed, power: Math.min(1, t * 8, (WINDUP[faction] + 0.4 - t) * 4) }));
         source.attack = { start: now, style };
         if (style.close) source.lean = { start: now + WINDUP[faction] - 0.1, dir: toWorld([0, 0, 1], turnAngle(turn)), far: 3.5 };
         await wait(WINDUP[faction]);

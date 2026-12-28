@@ -82,6 +82,10 @@ An indirect area shot that misses still does half damage to the target if it lan
 - A reaction never causes another reaction.
 - Nobody reacts in round 1. Without this, going first loses: whoever steps forward is shot for it.
 
+## Leaving
+
+A machine can retreat from the two columns on its own edge of the map. It is gone for the rest of the battle, but safe. A side with nobody left on the field has lost.
+
 ## What the simulator must show
 
 Bots play the same squads with different energy habits:

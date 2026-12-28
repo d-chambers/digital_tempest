@@ -8,7 +8,7 @@ import { embark, monthlyBill, order, settle, unitLimit } from './state.js';
 /** Fights a battle with bots on both sides. */
 export function autoplay(content, setup) {
   const battle = createBattle(content, setup);
-  while (battle.winner === null) playTurn(content, battle, HABITS.judge);
+  while (battle.winner === null) playTurn(content, battle, HABITS[battle.active === 0 ? 'careful' : 'judge']);
   return battle;
 }
 

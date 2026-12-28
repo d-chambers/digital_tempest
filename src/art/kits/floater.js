@@ -59,13 +59,13 @@ void part(vec3 p){
 float logo(vec2 u){ float r=length(u); float ring=smoothstep(.03,.0,abs(r-.40)-.07); float bar=smoothstep(.03,.0,max(abs(u.y)-.055,abs(u.x)-.66)); return max(ring,bar); }
 void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inout vec3 c,inout float gloss,inout float glow){
   float blotch=fbm3(q*1.1+4.), fine=n3(q*8.);
-  if(m==1.||m==5.||m==6.){ c=(m==6.?vec3(.030,.034,.042):m==5.?vec3(.62):vec3(.270,.276,.274))*(.78+.36*blotch); if(m==5.) gTeam=1.; vec3 an=abs(n); vec2 uv=an.y>.6?q.xz:(an.x>an.z?q.zy:q.xy);
+  if(m==1.||m==5.||m==6.){ c=(m==6.?vec3(.020,.023,.030):m==5.?vec3(.62):vec3(.270,.276,.274))*(.78+.36*blotch); if(m==5.) gTeam=1.; vec3 an=abs(n); vec2 uv=an.y>.6?q.xz:(an.x>an.z?q.zy:q.xy);
     float line=min(abs(fract(uv.x/1.55+.5)-.5)*1.55,abs(fract(uv.y/2.1+.25)-.5)*2.1); c*=mix(.38,1.,smoothstep(.006,.034,line));
-    float streak=n2(vec2(uv.x*6.,uv.y*.5)); c*=mix(1.,.62,smoothstep(.55,.95,streak)*.7); c=mix(c,m==6.?vec3(.17,.19,.21):vec3(.11,.12,.13),smoothstep(.62,.85,convex*.6+fine*.45)*.55);
+    float streak=n2(vec2(uv.x*6.,uv.y*.5)); c*=mix(1.,.62,smoothstep(.55,.95,streak)*.7); c=mix(c,m==6.?vec3(.085,.095,.11):vec3(.11,.12,.13),smoothstep(.62,.85,convex*.6+fine*.45)*.55);
     float f=logo((q.xz-vec2(${g(mark[0])},${g(mark[1])}))*vec2(1.,-1.)/${g(mark[2])})*step(.8,n.y)*smoothstep(.30,.62,fbm3(q*2.6+1.)+.12); c=mix(c,vec3(.20,.085,.035),f*.85);
     /* cracks wander over it, and it is dark inside; here and there a flake has gone */
     float w=fbm3(q*.95+vec3(0,7.,2.)), where=smoothstep(.40,.56,fbm3(q*.42+13.)); float crack=smoothstep(.020,.007,abs(w-.5))*where; float flake=smoothstep(.66,.69,fbm3(q*1.5+31.))*where; float dark=max(crack,flake);
-    c=mix(c,vec3(.006,.007,.010),dark); gTeam*=1.-dark; c*=1.-.35*smoothstep(.07,.0,abs(w-.5))*where; gloss=mix(m==6.?.75:.32,.95,flake); glow=crack*smoothstep(.62,.80,n3(q*1.9+5.))*.22*step(m,4.); if(glow>0.) c=mix(c,vec3(.12,.42,.50),glow*2.5); }
+    c=mix(c,vec3(.006,.007,.010),dark); gTeam*=1.-dark; c*=1.-.35*smoothstep(.07,.0,abs(w-.5))*where; gloss=mix(m==6.?.22:.32,.95,flake); glow=crack*smoothstep(.62,.80,n3(q*1.9+5.))*.22*step(m,4.); if(glow>0.) c=mix(c,vec3(.12,.42,.50),glow*2.5); }
   else if(m==2.){ c=vec3(.010,.013,.018); gloss=1.; }
   else if(m==3.){ c=vec3(.050,.054,.062)*(.8+.5*blotch); c=mix(c,vec3(.2),smoothstep(.4,.8,convex)*.5); gloss=.6; }
   else { c=vec3(.36,.90,1.); glow=1.; gloss=.9; }

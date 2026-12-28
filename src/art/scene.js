@@ -45,7 +45,7 @@ float spec(vec3 n,vec3 l,vec3 v,float g){ vec3 h=normalize(l+v); float a=mix(6.,
 void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 A=texelFetch(uA,i,0), N=texelFetch(uN,i,0), M=texelFetch(uM,i,0); vec3 c=A.rgb*A.rgb, n=normalize(N.xyz*2.-1.), p=worldAt(gl_FragCoord.xy,M.w), v=-uF;
   float ao=M.x,g=M.y,glow=M.z, sun=min(N.w,texelFetch(uShade,i,0).x);
   /* sprites clear the first picture's fourth number, so this is bare ground */
-  bool bare=A.a>.5; if(bare){ float burnt=texture(uBurnt,(p.xz-uArea.xy)/uArea.zw).x; burnt=smoothstep(.12,.7,burnt+(fbm2(p.xz*1.7)-.5)*.5*smoothstep(0.,.2,burnt)); c*=mix(vec3(1.),vec3(.17,.15,.15),burnt); g*=1.-.5*burnt; }
+  bool bare=A.a>.5; if(bare){ float burnt=texture(uBurnt,(p.xz-uArea.xy)/uArea.zw).x; burnt=smoothstep(.12,.85,burnt+(fbm2(p.xz*.9)-.5)*1.1*smoothstep(0.,.25,burnt)); c*=mix(vec3(1.),vec3(.27,.24,.24),burnt); g*=1.-.5*burnt; }
   vec3 key=vec3(3.5,2.95,2.35), rim=vec3(.27,.46,.82), sky=vec3(.17,.27,.46), bounce=vec3(.16,.085,.05); vec3 rl=normalize(vec3(.72,.34,-.60));
   float nl=max(dot(n,uSun),0.);
   vec3 L=key*nl*sun+(sky*(.55+.45*n.y)+bounce*(.5-.5*n.y))*ao+rim*max(dot(n,rl),0.)*ao;
@@ -62,11 +62,11 @@ void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 A=texelFetch(uA,i,0), N=texelF
 const FX_VS = `#version 300 es
 uniform vec2 uC,uX,uY,uSize; out vec2 vP; void main(){ vP=vec2(float((gl_VertexID&1)*2-1),float((gl_VertexID>>1)*2-1)); gl_Position=vec4((uC+uX*vP.x+uY*vP.y)/uSize*2.-1.,0.,1.); }`;
 const FX_FS = `#version 300 es
-precision highp float; in vec2 vP; uniform sampler2D uM; uniform int uKind; uniform vec3 uCol; uniform vec4 uP; uniform float uDepth; uniform vec3 uHit,uRad,uAt; uniform vec4 uExtra; uniform float uArc[6]; out vec4 o;
+precision highp float; in vec2 vP; uniform sampler2D uM; uniform int uKind; uniform vec3 uCol; uniform vec4 uP; uniform float uDepth,uSlope; uniform vec3 uHit,uRad,uAt; uniform vec4 uExtra; uniform float uArc[6]; out vec4 o;
 ${WORLD}${NOISE}
 float hexd(vec2 p){ p=abs(p); return max(dot(p,vec2(.5,.866025)),p.x); }
 vec2 hexc(vec2 p){ vec2 r=vec2(1.,1.7320508),h=r*.5; vec2 a=mod(p,r)-h,b=mod(p-h,r)-h; return dot(a,a)<dot(b,b)?a:b; }
-void main(){ float sd=texelFetch(uM,ivec2(gl_FragCoord.xy),0).w; float soft=clamp((sd-uDepth)*.8+.6,0.,1.); float t=uP.x, seed=uP.y;
+void main(){ float sd=texelFetch(uM,ivec2(gl_FragCoord.xy),0).w; float soft=clamp((sd-uDepth-uSlope*vP.x)*.8+.6,0.,1.); float t=uP.x, seed=uP.y;
   if(uKind==0){ /* muzzle flash: tongue along +x with side jets */
     vec2 q=vP; q.x=(q.x+1.)*.5; float n=fbm2(vec2(q.x*4.-t*9.+seed,q.y*3.+seed)); float w=mix(.10,.42,sqrt(q.x))*(1.-q.x*.75)+.05; float f=smoothstep(w+.18*n,w*.15,abs(q.y))*smoothstep(1.,.35,q.x+.55*n)*smoothstep(0.,.09,q.x+.10*(1.-abs(q.y)*3.));
     float j=smoothstep(.12,.0,abs(q.x-.13)+.05*n)*smoothstep(.55,.05,abs(q.y)); f=max(f,j*.8); float hot=smoothstep(.35,1.,f*(1.25-q.x)); o=vec4(mix(uCol,vec3(1.,.93,.75),hot)*f*uP.z,f*.35)*soft; }
@@ -153,7 +153,10 @@ export function createScene(gl, width, height) {
     gl.uniform3fv(fx.u('uCol'), e.colour);
     gl.uniform4f(fx.u('uP'), e.age ?? 0, e.seed ?? 0, e.power ?? 1, 0);
     gl.uniform4fv(fx.u('uExtra'), e.lit ?? [0, 0, 0, 0]);
-    gl.uniform1f(fx.u('uDepth'), dot(CAMERA.f, e.at));
+    // Something long is nearer the viewer at one end than at the other.
+    const near = dot(CAMERA.f, e.at), slope = e.to ? (dot(CAMERA.f, e.to) - near) / 2 : 0;
+    gl.uniform1f(fx.u('uDepth'), near + slope);
+    gl.uniform1f(fx.u('uSlope'), slope);
     if (e.hit) gl.uniform3fv(fx.u('uHit'), e.hit);
     if (e.arcs) gl.uniform1fv(fx.u('uArc'), e.arcs);
     if (e.radius) gl.uniform3fv(fx.u('uRad'), e.radius);

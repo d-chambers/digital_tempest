@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../src/data/index.js';
 import { HABITS, playTurn } from '../../src/sim/ai.js';
-import { batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
+import { concert, batteryLeft, createBattle, hitChance, issue, reachable, sideSees } from '../../src/sim/battle.js';
 
 const flat = { ...content, maps: { flat: { id: 'flat', heights: Array(9).fill('1'.repeat(16)), terrain: Array(9).fill('.'.repeat(16)) } } };
 
@@ -37,8 +37,6 @@ test('redline is one free shot, paid for with half the next reactor', () => {
 test('a fire lane gives two reactions per enemy in all, at full accuracy, and none elsewhere', () => {
   const { battle, units: [a, b, c], order } = scene([['drover', 2, 4, 0]], [['knell', 8, 4, 3], ['rasp', 2, 8, 3]]);
   const plain = hitChance(flat, battle, 'laser', a, b);
-  assert.equal(order({ type: 'lane', unit: a.id, direction: 0 }).reason, 'cannot');
-  order({ type: 'crouch', unit: a.id });
   assert.equal(order({ type: 'lane', unit: a.id, direction: 3 }).reason, 'no_shot');
   assert.ok(order({ type: 'lane', unit: a.id, direction: 0 }).ok);
   assert.equal(hitChance(flat, battle, 'laser', a, b, true), plain);
@@ -140,7 +138,7 @@ test('a relayed shot uses the friend’s position and costs more, once a turn', 
   assert.equal(order({ type: 'fire', unit: a.id, weapon: 0, target: 'b1' }).reason, 'no_shot');
   const before = a.reactor;
   assert.ok(order({ type: 'fire', unit: a.id, weapon: 0, target: 'b1', via: b.id }).ok);
-  assert.ok(Math.abs(before - a.reactor - content.weapons.beam.energy * 1.5) < 1e-6);
+  assert.ok(Math.abs(before - a.reactor - content.weapons.beam.energy * content.rules.relayCost) < 1e-6);
   assert.equal(order({ type: 'fire', unit: a.id, weapon: 1, target: 'b1', via: b.id }).reason, 'no_relay');
 });
 
@@ -233,4 +231,39 @@ test('bots of every faction finish battles without illegal orders', () => {
     assert.ok(battle.round <= content.rules.maxRounds + 1);
     assert.deepEqual(JSON.parse(JSON.stringify(battle)), battle);
   }
+});
+
+test('linked machines hit harder together', () => {
+  const { battle, units: [a, b, far, foe], order } = scene([['virga', 2, 4, 0], ['virga', 3, 4, 0], ['virga', 2, 0, 0]], [['knell', 8, 4, 3]]);
+  far.q = -20;
+  foe.weapons.forEach((slot) => { slot.react = false; });
+  while (!foe.struckBy.length) { a.reactor = 999; a.weapons[0].shots = 1; order({ type: 'fire', unit: a.id, weapon: 0, target: foe.id }); }
+  assert.equal(concert(flat, battle, b, foe), 1 + content.rules.concert);
+  assert.equal(concert(flat, battle, a, foe), 1);
+  assert.equal(concert(flat, battle, far, foe), 1);
+  passBoth(order);
+  assert.equal(concert(flat, battle, b, foe), 1);
+});
+
+test('a strike from hiding does more, and a lunge ends in a free bite', () => {
+  const damage = [true, false].map((crouched) => {
+    const { battle, units: [a, b], order } = scene([['rasp', 5, 4, 0]], [['hum', 6, 4, 3]]);
+    b.weapons[0].react = false;
+    a.crouched = crouched;
+    for (;;) {
+      Object.assign(a, { reactor: 99, crouched });
+      a.weapons[0].shots = 1;
+      b.hide = null;
+      battle.events.length = 0;
+      order({ type: 'fire', unit: a.id, weapon: 0, target: b.id });
+      if (battle.events[0].hit) return battle.events[0].structure;
+    }
+  });
+  assert.ok(damage[0] > damage[1]);
+  const { battle, units: [killer, victim, friend], order } = scene([['drover', 2, 4, 0]], [['rasp', 3, 4, 3], ['rasp', 4, 4, 3]]);
+  Object.assign(victim, { structure: 1 });
+  friend.reactor = 0;
+  while (victim.alive) { killer.reactor = 99; killer.weapons[0].shots = 1; order({ type: 'fire', unit: killer.id, weapon: 0, target: victim.id }); }
+  assert.equal(battle.events.filter((event) => event.reaction === 'lunge').length, 1);
+  assert.equal(friend.reactor, 0);
 });

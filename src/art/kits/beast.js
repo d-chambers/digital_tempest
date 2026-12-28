@@ -131,7 +131,7 @@ const SURFACE = `
 void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inout vec3 c,inout float gloss,inout float glow){
   float blotch=fbm3(q*1.1), fine=n3(q*7.);
   if(m==1.){ float band=n2(vec2(q.y*3.2+blotch*3.,q.x*.4)); c=mix(vec3(.036,.031,.034),vec3(.092,.050,.036),smoothstep(.40,.80,blotch*.7+band*.4));
-    c=mix(c,vec3(.17,.065,.026),smoothstep(.58,.74,fbm3(q*2.3+5.))*.6); c*=.72+.5*band; float edge=smoothstep(.30,.75,convex*.7+broad*.3+(fine-.5)*.4); c=mix(c,vec3(.33,.270,.225),edge*.75);
+    c=mix(c,vec3(.17,.065,.026),smoothstep(.58,.74,fbm3(q*2.3+5.))*.6); c*=.98+.62*band; float edge=smoothstep(.30,.75,convex*.7+broad*.3+(fine-.5)*.4); c=mix(c,vec3(.42,.345,.285),edge*.8);
     float ore=smoothstep(.74,.79,n3(q*vec3(1.5,7.5,1.5)+9.+blotch))*smoothstep(.42,.52,fbm3(q*.8+17.)); c=mix(c,vec3(.75),ore*.7); gTeam=ore; gloss=mix(.30,.62,ore+edge*.4);
     float weep=smoothstep(.62,.80,n2(vec2(q.x*5.+q.z*3.,q.y*.8)))*(1.-smoothstep(.2,.7,n.y)); c=mix(c,vec3(.050,.012,.012),weep*.6); gloss=mix(gloss,.95,weep*.7); }
   else if(m==2.){ float vein=smoothstep(.10,.0,abs(n3(q*3.1)-.5)); c=mix(vec3(.075,.022,.028),vec3(.165,.060,.058),blotch); c*=.8+.4*fine; c=mix(c,vec3(.095,.017,.024),vein*.7);

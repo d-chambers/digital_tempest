@@ -1,6 +1,6 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { answerCost, batteryLeft, canFire, energyLeft, foldProblem, hexAt, hitChance, issue, linked, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, canFire, canRetreat, concert, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
@@ -12,6 +12,8 @@ import { answerCost, batteryLeft, canFire, energyLeft, foldProblem, hexAt, hitCh
 export const HABITS = {
   spender: { reserve: 0, minHit: 0, wary: 0.5 },
   keeper: { reserve: 2, minHit: 50, holdBack: true, wary: 0.5 },
+  // Like the judge, but takes badly hurt machines home. For whoever has to pay for them.
+  careful: { reserve: 0, minHit: 0, wary: 0.6, judge: true, expects: 2, trust: 0.7, charge: 0.3, fleesAt: 0.35 },
   judge: { reserve: 0, minHit: 0, wary: 0.5, judge: true, expects: 2, trust: 0.7, charge: 0.3 },
 };
 
@@ -126,6 +128,41 @@ function danger(content, battle, unit, place, enemies) {
   return total;
 }
 
+// Ground never changes during a battle, so the walk to each goal is measured once. Not part of the state.
+const walks = new WeakMap();
+
+/** Steps on foot from every hex to `goal`, as a map from "q,r". Hexes cut off from it are missing. */
+function walkTo(content, battle, goal) {
+  let known = walks.get(battle.hexes);
+  if (!known) walks.set(battle.hexes, known = new Map());
+  const id = `${goal.q},${goal.r}`;
+  if (known.has(id)) return known.get(id);
+  const steps = new Map([[id, 0]]);
+  const queue = [hexAt(battle, goal)];
+  for (const at of queue) {
+    for (let i = 0; i < 6; i++) {
+      const next = hexAt(battle, neighbour(at, i));
+      if (!next || steps.has(`${next.q},${next.r}`) || Math.abs(next.height - at.height) > content.rules.maxStep) continue;
+      steps.set(`${next.q},${next.r}`, steps.get(`${at.q},${at.r}`) + 1);
+      queue.push(next);
+    }
+  }
+  known.set(id, steps);
+  return steps;
+}
+
+/** How far it is on foot. A place that cannot be walked to counts as somewhat farther than it looks. */
+const onFoot = (content, battle, from, goal) => walkTo(content, battle, goal).get(`${from.q},${from.r}`) ?? distance(from, goal) + 8;
+
+/** The nearest place to leave the field from. */
+const homeOf = (battle, unit) => offsetToAxial(unit.side === 0 ? 1 : battle.columns - 2, unit.r);
+
+/** With nobody in sight and nothing to hold, search the enemy's end of the map, a different stretch each. */
+function huntingGround(battle, unit) {
+  const row = (Number(unit.id.slice(1)) * 5 + battle.round) % battle.rows;
+  return offsetToAxial(unit.side === 0 ? battle.columns - 3 : 2, row);
+}
+
 /** The order that turns shields toward the enemies, if there are any to turn. */
 function* faceShields(unit, enemies) {
   if (unit.shields.length < 6) return;
@@ -150,7 +187,9 @@ function* places(content, battle, unit) {
 }
 
 function choosePlace(content, battle, unit, enemies, habit) {
-  const goals = goalsOf(battle, unit.side);
+  const flees = unit.structure < unit.stats.structure * (habit.fleesAt ?? 0) && !unit.building;
+  const hunts = !enemies.length && battle.round >= 4 && (battle.mission.type === 'destroy' || (unit.side === 1 && ['survive', 'recon', 'mine'].includes(battle.mission.type)));
+  const goals = flees ? [homeOf(battle, unit)] : hunts ? [huntingGround(battle, unit)] : goalsOf(battle, unit.side);
   const nearestOf = (place, list) => list.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b));
   const helps = unit.stats.support ? living(battle, unit.side).filter((other) => other !== unit) : [];
   const type = { ...unit.stats, prefer: content.chassis[unit.chassis].prefer };
@@ -163,19 +202,21 @@ function choosePlace(content, battle, unit, enemies, habit) {
     const place = { ...unit, q: entry.q, r: entry.r, facing: entry.facing, crouched: false, lane: null, moved: unit.moved || entry.q !== unit.q || entry.r !== unit.r };
     const goal = nearestOf(place, goals);
     const left = energy - entry.cost;
-    let score = entry.fold ? -22 : -entry.cost * 0.02;
-    score += weigh(content, battle, unit, place, enemies, left, habit).value;
+    let score = entry.fold ? -10 : -entry.cost * 0.02;
+    const attack = weigh(content, battle, unit, place, enemies, left, habit).value;
+    score += attack;
     const target = enemies.length ? enemies.reduce((a, b) => (distance(place, a) <= distance(place, b) ? a : b)) : goal;
     if (enemies.length) {
-      score -= Math.max(0, distance(place, target) - type.prefer) * 6;
+      score -= Math.max(0, (attack > 0 ? distance(place, target) : onFoot(content, battle, place, target)) - type.prefer) * 6;
     } else {
-      score -= distance(place, target) * 6;
+      score -= onFoot(content, battle, place, target) * 6;
     }
     const off = (directionTo(place, target, place.facing) - place.facing + 6) % 6;
     score -= Math.min(off, 6 - off) * 5;
     // The seam matters more as somebody gets close to winning by it.
-    const near = distance(place, goal);
-    if (battle.mission.type === 'seam') {
+    const near = onFoot(content, battle, place, goal);
+    if (flees) score -= near * 25;
+    else if (battle.mission.type === 'seam') {
       if (battle.round + 1 >= content.rules.seamRound) score -= Math.max(0, near - content.rules.seamRange) * (2 + Math.max(...battle.score));
     } else if (unit.side === 0 && battle.mission.type !== 'destroy') score -= near * 7;
     if (helps.length) score -= Math.max(0, distance(place, nearestOf(place, helps)) - 1) * 12;
@@ -228,7 +269,7 @@ function bestShot(content, battle, unit, enemies, habit) {
         const from = via ?? unit;
         const hit = hitChance(content, battle, slot.id, from, enemy);
         if (hit === null || hit < habit.minHit) continue;
-        let worth = shotValue(content, unit, enemy, slot.id, hit, from);
+        let worth = shotValue(content, unit, enemy, slot.id, hit, from) * concert(content, battle, unit, enemy);
         if (content.rules.discharge && enemy.shields.length === 1 && enemy.shields[0] > 0 && distance(from, enemy) === 1) worth -= content.rules.dischargeDamage * 0.7;
         if (worth <= 0) continue;
         const value = worth / (cost + 5);
@@ -277,6 +318,11 @@ export function* unitOrders(content, battle, unit, habit) {
   const type = unit.stats;
   let enemies = visibleEnemies(content, battle, unit.side);
   const over = () => !unit.alive || battle.winner !== null;
+  // The last one stays: leaving would lose the battle.
+  if (unit.structure < type.structure * (habit.fleesAt ?? 0) && living(battle, unit.side).length > 1 && canRetreat(battle, unit)) {
+    yield { type: 'retreat', unit: unit.id };
+    return;
+  }
   yield* faceShields(unit, enemies);
   if (unit.crouched && unit.faction === 'hive') {
     // Stay hidden while something is on its way here, but not for ever.
@@ -321,13 +367,14 @@ export function* unitOrders(content, battle, unit, habit) {
     const child = rules.brood && unit.structure > type.structure * 0.85
       && living(battle, unit.side).some((other) => other.stats.broods && distance(other, unit) <= rules.broodRange);
     if (unit.brooding !== child) yield { type: 'brood', unit: unit.id, on: child };
-    if (habit.judge && rules.dormant && !fired && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
+    const spent = !fired || unit.structure < Math.min(unit.ceiling, type.structure * 0.6);
+    if (habit.judge && rules.dormant && spent && distance(unit, nearest) > 2 && unit.reactor >= type.crouch) yield { type: 'crouch', unit: unit.id };
   }
-  if (unit.faction === 'caldian' && habit.judge && rules.lane && !fired && unit.reactor >= type.crouch + rules.laneCost + reactionCost(content, unit)) {
+  // Cover one direction when most of what is in sight lies that way and there is power for more than one answer.
+  if (unit.faction === 'caldian' && !unit.building && habit.judge && rules.lane && unit.reactor >= rules.laneCost && energyLeft(content, battle, unit) >= rules.laneCost + 2 * reactionCost(content, unit)) {
     const direction = directionTo(unit, nearest, unit.facing);
-    if (![0, 1, 5].includes((direction - unit.facing + 6) % 6)) return;
-    yield { type: 'crouch', unit: unit.id };
-    yield { type: 'lane', unit: unit.id, direction };
+    const inLane = enemies.filter((enemy) => directionTo(unit, enemy, direction) === direction).length;
+    if ([0, 1, 5].includes((direction - unit.facing + 6) % 6) && inLane * 2 >= enemies.length) yield { type: 'lane', unit: unit.id, direction };
   }
 }
 

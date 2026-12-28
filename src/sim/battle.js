@@ -89,7 +89,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, named: pilot.named ?? null, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
-    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false,
+    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
     folded: false, relayed: false, fired: false, moved: false, left: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
@@ -177,7 +177,7 @@ function startTurn(content, battle) {
     tend(content, battle, unit);
     giveBirth(content, battle, unit);
   }
-  for (const unit of battle.units) Object.assign(unit, { lunged: false, hidden: false });
+  for (const unit of battle.units) Object.assign(unit, { lunged: false, hidden: false, struckBy: [] });
   battle.events.push({ type: 'turn', side, round: battle.round });
   progress(content, battle, side);
   if (battle.winner !== null) return;
@@ -243,8 +243,9 @@ function recover(content, battle, unit) {
       : null;
     if (mother) mother.brood += spare;
     else if (rules.mend) {
+      const sleep = unit.crouched ? rules.sleepMends : 1;
       const song = 1 + Math.max(0, ...helpers(content, battle, unit, 'lullaby').map((other) => other.stats.lullaby));
-      unit.structure = Math.min(unit.ceiling, unit.structure + Math.min(rules.mendMax, spare * rules.mendRate) * song);
+      unit.structure = Math.min(unit.ceiling, unit.structure + Math.min(rules.mendMax, spare * rules.mendRate) * song * sleep);
     }
   }
   unit.battery = Math.min(type.battery, unit.battery + spare);
@@ -556,14 +557,25 @@ function lunge(content, battle, dead, killer) {
     }
     beast.facing = directionTo(beast, killer, beast.facing);
     battle.events.push({ type: 'lunge', unit: beast.id, q: beast.q, r: beast.r, facing: beast.facing });
+    const jaws = beast.weapons.findIndex((slot) => content.weapons[slot.id].bite && slot.answers > 0);
+    if (rules.lungeBites && jaws >= 0 && killer.alive && battle.winner === null && hitChance(content, battle, beast.weapons[jaws].id, beast, killer, true) !== null) shoot(content, battle, beast, jaws, killer, 'lunge');
   }
+}
+
+/** Linked machines strike together: each other one that has already hit this target since the turn began adds force. */
+export function concert(content, battle, unit, target) {
+  const { rules } = content;
+  if (!rules.concert || !target.struckBy.length) return 1;
+  return 1 + rules.concert * Math.min(rules.concertMax, linked(content, battle, unit).filter((other) => target.struckBy.includes(other.id)).length);
 }
 
 function shoot(content, battle, unit, index, target, reaction, via = null) {
   const slot = unit.weapons[index];
   const from = via ?? unit;
   const hit = hitChance(content, battle, slot.id, from, target, reaction !== null);
-  pay(content, battle, unit, reaction === null ? shotCost(content, unit, slot, via) : answerCost(content, unit, slot));
+  // A lunge's bite is pure rage and costs nothing.
+  if (reaction !== 'lunge') pay(content, battle, unit, reaction === null ? shotCost(content, unit, slot, via) : answerCost(content, unit, slot));
+  const force = (unit.faction === 'hive' && unit.crouched ? content.rules.ambush : 1) * concert(content, battle, unit, target);
   if (unit.faction === 'hive') unit.crouched = false;
   if (reaction === null) {
     unit.fired = true;
@@ -576,10 +588,11 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   const isHit = chance(battle.rng, hit);
   const event = { type: 'shot', unit: unit.id, via: via?.id ?? null, weapon: slot.id, target: target.id, chance: hit, hit: isHit, reaction, side: null, shield: 0, structure: 0 };
   battle.events.push(event);
+  if (isHit && unit.faction === 'imperion' && !target.struckBy.includes(unit.id)) target.struckBy.push(unit.id);
   if (isHit || content.weapons[slot.id].area) {
     event.side = isHit ? sideFacing(target, from) : randomInt(battle.rng, 0, 5);
     const eyeUp = target.shields.length === 1 && target.shields[0] > 0;
-    Object.assign(event, harm(content, battle, target, slot.id, event.side, isHit ? 1 : content.rules.nearMiss, from));
+    Object.assign(event, harm(content, battle, target, slot.id, event.side, force * (isHit ? 1 : content.rules.nearMiss), from));
     if (isHit && unit.stats.leech && content.weapons[slot.id].bite) unit.structure = Math.max(unit.structure, Math.min(unit.ceiling, unit.structure + event.structure * unit.stats.leech));
     if (isHit && unit.stats.splash && !content.weapons[slot.id].bite) {
       const beside = living(battle, target.side).find((other) => other !== target && distance(other, target) === 1);
@@ -705,7 +718,7 @@ export function issue(content, battle, command) {
       return { ok: true };
     }
     case 'lane':
-      if (unit.faction !== 'caldian' || !content.rules.lane || !unit.crouched) return no('cannot');
+      if (unit.faction !== 'caldian' || !content.rules.lane || unit.building) return no('cannot');
       if (![0, 1, 5].includes((command.direction - unit.facing + 6) % 6)) return no('no_shot');
       if (unit.reactor < content.rules.laneCost) return no('no_energy');
       unit.reactor -= content.rules.laneCost;

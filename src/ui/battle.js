@@ -5,7 +5,7 @@ import { createBattleView } from '../art/battleview.js';
 import { content } from '../data/index.js';
 import { HABITS, turnOrders } from '../sim/ai.js';
 import {
-  batteryLeft, canFire, canRetreat, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
+  batteryLeft, canFire, canRetreat, concert, createBattle, energyLeft, foldProblem, hexAt, hitChance, issue, linked, living, reachable, shieldAt, shotCost,
   sideFacing, stepsTo, strike, sum, unitAt, unitById, visibleEnemies,
 } from '../sim/battle.js';
 import { directionTo, distance } from '../sim/hex.js';
@@ -181,7 +181,7 @@ function drain() {
       const to = unitById(battle, event.target);
       const weapon = content.weapons[event.weapon].name;
       const effect = event.shield + event.structure > 0 ? `${Math.round(event.shield)} shield, ${Math.round(event.structure)} body` : 'miss';
-      const why = event.reaction === 'return' ? ' returns fire' : event.reaction ? ' reacts' : '';
+      const why = event.reaction === 'return' ? ' returns fire' : event.reaction === 'lunge' ? ' strikes in rage' : event.reaction ? ' reacts' : '';
       say(`${isKnown(event.unit) ? label(event.unit) : 'Something'}${why}: ${weapon} at ${label(event.target)}, ${Math.round(event.chance)}%: ${effect}`, unitById(battle, event.unit).side === ME ? '' : '#c9a0a0');
       if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
     } else if (event.type === 'destroyed' && isKnown(event.unit)) {
@@ -305,13 +305,13 @@ function refresh() {
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id })));
-        if (unit.crouched) extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Power ${rules.laneCost}. Two full-accuracy reactions per enemy in one direction.` }));
+        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', title: `Power ${rules.laneCost}. Until your next turn: two full-accuracy reactions per enemy in one direction, none elsewhere.` }));
         unit.weapons.forEach((slot, index) => {
           if (slot.shots === 0 && !unit.debt && (!unit.repaying || unit.stats.redlineAgain)) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { title: 'One more shot now. The reactor gives half as much next turn.' }));
         });
       }
       if (unit.faction === 'hive') {
-        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `Hidden beyond ${rules.dormantSeen} hexes` }));
+        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `Hidden beyond ${rules.dormantSeen} hexes. Mends twice as fast, and the first strike from hiding does half as much again.` }));
         extra.push(button(unit.brooding ? 'Feeding the Knell' : 'Mending', () => command({ type: 'brood', unit: unit.id, on: !unit.brooding }), { title: 'What unspent power does at the start of your next turn' }));
       }
       if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: unit.folded || unit.fired || batteryLeft(content, battle, unit) < rules.foldCost * unit.stats.foldCost, title: `Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery. Not after firing.` }));
@@ -360,8 +360,10 @@ function explain() {
       if (chance === null) lines.push('No shot from here.');
       else {
         const side = sideFacing(target, via ?? unit);
-        const result = strike(content, target, slot.id, side);
+        const force = concert(content, battle, unit, target) * (unit.faction === 'hive' && unit.crouched ? content.rules.ambush : 1);
+        const result = strike(content, target, slot.id, side, undefined, force);
         lines.push(`${Math.round(chance)}% to hit for ${Math.round(shotCost(content, unit, slot, via))} of ${Math.round(energyLeft(content, battle, unit))} power${via ? ', relayed' : ''}`);
+        if (force > 1) lines.push(`${unit.faction === 'hive' ? 'From hiding' : 'In concert'}: ${Math.round(100 * force - 100)}% harder`);
         lines.push(`On a hit: ${Math.round(result.shield)} shield, ${Math.round(result.structure)} body. Shield there: ${Math.round(shieldAt(target, side))}`);
       }
     } else lines.push('Click an enemy to fire.');
