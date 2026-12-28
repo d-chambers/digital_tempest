@@ -11,7 +11,7 @@ const factions = {
       'The Leasehold is your base now. We’ll rent you four frames, which are our war machines, and four pilots we grew in ore to drive them. There’s enough ore under your feet to pay off the family debt. Sign where the paper’s worn thin, please.',
     ],
     voice: { name: 'Auditor Prentiss Vane', title: 'Office of Reckoning, Field Division' },
-    tip: 'Save some power before you end your turn. Frames use it to shoot back at enemies that move or fire.',
+    tip: 'Save some power before you end your turn. Frames use it to shoot back at enemies that move or fire. An empty weapon can fire once more with Redline, on power borrowed from the next turn.',
     bills: 'Bills', money: 'marks', machine: 'frame', machines: 'frames', pilot: 'proxy', pilots: 'proxies', base: 'The Leasehold', gear: 'Weapons and parts', growth: null, hire: 'Hire', wait: 'Wait one month',
     ranks: ['Leaseholder', 'Tally Clerk', 'Shift Warden', 'Mine Overseer', 'Bailiff', 'Debt Collector', 'Chief Auditor', 'Executor'],
     retired: 'Died of old age.',

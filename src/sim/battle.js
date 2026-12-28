@@ -91,7 +91,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     // Crouched means dormant for the Hiveswarm.
     debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, guarding: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
     folded: false, relayed: false, swapped: false, called: false, fired: false, moved: false, left: false, slept: false, fought: false,
-    shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor, battery: stats.battery, fresh: true,
+    shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor - stats.upkeep, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
       const weapon = content.weapons[weaponId];
       return { id: weaponId, shots: weapon.shots, answers: weapon.shots, free: false, ammo: weapon.ammo ?? null, react: true };
@@ -169,7 +169,7 @@ function startTurn(content, battle) {
     // The first turn starts with full stores and nothing to recover.
     if (!unit.fresh) recover(content, battle, unit);
     unit.fresh = false;
-    for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false });
+    for (const slot of unit.weapons) Object.assign(slot, { shots: content.weapons[slot.id].shots, answers: content.weapons[slot.id].shots, free: false, owed: false });
     for (const slot of unit.weapons) if (content.weapons[slot.id].delayed) slot.shots = unit.stats.storms;
     Object.assign(unit, { slept: unit.crouched, moved: false, shotAtMovers: [], returnedTo: [], lane: null, folded: false, relayed: false, swapped: false, fired: false });
   }
@@ -193,7 +193,7 @@ function progress(content, battle, side) {
   if (mission.type === 'seam' && battle.round >= rules.seamRound && holdsSeam(content, battle, side)) {
     battle.score[side] += 1;
     battle.events.push({ type: 'seam', side, score: battle.score[side] });
-    if (battle.score[side] >= rules.seamWin) finish(battle, side);
+    if (battle.score[side] >= rules.seamWin) finish(content, battle, side);
   }
 }
 
@@ -208,7 +208,7 @@ function dig(content, battle) {
       battle.ore += ore;
       battle.events.push({ type: 'ore', unit: unit.id, ore, total: battle.ore });
     }
-    if (battle.ore >= mission.ore) finish(battle, 0);
+    if (battle.ore >= mission.ore) finish(content, battle, 0);
   }
 }
 
@@ -295,9 +295,11 @@ function breakStorm(content, battle, storm) {
   // Everybody under it is struck at once, so nobody is saved by another's death.
   for (const unit of battle.units.filter((each) => each.alive && distance(each, storm) <= 1)) {
     const from = distance(unit, storm) ? storm : neighbour(unit, unit.facing);
+    const { shield, structure } = strike(content, unit, storm.weapon, sideFacing(unit, from));
+    battle.events.push({ type: 'stormed', unit: unit.id, shield, structure });
     harm(content, battle, unit, storm.weapon, sideFacing(unit, from), 1, unitById(battle, storm.unit));
   }
-  checkEnd(battle);
+  checkEnd(content, battle);
 }
 
 /** How a unit shares out its shields to face these enemies: most toward the near ones, or forward when there are none. */
@@ -630,7 +632,12 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
   if (reaction === null) {
     unit.fired = true;
     slot.shots -= 1;
-    slot.free = false;
+    if (!slot.shots) slot.free = false;
+    // Only a frame that uses what the Foreman called in pays for it, and only once.
+    if (slot.owed) {
+      unit.debt += unit.stats.reactor * content.rules.redlineDebt;
+      for (const each of unit.weapons) each.owed = false;
+    }
   } else {
     slot.answers -= 1;
   }
@@ -652,7 +659,7 @@ function shoot(content, battle, unit, index, target, reaction, via = null) {
       const shocked = target.stats.static ? living(battle, from.side).filter((other) => distance(other, target) === 1) : [from];
       for (const biter of shocked) discharge(content, battle, biter, target);
     }
-    checkEnd(battle);
+    checkEnd(content, battle);
   }
 }
 
@@ -717,7 +724,7 @@ export function issue(content, battle, command) {
         unit.q = to.q;
         unit.r = to.r;
         unit.moved = true;
-        visit(battle, unit);
+        visit(content, battle, unit);
         if (battle.winner !== null) return { ok: true };
       } else {
         unit.facing = (unit.facing + (command.step === 'left' ? 5 : 1)) % 6;
@@ -779,8 +786,7 @@ export function issue(content, battle, command) {
       if (!called.length) return no(unit.stats.calls && !unit.called ? 'nothing_spent' : 'cannot');
       unit.called = true;
       for (const { frame, slots } of called) {
-        for (const slot of slots) Object.assign(slot, { shots: 1, free: true });
-        frame.debt += frame.stats.reactor * content.rules.redlineDebt;
+        for (const slot of slots) Object.assign(slot, { shots: Math.min(content.weapons[slot.id].shots, slot.ammo ?? Infinity), free: true, owed: true });
       }
       battle.events.push({ type: 'call', unit: unit.id, frames: called.map(({ frame }) => frame.id) });
       return { ok: true };
@@ -794,8 +800,8 @@ export function issue(content, battle, command) {
       Object.assign(unit, there, { swapped: true, moved: true });
       Object.assign(other, here, { moved: true });
       battle.events.push({ type: 'swap', unit: unit.id, with: other.id, from: here, to: there });
-      visit(battle, unit);
-      if (battle.winner === null) visit(battle, other);
+      visit(content, battle, unit);
+      if (battle.winner === null) visit(content, battle, other);
       return { ok: true };
     }
     case 'lane':
@@ -818,7 +824,7 @@ export function issue(content, battle, command) {
       drainBatteries(content, battle, unit, content.rules.foldCost * unit.stats.foldCost);
       Object.assign(unit, { q: command.q, r: command.r, facing: command.facing, folded: true, moved: true });
       battle.events.push({ type: 'fold', unit: unit.id, q: unit.q, r: unit.r, facing: unit.facing });
-      visit(battle, unit);
+      visit(content, battle, unit);
       return { ok: true };
     }
     case 'retreat':
@@ -826,7 +832,7 @@ export function issue(content, battle, command) {
       // Gone from the field but not lost: `left` tells the campaign so.
       Object.assign(unit, { alive: false, left: true });
       battle.events.push({ type: 'retreat', unit: unit.id });
-      checkEnd(battle);
+      checkEnd(content, battle);
       return { ok: true };
     case 'forecast': {
       const slot = unit.weapons[command.weapon];
@@ -851,14 +857,14 @@ export function canRetreat(battle, unit) {
 }
 
 /** Scouting: a site counts as soon as somebody sets foot on it. */
-function visit(battle, unit) {
+function visit(content, battle, unit) {
   if (battle.mission.type !== 'recon' || unit.side !== 0) return;
   battle.mission.sites.forEach((site, i) => {
     if (battle.visited.includes(i) || distance(site, unit) > 0) return;
     battle.visited.push(i);
     battle.events.push({ type: 'site', unit: unit.id, site: i });
   });
-  if (battle.visited.length === battle.mission.sites.length) finish(battle, 0);
+  if (battle.visited.length === battle.mission.sites.length) finish(content, battle, 0);
 }
 
 const knows = (content, battle, side, unit) => unit.side === side || sideSees(content, battle, side, unit);
@@ -908,13 +914,13 @@ function endTurn(content, battle) {
   for (const unit of living(battle, battle.active)) keepGuard(content, battle, unit);
   battle.active = enemyOf(battle.active);
   if (battle.active === battle.first) battle.round += 1;
-  if (battle.mission.type === 'survive' && battle.round > battle.mission.rounds) return finish(battle, 0);
+  if (battle.mission.type === 'survive' && battle.round > battle.mission.rounds) return finish(content, battle, 0);
   if (battle.round > (battle.mission.maxRounds ?? content.rules.maxRounds)) {
     // Whoever has a task and has not done it in time has failed.
-    if (['mine', 'recon', 'base'].includes(battle.mission.type)) return finish(battle, 1);
-    if (battle.mission.type === 'survive') return finish(battle, 0);
+    if (['mine', 'recon', 'base'].includes(battle.mission.type)) return finish(content, battle, 1);
+    if (battle.mission.type === 'survive') return finish(content, battle, 0);
     const [a, b] = [0, 1].map((side) => worth(content, battle, side));
-    finish(battle, Math.abs(a - b) <= content.rules.drawMargin * Math.max(a, b) ? 'draw' : a > b ? 0 : 1);
+    finish(content, battle, Math.abs(a - b) <= content.rules.drawMargin * Math.max(a, b) ? 'draw' : a > b ? 0 : 1);
     return undefined;
   }
   return startTurn(content, battle);
@@ -925,14 +931,27 @@ export function worth(content, battle, side) {
   return sum(living(battle, side).filter((unit) => !unit.born).map((unit) => content.chassis[unit.chassis].cost * unit.structure / unit.stats.structure));
 }
 
-function checkEnd(battle) {
+function checkEnd(content, battle) {
   const [a, b] = [0, 1].map((side) => living(battle, side).length);
   if (battle.winner !== null) return;
-  if (!(a && b)) finish(battle, a ? 0 : b ? 1 : 'draw');
-  else if (battle.mission.type === 'base' && !living(battle, 1).some((unit) => unit.building)) finish(battle, 0);
+  if (!(a && b)) finish(content, battle, a ? 0 : b ? 1 : 'draw');
+  else if (battle.mission.type === 'base' && !living(battle, 1).some((unit) => unit.building)) finish(content, battle, 0);
 }
 
-function finish(battle, winner) {
+/** The swarm feeds on the field it has won: every enemy wreck beside a beast. */
+function feast(content, battle, side) {
+  if (!content.rules.eat) return;
+  for (const unit of living(battle, side).filter((each) => each.faction === 'hive' && !each.building)) {
+    const food = battle.wrecks.filter((wreck) => distance(wreck, unit) <= 1 && unitById(battle, wreck.unit).side !== side).map((wreck) => wreck.unit);
+    if (!food.length) continue;
+    battle.wrecks = battle.wrecks.filter((wreck) => !food.includes(wreck.unit));
+    for (const id of food) battle.eaten.push({ unit: id, side });
+    battle.events.push({ type: 'eat', unit: unit.id, wrecks: food, mended: 0 });
+  }
+}
+
+function finish(content, battle, winner) {
   battle.winner = winner;
+  if (winner !== 'draw') feast(content, battle, winner);
   battle.events.push({ type: 'end', winner });
 }

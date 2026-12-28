@@ -49,8 +49,8 @@ export const campaign = {
       heal: 0.12, scrap: 0.4,
       // Mutations are not bought: a beast pays for them with what it has eaten (see growth).
       mutates: true,
-      // What an enemy wreck brings for each point it cost, eaten during the battle or from the field afterwards. In place of the bounty.
-      eats: { fresh: 2, scraps: 1 },
+      // Missions pay the swarm little. It lives on enemy wrecks: this much for each point one cost, eaten by a beast in battle or picked over afterwards.
+      pay: 0.6, eats: { fresh: 3.5, scraps: 1.5 },
       hire: 0.7, wage: 5, span: [30, 46], skill: [40, 56], cap: [64, 80], learn: 1.1,
     },
     imperion: {
@@ -143,9 +143,9 @@ export const campaign = {
 
   // foes: how strong enemies are.
   difficulties: {
-    easy: { name: 'Easy', foes: 0.85, text: 'For learning the game.' },
+    easy: { name: 'Easy', foes: 0.88, text: 'For learning the game.' },
     normal: { name: 'Normal', foes: 1, text: 'A few machines and pilots will not come back.' },
-    hard: { name: 'Hard', foes: 1.2, text: 'Expect to lose missions.' },
+    hard: { name: 'Hard', foes: 1.12, text: 'Expect to lose missions.' },
   },
 
   upkeep: { perPoint: 0.25 },

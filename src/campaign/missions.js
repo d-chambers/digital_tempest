@@ -19,7 +19,7 @@ export function refreshOffers(ctx, state) {
     const { months, type, foe, strength, style, size, id } = next;
     state.offers.unshift({
       id, story: true, type, months, strength, style, size, risk: null, foe: ctx.rules.factions[state.faction].rivals[foe],
-      pay: Math.round(ranks[next.rank].points * contracts.storyPay), merit: contracts.storyMerit, seed: randomInt(state.rng, 1, 1e9),
+      pay: Math.round(ranks[next.rank].points * contracts.storyPay * (ctx.rules.factions[state.faction].pay ?? 1)), merit: contracts.storyMerit, seed: randomInt(state.rng, 1, 1e9),
     });
   }
   const open = () => state.offers.filter((offer) => !offer.story);
@@ -41,7 +41,7 @@ function createContract(ctx, state, risk) {
     id: `c${state.nextId++}`, story: false, type, risk, strength, merit, months: randomInt(rng, ...contracts.months),
     foe: pick(rng, ctx.rules.factions[state.faction].rivals), style: pick(rng, MAP_STYLES), size: pick(rng, state.rank < 2 ? ['small', 'medium'] : ['small', 'medium', 'large']),
     words: randomInt(rng, 0, 999), seed: randomInt(rng, 1, 1e9), until: state.month + randomInt(rng, ...contracts.lasts),
-    pay: Math.round(rankOf(ctx, state).points * contracts.pay * pay * contracts.types[type].pay * (0.9 + random(rng) * 0.2) / 10) * 10,
+    pay: Math.round(rankOf(ctx, state).points * contracts.pay * pay * (ctx.rules.factions[state.faction].pay ?? 1) * contracts.types[type].pay * (0.9 + random(rng) * 0.2) / 10) * 10,
   };
 }
 

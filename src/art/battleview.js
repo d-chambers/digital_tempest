@@ -352,7 +352,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       cells.set(id, cell);
     };
     for (const h of hexes) put(h, h.wash && [...rgb(h.wash), 0.4 * (h.strength ?? 1)], h.edge && [...rgb(h.edge), 0.9 * (h.strength ?? 1)]);
-    for (const s of storms) for (const [dq, dr] of [[0, 0], ...NEIGHBOURS]) put({ q: s.q + dq, r: s.r + dr }, [...rgb(DANGER), dq || dr ? 0.22 : 0.45], [...rgb(DANGER), 0.9]);
+    for (const s of storms) for (const [dq, dr] of [[0, 0], ...NEIGHBOURS]) put({ q: s.q + dq, r: s.r + dr }, [...rgb(DANGER), dq || dr ? 0.36 : 0.5], [...rgb(DANGER), 0.9]);
     scene.setMarks([...cells.values()]);
   }
 

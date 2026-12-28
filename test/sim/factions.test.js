@@ -334,15 +334,15 @@ test('nobody else eats, and a building leaves nothing to eat', () => {
   assert.deepEqual(battle.eaten, []);
 });
 
-test('a Foreman calls in the debt once: every spent weapon near it fires again, and next turn is short of power', () => {
+test('a Foreman calls in the debt once: every spent weapon near it is reloaded, and whoever fires one pays next turn', () => {
   const { units: [foreman, near, idle, far, enemy], order } = scene([['foreman', 2, 4, 0], ['drover', 3, 3, 0], ['drover', 1, 5, 0], ['drover', 9, 1, 0]], [['knell', 6, 4, 3]]);
   assert.equal(order({ type: 'call', unit: foreman.id }).reason, 'nothing_spent');
   for (const unit of [near, far]) for (const slot of unit.weapons) slot.shots = 0;
   near.weapons[1].ammo = 0;
   assert.equal(order({ type: 'call', unit: near.id }).reason, 'cannot');
   assert.ok(order({ type: 'call', unit: foreman.id }).ok);
-  assert.deepEqual(near.weapons.map(({ shots, free }) => [shots, free]), [[1, true], [0, false], [1, true]]);
-  assert.deepEqual([idle, foreman, far].map((unit) => unit.debt), [0, 0, 0]);
+  assert.deepEqual(near.weapons.map(({ shots, free }) => [shots, free]), [[1, true], [0, false], [2, true]]);
+  assert.deepEqual([near, idle, foreman, far].map((unit) => unit.debt), [0, 0, 0, 0]);
   assert.ok(far.weapons.every((slot) => slot.shots === 0));
   const { reactor } = near;
   assert.ok(order({ type: 'fire', unit: near.id, weapon: 0, target: enemy.id }).ok);
@@ -355,11 +355,23 @@ test('a Foreman calls in the debt once: every spent weapon near it fires again, 
   assert.equal(order({ type: 'call', unit: foreman.id }).reason, 'cannot');
 });
 
+test('the swarm feeds on the enemy wrecks beside it when it wins, and on no others', () => {
+  const { battle, units: [beast, , foe], order } = scene([['retch', 4, 4, 0], ['rasp', 1, 1, 0]], [['courier_gun', 5, 4, 3]]);
+  battle.wrecks.push({ unit: 'a2', chassis: 'rasp', q: 3, r: 4 });
+  Object.assign(foe, { structure: 1, shields: foe.shields.map(() => 0) });
+  while (foe.alive && beast.weapons.some((slot) => slot.shots)) order({ type: 'fire', unit: beast.id, weapon: beast.weapons.findIndex((slot) => slot.shots), target: foe.id });
+  assert.equal(battle.winner, 0);
+  assert.deepEqual(battle.eaten, [{ unit: foe.id, side: 0 }]);
+  assert.deepEqual(battle.wrecks.map(({ unit }) => unit), ['a2']);
+});
+
 test('a frame that redlined before the call owes for both and never less than nothing', () => {
-  const { units: [foreman, frame], order } = scene([['foreman', 2, 4, 0], ['drover', 3, 3, 0]], [['knell', 9, 4, 3]]);
+  const { units: [foreman, frame, enemy], order } = scene([['foreman', 2, 4, 0], ['drover', 3, 3, 0]], [['knell', 9, 4, 3]]);
   for (const slot of frame.weapons) slot.shots = 0;
   assert.ok(order({ type: 'redline', unit: frame.id, weapon: 0 }).ok);
   assert.ok(order({ type: 'call', unit: foreman.id }).ok);
+  // Two borrowed shots cost no more than one.
+  for (let i = 0; i < 2; i++) assert.ok(order({ type: 'fire', unit: frame.id, weapon: 1, target: enemy.id }).ok);
   passBoth(order);
   assert.equal(frame.reactor, 0);
 });

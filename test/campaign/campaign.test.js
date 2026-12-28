@@ -65,7 +65,7 @@ test('the swarm lives on the wrecks it eats, not on bounties', () => {
   const { eats } = campaign.factions.hive;
   const { hive, caldian } = reports;
   assert.deepEqual([hive.report.bounty, hive.report.eaten, hive.report.scraps], [0, Math.round(hive.first * eats.fresh), Math.round(hive.rest * eats.scraps)]);
-  assert.ok(eats.fresh > campaign.contracts.bounty && eats.scraps < campaign.contracts.bounty);
+  assert.ok(eats.fresh > 2 * eats.scraps);
   assert.deepEqual([caldian.report.bounty, caldian.report.eaten, caldian.report.scraps], [Math.round((caldian.first + caldian.rest) * campaign.contracts.bounty), 0, 0]);
   assert.equal(hive.state.credits, hive.before + hive.report.pay + hive.report.eaten + hive.report.scraps + hive.report.bonus - hive.report.months.costs);
 });

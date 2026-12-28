@@ -421,7 +421,7 @@ function* callDebts(content, battle, foreman, habit) {
     const hit = hitChance(content, battle, slot.id, frame, enemy);
     return hit === null ? 0 : shotValue(content, frame, enemy, slot.id, hit) * content.rules.redlineForce;
   }));
-  const worth = sum(frames.map(({ frame, slots }) => sum(slots.map((slot) => again(frame, slot))) - 45));
+  const worth = sum(frames.map(({ frame, slots }) => sum(slots.map((slot) => again(frame, slot) * content.weapons[slot.id].shots)) - 45));
   if (frames.length < 2 || worth < 60 * frames.length) return;
   yield { type: 'call', unit: foreman.id };
   for (const { frame } of frames) if (frame.alive && battle.winner === null) yield* volley(content, battle, frame, habit);
