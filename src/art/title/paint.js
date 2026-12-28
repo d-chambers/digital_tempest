@@ -225,14 +225,17 @@ void main(){ vec2 u=vUv*.5+.5;
   if(uStep==0){ vec2 d=texture(uCover,u).xy; float cover=d.y, far=cover>.001?d.x/cover:1.; vec3 c=texture(u_night,u).rgb*.85+texture(u_ore,u).rgb*.55+texture(u_left,u).rgb*.20*vec3(.8,.94,1.12)+texture(u_right,u).rgb*.42*vec3(.8,.94,1.12)+texture(u_front,u).rgb*uKey*mix(.42,1.2,smoothstep(.0,.42,u.y));
     float low=fbm2(vUv*vec2(2.2,3.)+4.), glow=exp(-dot(vUv*vec2(.9,1.1)-vec2(0,.12),vUv*vec2(.9,1.1)-vec2(0,.12))*1.7); vec3 air=uAir*(.10+1.05*glow*(.45+.9*low)); float f=clamp((far-.16)*1.35,0.,1.); f=1.-(1.-f)*(1.-f); o=vec4(mix(c,air*cover,f)+air*(1.-cover),1.); return; }
   vec3 c=texture(uT,u).rgb+texture(uB1,u).rgb*.30+texture(uB2,u).rgb*.26; c*=1.-.55*pow(clamp(dot(vUv,vUv)*.5,0.,1.),1.4); c=pow(film(c),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.28); o=vec4(c+(h21(gl_FragCoord.xy)-.5)*.010,1.); }`;
-const STUDIO = { caldian: { key: [1.12, 0.94, 0.74], air: [0.20, 0.105, 0.045] }, hive: { key: [1.12, 0.97, 0.72], air: [0.17, 0.075, 0.035] }, imperion: { key: [0.92, 1.04, 1.12], air: [0.045, 0.125, 0.155] } };
+const STUDIO = { caldian: { key: [1.12, 0.94, 0.74], air: [0.20, 0.105, 0.045] }, hive: { key: [1.9, 1.68, 1.3], air: [0.17, 0.075, 0.035] }, imperion: { key: [0.92, 1.04, 1.12], air: [0.045, 0.125, 0.155] } };
+
+// How far round each beast is turned, to show what is worst about it.
+const TURNS = { hiss: 8, rasp: 5, tick: 4, hum: 5, knell: 4 };
 
 /** A picture of each machine by itself, as large in the frame as it will go. */
 export async function paintMachines({ ids, width, height, samples, store }) {
   const [canvas, gl] = openCanvas(width, height), painter = createPainter(gl), studio = program(gl, QUAD_VS, STUDIO_FS), mixed = target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' }), small = painter.pairsFor(width, height);
   for (const id of ids) {
     const model = models[id], { faction, body } = model, tall = body.centre + body.radius[1], size = Math.max(tall, body.radius[0] * 1.7);
-    const cast = [{ id, at: [0, faction === 'imperion' ? 0.4 : 0, 0], ...(faction === 'hive' ? { turn: 2, act: { beast: 'spit' }, change: { gape: 0.55 } } : { turn: 5, state: { aim: 3 } }) }], eye = [0, size * 0.52 + 0.8, size * 3.1];
+    const cast = [{ id, at: [0, faction === 'imperion' ? 0.4 : 0, 0], ...(faction === 'hive' ? { turn: TURNS[id] ?? 3, act: { beast: 'spit' }, change: { gape: 0.55 } } : { turn: 5, state: { aim: 3 } }) }], eye = [0, size * (faction === 'hive' ? 0.74 : 0.52) + 0.8, size * 3.1];
     // A small first picture shows how much room the machine takes.
     const reach = size * 1.15, w = 160, probe = await painter.paint({ cast, eye, box: [-reach, -reach * 0.5, reach, reach * 1.5], width: w, height: w, samples: 1, bare: true });
     const px = new Float32Array(w * w * 4), at = probe.at(-1);
