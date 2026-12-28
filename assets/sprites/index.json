@@ -1,0 +1,110 @@
+{
+ "lampman": {
+  "bytes": 2483904,
+  "hash": "472d7644779d8a81"
+ },
+ "courier": {
+  "bytes": 2964981,
+  "hash": "fd116b4b7cab839d"
+ },
+ "sexton": {
+  "bytes": 4695119,
+  "hash": "a19a1fc6a9ad8245"
+ },
+ "drover": {
+  "bytes": 6006261,
+  "hash": "e072189630d7e89e"
+ },
+ "steeplejack": {
+  "bytes": 4523297,
+  "hash": "83ba4a9493bc1ccb"
+ },
+ "breaker": {
+  "bytes": 6023343,
+  "hash": "c259dfe862bab70a"
+ },
+ "overburden": {
+  "bytes": 7877641,
+  "hash": "6b823cc8410030a4"
+ },
+ "foreman": {
+  "bytes": 9057767,
+  "hash": "4c792964ec77dcc2"
+ },
+ "tick": {
+  "bytes": 2340246,
+  "hash": "f0311e4cd0c74d05"
+ },
+ "rasp": {
+  "bytes": 2232807,
+  "hash": "fc3660b5e435f1a7"
+ },
+ "hiss": {
+  "bytes": 3338325,
+  "hash": "fdab791d3ff9cf40"
+ },
+ "retch": {
+  "bytes": 5068396,
+  "hash": "b827825f1a2c3299"
+ },
+ "hum": {
+  "bytes": 4359330,
+  "hash": "45f4f704f0d38f96"
+ },
+ "gnash": {
+  "bytes": 4788590,
+  "hash": "21b8406f8d466def"
+ },
+ "knell": {
+  "bytes": 7636129,
+  "hash": "a072f06061135bd8"
+ },
+ "dirge": {
+  "bytes": 10027803,
+  "hash": "9c72c6b89077d416"
+ },
+ "scud": {
+  "bytes": 406440,
+  "hash": "dd2f759f608196cb"
+ },
+ "cirrus": {
+  "bytes": 711525,
+  "hash": "07cdbacaaef71649"
+ },
+ "pileus": {
+  "bytes": 793262,
+  "hash": "6f49ae5fbfafe420"
+ },
+ "virga": {
+  "bytes": 1284734,
+  "hash": "11009432c705ddb9"
+ },
+ "stratus": {
+  "bytes": 1549204,
+  "hash": "422fde407260da3f"
+ },
+ "nimbus": {
+  "bytes": 1300524,
+  "hash": "e36c7535f5d14aee"
+ },
+ "anvilhead": {
+  "bytes": 2160340,
+  "hash": "3993b0ed8bc5da8a"
+ },
+ "arcus": {
+  "bytes": 2119490,
+  "hash": "31fd0843bf4f7c7d"
+ },
+ "works": {
+  "bytes": 316933,
+  "hash": "af19d1a93ee28f69"
+ },
+ "cairn": {
+  "bytes": 612587,
+  "hash": "572c253ec5821c67"
+ },
+ "archive": {
+  "bytes": 304365,
+  "hash": "75ec09c6f1ac7a23"
+ }
+}

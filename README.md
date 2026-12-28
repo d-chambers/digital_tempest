@@ -8,7 +8,7 @@ Three factions fight over one buried thing: the **Caldian** Concern, the **Hives
 
 `npm start` serves the game and prints its address. `campaign.html` is the campaign; `index.html` is a single test battle. It needs a desktop browser with WebGL 2 and a mouse, and has been tried only in Chromium.
 
-The machines are drawn from models. Without baked sprites a faction's first battle takes some 20 seconds to appear; `node tools/bake.js` (about 7 minutes, needs Chrome) makes that about 2. The 95 MB it writes to `assets/sprites/` are not kept in git.
+The machines are drawn from models ahead of time, and the pictures (95 MB) are in `assets/sprites/`. After changing a model, `node tools/bake.js` draws it again; it needs Chrome.
 
 ## Working on it
 
