@@ -47,7 +47,7 @@ const factions = {
       'By the time we break through the ground, we have seven mouths. We can smell the grease on the drills. We can smell our own flesh burning in the smoke above us.',
     ],
     voice: { name: 'The Low Voice', title: 'The voice of the Hiveswarm' },
-    money: 'flesh', machine: 'beast', machines: 'beasts', pilot: 'rhythm', pilots: 'rhythms', base: 'The Hollow', gear: 'Weapons and mutations', growth: 'growth', hire: 'Take on a rhythm', wait: 'Wait one month',
+    money: 'biomass', machine: 'beast', machines: 'beasts', pilot: 'rhythm', pilots: 'rhythms', base: 'The Hollow', gear: 'Weapons and mutations', growth: 'growth', hire: 'Take on a rhythm', wait: 'Wait one month',
     ranks: ['First Twitch', 'Murmur', 'Steady Pulse', 'Pounding Heart', 'Shudder', 'Hunger', 'Waking', 'The Whole Body'],
     retired: 'This rhythm grew faint with age. Now we can’t feel it at all.',
     pilotsIntro: 'Rhythms are our memories of what we have felt and heard. Any beast can carry one, and it fights the way we remember.',
