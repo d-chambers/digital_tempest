@@ -529,7 +529,7 @@ function explain() {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
       if (place && place.cost) {
-        lines.push(`Move: ${Math.round(place.cost + unit.reactor - upright(unit).reactor)} of ${Math.round(unit.reactor)} power${unit.crouched ? `, with ${unit.faction === 'hive' ? 'waking' : 'standing'} up` : ''}, ending up facing ${DIRECTIONS[place.facing]}`);
+        lines.push(`Move: ${Math.round(place.cost + unit.reactor - upright(unit).reactor)} of ${Math.round(unit.reactor)} power${unit.crouched ? `, including ${unit.faction === 'hive' ? 'waking' : 'standing'} up` : ''}, ending up facing ${DIRECTIONS[place.facing]}`);
         const links = linked(content, battle, unit).length, there = linked(content, battle, { ...unit, q: place.q, r: place.r }).length;
         if (links !== there) lines.push(there ? `It would be linked to ${there} ${there === 1 ? 'machine' : 'machines'} there, not ${links}.` : 'It would have no links there.');
         lines.push(...shotsFrom(unit, place));
