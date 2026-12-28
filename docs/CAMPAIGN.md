@@ -26,7 +26,9 @@ Damage carries over. A destroyed machine is sometimes dragged home as a wreck, a
 
 Six kinds: destroy the enemy, hold the middle, gather ore, last a number of rounds, reach marked places, destroy a base. In a base, buildings use up part of the enemy's points.
 
-Twelve authored missions in three acts open one at a time as rank rises. A lost one can be tried again on other ground. Contracts fill the time between, at three risks. One of the lowest risk is always on offer, and its enemy shrinks with a weakened company, so that recovery is possible. At the lowest rank the player always moves first. Enemies are also a little stronger or weaker by faction (`foes`), to even out how hard the three campaigns are.
+Twelve authored missions in three acts open one at a time as rank rises. A lost one can be tried again on other ground. Contracts fill the time between, at three risks. One of the lowest risk is always on offer, and its enemy shrinks with a weakened company, so that recovery is possible. At the lowest rank the player always moves first.
+
+A new campaign is easy, normal or hard, which makes enemies 15% weaker, as listed, or 20% stronger. Enemies are also a little stronger or weaker by faction (`foes`), to even out how hard the three campaigns are.
 
 Maps are generated from a seed in five styles, use heights 0 to 9, look the same from both edges, and can always be crossed.
 

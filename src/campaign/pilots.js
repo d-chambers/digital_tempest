@@ -58,8 +58,11 @@ export function trainPrice(ctx, pilot, skill) {
   return gap < 1 ? null : Math.round(ctx.rules.pilots.trainPrice * (pilot[skill] / 50) ** 2 * (0.6 + gap / 40));
 }
 
+/** What a skill becomes by training it once. */
+export const trained = (ctx, pilot, skill) => pilot[skill] + (pilot.cap[skill] - pilot[skill]) * ctx.rules.pilots.trainShare;
+
 export function train(ctx, pilot, skill) {
-  pilot[skill] += (pilot.cap[skill] - pilot[skill]) * ctx.rules.pilots.trainShare;
+  pilot[skill] = trained(ctx, pilot, skill);
   if (skill === 'nerve') pilot.calm = Math.max(pilot.calm, pilot.nerve);
 }
 

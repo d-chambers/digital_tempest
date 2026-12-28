@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { portraits } from '../../src/art/portraits/index.js';
 import { autoplay, chooseOffer, manage, playCampaign } from '../../src/campaign/bot.js';
 import { buyPrice, repairPrice, sellPrice, unlockRank } from '../../src/campaign/gear.js';
+import { foePoints } from '../../src/campaign/missions.js';
 import { embark, isStranded, load, monthlyBill, newCampaign, order, pendingSetup, save, settle, squadOf, squadProblem } from '../../src/campaign/state.js';
 import { createRng, random } from '../../src/core/rng.js';
 import { content } from '../../src/data/index.js';
@@ -50,6 +51,24 @@ test('a new campaign can go to battle at once, with two or three kinds of machin
     assert.ok([2, 3].includes(kinds.filter((type) => unlockRank(ctx, type.id) === 0).length));
     assert.ok(kinds.every((type) => unlockRank(ctx, type.id) < campaign.ranks.length));
   }
+});
+
+test('difficulty changes how strong enemies are, and an older save plays on as it was', () => {
+  const foes = (difficulty) => {
+    const state = newCampaign(ctx, { faction: 'caldian', seed: 4, difficulty });
+    if (!difficulty) delete state.difficulty;
+    return foePoints(ctx, state, state.offers.find((offer) => offer.story));
+  };
+  assert.ok(foes('easy') < foes('normal') && foes('normal') < foes('hard'));
+  assert.equal(foes(), foes('normal'));
+});
+
+test('a company with nothing left is set up again, and the report says with how much', () => {
+  const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
+  Object.assign(state, { machines: [], chosen: [], credits: 0 });
+  const { months } = order(ctx, state, { type: 'wait' });
+  assert.deepEqual([months.reprieve, months.granted, state.credits], [true, campaign.reprieveCredits, campaign.reprieveCredits]);
+  assert.ok(state.machines.length);
 });
 
 test('at the lowest rank the player always moves first', () => {

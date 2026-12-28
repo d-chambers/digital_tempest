@@ -49,7 +49,7 @@ function createContract(ctx, state, risk) {
 export function foePoints(ctx, state, offer) {
   const { mercy, leastPoints } = ctx.rules.contracts;
   const rank = rankOf(ctx, state);
-  const full = offer.strength * rank.points * ctx.rules.factions[state.faction].foes;
+  const full = offer.strength * rank.points * ctx.rules.factions[state.faction].foes * (ctx.rules.difficulties[state.difficulty]?.foes ?? 1);
   if (offer.risk !== 0) return Math.round(full);
   const able = state.machines.map((machine) => pointsOf(ctx, machine) * machine.structure).sort((a, b) => b - a).slice(0, Math.min(rank.units, state.pilots.length));
   return Math.round(Math.max(leastPoints, Math.min(full, sum(able) * mercy)));

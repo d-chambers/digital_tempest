@@ -1,4 +1,4 @@
-// Plays whole campaigns with bots and prints how they go. Usage: node test/campaign/run.js [campaigns per faction] [first seed]. FACTION=hive plays only that one.
+// Plays whole campaigns with bots and prints how they go. Usage: node test/campaign/run.js [campaigns per faction] [first seed]. FACTION=hive plays only that one, DIFFICULTY=hard at that difficulty.
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { playCampaign } from '../../src/campaign/bot.js';
@@ -13,12 +13,13 @@ function play({ faction, seed }) {
   const types = {};
   const track = [];
   const rounds = [];
-  const state = newCampaign(ctx, { faction, seed });
+  const state = newCampaign(ctx, { faction, seed, difficulty: process.env.DIFFICULTY });
   playCampaign(ctx, state, {
     watch: (report) => {
-      const row = types[`${report.offer.story ? 'story ' : ''}${report.offer.type}`] ??= [0, 0];
+      const row = types[`${report.offer.story ? 'story ' : ''}${report.offer.type}`] ??= [0, 0, 0];
       row[0] += report.won ? 1 : 0;
       row[1] += 1;
+      row[2] += report.rounds;
       rounds.push(report.rounds);
       track.push(state.credits);
     },
@@ -41,7 +42,7 @@ else {
   const types = {};
   for (const { types: mine, ...rest } of results) {
     console.log(Object.entries({ ...rest, rounds: rest.rounds.toFixed(1) }).map(([key, value]) => `${key} ${value}`).join('  '));
-    for (const [type, [won, all]] of Object.entries(mine)) { const row = (types[rest.faction] ??= {})[type] ??= [0, 0]; row[0] += won; row[1] += all; }
+    for (const [type, counts] of Object.entries(mine)) { const row = (types[rest.faction] ??= {})[type] ??= [0, 0, 0]; counts.forEach((n, i) => { row[i] += n; }); }
   }
-  for (const [faction, rows] of Object.entries(types)) console.log(faction, Object.entries(rows).map(([type, [won, all]]) => `${type} ${won}/${all}`).join(', '));
+  for (const [faction, rows] of Object.entries(types)) console.log(faction, Object.entries(rows).map(([type, [won, all, rounds]]) => `${type} ${won}/${all} in ${Math.round(rounds / all)}`).join(', '));
 }

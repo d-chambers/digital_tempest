@@ -19,12 +19,12 @@ import { startCampaign } from './src/ui/campaign/main.js';
 const [app, field] = ['app', 'battle'].map((id) => document.getElementById(id));
 let screen = null;
 
-async function playBattle(setup, { saved, keep }) {
+async function playBattle(setup, { saved, keep, tip }) {
   app.hidden = true;
   field.hidden = false;
   try {
     screen ??= createBattleScreen(field);
-    return await screen.play(setup, { saved, keep, leave: 'Leave the field', barks: (unit) => story.named[unit.pilot?.named]?.barks ?? null });
+    return await screen.play(setup, { saved, keep, tip, leave: 'Leave the field', barks: (unit) => story.named[unit.pilot?.named]?.barks ?? null });
   } finally {
     app.hidden = false;
     field.hidden = true;

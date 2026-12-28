@@ -233,6 +233,11 @@ test('bots of every faction finish battles without illegal orders', () => {
   }
 });
 
+test('a machine imagined somewhere else does not count its own battery twice', () => {
+  const { battle, units: [a, b] } = scene([['pileus', 2, 4, 0], ['cirrus', 3, 4, 0]], [['drover', 14, 4, 3]]);
+  assert.equal(batteryLeft(flat, battle, { ...a, r: 5 }), a.battery + b.battery);
+});
+
 test('linked machines hit harder together', () => {
   const { battle, units: [a, b, far, foe], order } = scene([['virga', 2, 4, 0], ['virga', 3, 4, 0], ['virga', 2, 0, 0]], [['knell', 8, 4, 3]]);
   far.q = -20;
