@@ -15,6 +15,13 @@ export function inBattle(ctx, pilot) {
   return { id, name, named: pilot.named ?? null, gunnery, handling, nerve, mods };
 }
 
+/** A portrait that nobody else here has, while there are any left. */
+export function freeLook(ctx, state) {
+  const { looks } = ctx.rules.pilots, worn = new Set([...state.pilots, ...state.recruits].map((other) => other.look));
+  const order = Array.from({ length: looks }, (_, i) => (state.nextId + i) % looks);
+  return order.find((look) => !worn.has(look)) ?? order[0];
+}
+
 /** An ordinary pilot for hire, with its price. */
 export function createPilot(ctx, state) {
   const { rng } = state;
@@ -22,7 +29,7 @@ export function createPilot(ctx, state) {
   const words = ctx.story.factions[state.faction].recruits;
   const trait = chance(rng, ctx.rules.pilots.traitChance * 100) ? pick(rng, Object.keys(ctx.rules.traits)) : null;
   const gives = ctx.rules.traits[trait] ?? {};
-  const pilot = { id: `p${state.nextId++}`, named: null, trait, missions: 0, kills: 0, cap: {} };
+  const pilot = { id: `p${state.nextId++}`, named: null, look: freeLook(ctx, state), trait, missions: 0, kills: 0, cap: {} };
   // Try for a name nobody in the company has had.
   const known = new Set([...state.pilots, ...state.recruits, ...state.fallen].map((other) => other.name));
   for (let tries = 0; tries < 30 && (!pilot.name || known.has(pilot.name)); tries++) {

@@ -1,10 +1,10 @@
-// Draws a portrait of a pilot with a name: a distance function lit like a small stage.
-// The pilots themselves are in caldian.js, hive.js and imperion.js. Each gives:
+// Draws a portrait of a pilot: a distance function lit like a small stage.
+// Those with a name are in caldian.js, hive.js and imperion.js, and those without in ordinary.js. Each gives:
 //   glsl    `void part(vec3 p)`, built from the shapes below. The head is about 1 in radius around the origin,
 //           x to the right, y up, z toward the viewer; the picture shows about 1.55 to each side and 1.95 up and down.
 //   key, keyColour, rim, back   the main light, the light from behind, and the colour of the dark behind
 //   lamps   [{ at, colour }], small lights in the picture
-//   defs    #define lines: SKIN, HAIR, CLOTH, PAINT as colours, and marks on the skin
+//   defs    #define lines: SKIN, HAIR, CLOTH, PAINT, WALL as colours, GLAZE and FLESH to tint those, and marks on the skin and the wall
 import { QUAD_VS, drawQuad, program } from '../gl.js';
 import { NOISE, SHAPES } from '../glsl.js';
 
@@ -69,11 +69,11 @@ void surface(float m,vec3 q,inout vec3 n,float ao,out vec3 c,out float gloss,out
   else if(m<7.5){ c=vec3(.9,.5,.15); glow=vec3(3.4,1.55,.36)*(.75+.5*n3(q*6.)); }
   else if(m<8.5){ c=vec3(.012,.014,.017); gloss=.95; }
   else if(m<9.5){ c=PAINT*(.6+.6*blotch); float chip=smoothstep(.60,.66,fbm3(q*4.2)); c=mix(c,vec3(.11,.09,.08),chip); c=mix(c,vec3(.07,.05,.04),soot*.5); gloss=.35; metal=chip*.6; n=normalize(n+bump*.10); }
-  else if(m<10.5){ float k=cracks(q,2.1), line=(1.-smoothstep(.006,.030,k)); c=vec3(.56,.575,.59)*(.80+.28*blotch); c=mix(c,vec3(.42,.40,.36),soot*.32); c=mix(c,vec3(.012),line); glow=vec3(.10,.32,.45)*line*.35; gloss=.72; n=normalize(n+bump*.015); }
+  else if(m<10.5){ float k=cracks(q,2.1), line=(1.-smoothstep(.006,.030,k)); c=vec3(.56,.575,.59)*GLAZE*(.80+.28*blotch); c=mix(c,vec3(.42,.40,.36),soot*.32); c=mix(c,vec3(.012),line); glow=vec3(.10,.32,.45)*line*.35; gloss=.72; n=normalize(n+bump*.015); }
   else if(m<11.5){ c=vec3(.008); gloss=.05; }
   else if(m<12.5){ c=vec3(.5,.8,1.); glow=vec3(.42,1.15,1.7)*1.5; }
   else if(m<13.5){ float r=(1.-smoothstep(.0,.06,cracks(q,3.2))); c=mix(vec3(.060,.045,.042),vec3(.20,.085,.045),smoothstep(.4,.75,fbm3(q*3.6))); c=mix(c,vec3(.16,.155,.16),smoothstep(.66,.8,n3(q*13.))*.5); c*=1.-.6*r; gloss=.55; n=normalize(n+bump*.55+.25*(vec3(n3(q*8.),n3(q*8.+4.),n3(q*8.+8.))-.5)); }
-  else if(m<14.5){ c=mix(vec3(.27,.085,.075),vec3(.46,.25,.20),blotch); c=mix(c,vec3(.24,.045,.045),(1.-smoothstep(.0,.07,cracks(q,3.4)))*.75); c*=mix(vec3(.45,.16,.14),vec3(1),smoothstep(.1,.8,ao)); gloss=.82; n=normalize(n+bump*.22); }
+  else if(m<14.5){ c=mix(vec3(.27,.085,.075),vec3(.46,.25,.20),blotch); c=mix(c,vec3(.24,.045,.045),(1.-smoothstep(.0,.07,cracks(q,3.4)))*.75); c*=FLESH*mix(vec3(.45,.16,.14),vec3(1),smoothstep(.1,.8,ao)); gloss=.82; n=normalize(n+bump*.22); }
   else if(m<15.5){ c=vec3(.62,.54,.38)*(.55+.7*blotch); c=mix(c,vec3(.17,.09,.05),smoothstep(.5,.8,fbm3(q*7.))*.6); gloss=.6; n=normalize(n+bump*.10); }
   else if(m<16.5){ float f=dot(n,normalize(vec3(.2,.3,1.))); vec3 play=.5+.5*cos(6.28318*(f*1.6+.35*blotch+vec3(.0,.33,.62))); c=mix(vec3(.70,.66,.64),play*vec3(.95,.80,.95),.36)*(.42+.45*blotch); c*=mix(.5,1.,ao); gloss=.92; }
   else if(m<17.5){ float k=fbm3(q*4.); glow=vec3(1.0,.15,.035)*(.10+2.2*k*k)*mix(1.,.15,(1.-smoothstep(.0,.09,cracks(q,2.4)))); c=vec3(.25,.03,.015); }
@@ -86,11 +86,18 @@ void surface(float m,vec3 q,inout vec3 n,float ao,out vec3 c,out float gloss,out
   else if(m<24.5){ c=mix(vec3(.07,.13,.045),vec3(.17,.26,.08),blotch); gloss=.42; n=normalize(n+bump*.2); }
   else if(m<25.5){ c=vec3(.62,.045,.030)*(.7+.6*blotch); gloss=.3; }
   else if(m<26.5){ c=vec3(.30,.27,.25)*(.7+.5*blotch); gloss=.72; metal=.9; }
-  else { c=PAINT*(.7+.5*blotch); gloss=.2; }
+  else if(m<27.5){ c=PAINT*(.7+.5*blotch); gloss=.2; }
+  else if(m<28.5){ float big=fbm2(q.xy*1.4+4.+SEED); c=WALL*(.45+.9*big); WALLMARK c=mix(c,vec3(.075,.045,.030),smoothstep(.60,.68,fbm2(q.xy*3.6+9.+SEED))*.85); c*=1.-.35*smoothstep(.5,.8,n2(vec2(q.x*9.,q.y*.8))); gloss=.16; n=normalize(n+bump*.12); }
+  else if(m<29.5){ float k=fbm3(q*2.4); c=mix(vec3(.050,.022,.014),vec3(.26,.095,.030),smoothstep(.35,.75,k)); c=mix(c,vec3(.34,.21,.07),smoothstep(.66,.8,n3(q*7.))*.5); c*=mix(.35,1.,smoothstep(.1,.8,ao)); gloss=.88; n=normalize(n+bump*.10); }
+  else if(m<30.5){ float r=length(q.xy), t=atan(q.y,q.x)/6.28318+.5, body=min(max(abs(r-.42)-.02-.17*t,(.16-t)*3.),length(q.xy-vec2(-.42,.08))-.24), leg=max(max(abs(r-.17)-.08,.80-abs(sin(t*44.))),.35-t);
+    float dark=(1.-smoothstep(-.02,.05,body))*(.90+.10*sin(t*70.))+.7*(1.-smoothstep(.0,.12,leg)), v=1.-smoothstep(.0,.06,cracks(q*.6,3.)), spot=1.-smoothstep(.05,.075,length(q.xy-vec2(-.46,.12))); c=mix(vec3(.38,.23,.10),vec3(.25,.05,.03),v*.8); c=mix(c,vec3(.05,.018,.012),clamp(dark,0.,1.)*.94); glow=vec3(.80,.27,.05)*(1.-smoothstep(.2,1.05,r))*(1.-clamp(dark,0.,1.))*.5+vec3(1.4,.10,.03)*spot; gloss=.95; }
+  else if(m<31.5){ float v=1.-smoothstep(.0,.06,cracks(q,2.6)); c=mix(vec3(.20,.14,.085),vec3(.38,.30,.19),blotch); c=mix(c,vec3(.15,.05,.08),v*.75); c=mix(c,vec3(.26,.07,.04),smoothstep(.62,.78,n3(q*5.+3.))*.7); c*=mix(vec3(.42,.20,.14),vec3(1),smoothstep(.1,.8,ao)); gloss=.88; n=normalize(n+bump*.12); }
+  else if(m<32.5){ c=vec3(.30,.31,.12)*(.7+.5*blotch); glow=vec3(.04,.036,.008); gloss=.97; }
+  else { float up=dot(n,normalize(vec3(-.42,.58,.72))), low=dot(n,normalize(vec3(.45,-.60,.55))); c=vec3(.018,.007,.005); glow=vec3(1.5,1.35,1.1)*smoothstep(.950,.975,up)+vec3(.50,.10,.03)*pow(max(low,0.),7.)*.42+vec3(.9,.85,.7)*smoothstep(.992,.997,dot(n,normalize(vec3(.05,.35,.9))))*.6; gloss=.95; }
 }`;
 
 const colour = (v) => `vec3(${v.map((x) => x.toFixed(4)).join(',')})`;
-const DEFAULTS = { SKIN: colour([0.52, 0.36, 0.28]), HAIR: colour([0.09, 0.06, 0.045]), CLOTH: colour([0.085, 0.075, 0.07]), PAINT: colour([0.55, 0.22, 0.06]), IRIS: colour([0.10, 0.075, 0.05]), LOOKAT: 'vec3(0.)', VEINS: '1.', GRIME: '1.', AGE: '0.', MARK: '' };
+const DEFAULTS = { SKIN: colour([0.52, 0.36, 0.28]), HAIR: colour([0.09, 0.06, 0.045]), CLOTH: colour([0.085, 0.075, 0.07]), PAINT: colour([0.55, 0.22, 0.06]), IRIS: colour([0.10, 0.075, 0.05]), LOOKAT: 'vec3(0.)', GLAZE: 'vec3(1.)', FLESH: 'vec3(1.)', WALL: colour([0.13, 0.14, 0.11]), VEINS: '1.', GRIME: '1.', AGE: '0.', MARK: '', WALLMARK: '', SEED: '0.' };
 
 const shader = ({ glsl, defs = {}, key = [-0.6, 0.62, 0.62], keyColour, rim, back, lamps = [] }) => `#version 300 es
 precision highp float;
@@ -111,7 +118,7 @@ void main(){
     float ao=0., fall=1.; for(int i=uZero;i<6;i++){ float h=.015+.07*float(i); ao+=(h-map(p+n*h))*fall; fall*=.72; } ao=clamp(1.-1.5*ao,0.,1.);
     float sun=1., s=.03; for(int i=uZero;i<46;i++){ float d=map(p+n*.012+key*s); sun=min(sun,9.*d/s); s+=clamp(d,.02,.16); if(sun<.005||s>4.) break; } sun=clamp(sun,0.,1.); sun*=sun*(3.-2.*sun);
     vec3 c,glow,g=n; float gloss,metal; surface(m,q,g,ao,c,gloss,metal,glow);
-    float flesh=(m<1.5||(m>13.5&&m<14.5)||(m>22.5&&m<23.5))?1.:0.;
+    float flesh=(m<1.5||(m>13.5&&m<14.5)||(m>22.5&&m<23.5)||(m>29.5&&m<31.5))?1.:0.;
     vec3 v=-rd, light=vec3(0), shine=vec3(0); float power=exp2(2.+gloss*7.), strength=mix(.05,1.,gloss*gloss);
     { float d=dot(g,key), wrap=flesh*.28; vec3 k=${colour(keyColour)}*sun; light+=k*max((d+wrap)/(1.+wrap),0.); light+=k*vec3(.35,.05,.02)*flesh*(1.-smoothstep(.0,.45,abs(d))); vec3 h=normalize(key+v); shine+=k*pow(max(dot(g,h),0.),power)*(power+8.)/60.*step(0.,d); }
     ${lamps.map(({ at, colour: k }) => `{ vec3 l=${colour(at)}-p; float d2=dot(l,l); l/=sqrt(d2); vec3 k=${colour(k)}/(.25+d2); light+=k*max(dot(g,l)*.85+.15,0.)*mix(.5,1.,ao); shine+=k*pow(max(dot(g,normalize(l+v)),0.),power)*(power+8.)/70.; }`).join('\n    ')}

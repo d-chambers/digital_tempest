@@ -3,7 +3,7 @@ import { chance, createRng } from '../core/rng.js';
 import { buyPrice, buyable, changeCost, factionOf, gearProblem, pointsOf, rankOf, repairPrice, sellPrice, stripValue, standard } from './gear.js';
 import { seamPoints } from '../sim/battle.js';
 import { battleSetup, nextStory, refreshOffers } from './missions.js';
-import { SKILLS, age, bury, createPilot, learn, namedPilot, train, trainPrice, traitOf, wageOf } from './pilots.js';
+import { SKILLS, age, bury, createPilot, freeLook, learn, namedPilot, train, trainPrice, traitOf, wageOf } from './pilots.js';
 
 const sum = (list) => list.reduce((total, value) => total + value, 0);
 const no = (reason) => ({ ok: false, reason });
@@ -275,7 +275,7 @@ export function settle(ctx, state, battle) {
 function comeHome(ctx, state, { unit, machine, pilot }, won) {
   const { growth, contracts, pilots } = ctx.rules;
   const { kills } = unit;
-  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, pilotId: pilot.id, named: pilot.named, job: pilot.job, saying: pilot.saying, left: unit.left, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
+  const line = { machine: machine.id, number: machine.number, chassis: machine.chassis, pilot: pilot.name, look: pilot.look, named: pilot.named, job: pilot.job, saying: pilot.saying, left: unit.left, before: machine.structure, after: 0, kills, wreck: false, fate: 'home' };
   if (unit.alive || unit.left) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
@@ -365,5 +365,8 @@ export function load(ctx, text) {
   } catch {
     return null;
   }
-  return state?.version === ctx.rules.saveVersion && ctx.rules.factions[state.faction] ? state : null;
+  if (state?.version !== ctx.rules.saveVersion || !ctx.rules.factions[state.faction]) return null;
+  // Saves from before every pilot had a portrait.
+  for (const pilot of [...state.pilots, ...state.recruits]) if (!pilot.named) pilot.look ??= freeLook(ctx, state);
+  return state;
 }

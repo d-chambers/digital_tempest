@@ -1,5 +1,5 @@
 // Caldian proxies: grown in ore, short-lived, numbered. Each stands before a ring of their own debts.
-const amber = { keyColour: [2.0, 1.55, 1.1], rim: [1.0, 0.42, 0.13], back: [0.16, 0.085, 0.045] };
+export const amber = { keyColour: [2.0, 1.55, 1.1], rim: [1.0, 0.42, 0.13], back: [0.16, 0.085, 0.045] };
 
 export const caldian = {
   // Leather cap, goggles pushed up, and the letter gone soft at the corners.

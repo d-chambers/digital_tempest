@@ -80,6 +80,8 @@ export const campaign = {
   pilots: {
     hirePrice: 120, trainPrice: 60, trainShare: 0.3,
     offers: 4, traitChance: 0.6,
+    // Portraits there are for the ordinary pilots of each side.
+    looks: 12,
     // Skill points shared out after a battle, per side survived, per kill and for winning.
     learn: { survive: 1.5, kill: 2, win: 1 },
     // Being nearly destroyed shakes a pilot; time off settles it back toward its own level.

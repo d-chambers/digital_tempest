@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { portraits } from '../../src/art/portraits/index.js';
+import { ordinary, portraits } from '../../src/art/portraits/index.js';
 import { autoplay, chooseOffer, manage, playCampaign } from '../../src/campaign/bot.js';
 import { buyPrice, repairPrice, sellPrice, unlockRank } from '../../src/campaign/gear.js';
 import { foePoints, guardPoints, wavesOf } from '../../src/campaign/missions.js';
@@ -393,10 +393,22 @@ test('a machine that could be stripped to pay a pilot is not the end', () => {
   assert.equal(isStranded(ctx, state), true);
 });
 
-test('every pilot with a name has a portrait', () => {
+test('every pilot with a name has a portrait, and there are enough for the others', () => {
   const ids = campaign.named.map(({ id }) => id).sort();
+  const others = Object.keys(story.factions).flatMap((faction) => Array.from({ length: campaign.pilots.looks }, (_, i) => `${faction}-${i}`));
   assert.deepEqual(Object.keys(portraits).sort(), ids);
-  assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), ids.map((id) => `${id}.webp`).sort());
+  assert.deepEqual(Object.keys(ordinary).sort(), [...others].sort());
+  assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), [...ids, ...others].map((id) => `${id}.webp`).sort());
+});
+
+test('nobody in a company looks like somebody else, also in a save from before portraits', () => {
+  for (const faction of Object.keys(story.factions)) {
+    const state = newCampaign(ctx, { faction, seed: 5 }), looks = ({ pilots, recruits }) => [...pilots, ...recruits].map((pilot) => pilot.look);
+    assert.equal(new Set(looks(state)).size, state.pilots.length + state.recruits.length);
+    const old = JSON.parse(save(state));
+    for (const pilot of [...old.pilots, ...old.recruits]) delete pilot.look;
+    assert.equal(new Set(looks(load(ctx, JSON.stringify(old)))).size, looks(state).length);
+  }
 });
 
 test('every machine that can be bought says what it is for', () => {

@@ -3,8 +3,6 @@ import { emblem, trace } from './marks.js';
 import { story } from '../../data/story.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
-/** How many portraits there are for the ordinary pilots of each side. */
-export const LOOKS = 12;
 
 /** h('p', { class: 'dim' }, 'text', node, ...) makes an element. */
 export function h(tag, props = {}, ...children) {
@@ -47,9 +45,9 @@ const picture = (file, size, large, what, instead) => {
   return image;
 };
 /** A pilot's portrait, or their trace if it cannot be loaded. */
-export function portrait({ id, named, name }, faction, large = true) {
+export function portrait({ look, named, name }, faction, large = true) {
   const who = named ? story.named[named].name : name;
-  return picture(`portraits/${named ?? `${faction}-${Number(id.slice(1)) % LOOKS}`}.webp`, { class: 'portrait', width: 640, height: 800 }, large, `Portrait of ${who}`, () => trace(who, faction));
+  return picture(`portraits/${named ?? `${faction}-${look}`}.webp`, { class: 'portrait', width: 640, height: 800 }, large, `Portrait of ${who}`, () => trace(who, faction));
 }
 /** A picture of a kind of machine, or its side's emblem if it cannot be loaded. */
 export const shot = ({ id, name, faction }, large = true) => picture(`machines/${id}.webp`, { class: 'shot', width: 1080, height: 608 }, large, `Picture of the ${name}`, () => emblem(faction));
