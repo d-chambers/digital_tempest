@@ -75,6 +75,7 @@ figcaption { position: absolute; inset: 0 0 auto; display: grid; gap: 1px; paddi
 .skills { display: grid; gap: 1px; background: #2a2b2e; border: 1px solid #2a2b2e; } .skills > div { display: grid; grid-template-columns: 82px 34px 1fr 148px; gap: 12px; align-items: center; padding: 9px 12px; background: #131416; } .skills.short > div { grid-template-columns: 82px 34px 1fr; } .skills .read { font-size: 18px; } .skills .bar { margin-bottom: 4px; }
 .bar { position: relative; } .bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
 .portrait { display: block; width: 100%; height: auto; border: 1px solid #000; box-shadow: 0 3px 12px #000a; }
+.moving { position: relative; display: block; } .film { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .last { display: grid; grid-template-columns: 110px 1fr; gap: 16px; align-items: center; } .last .portrait { filter: grayscale(.8) brightness(.8); }
 table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #2a2b2e; font-weight: 400; } th { color: var(--dim); } td.num { text-align: right; }
 .scroll { max-width: 860px; margin: 0 auto; width: 100%; }

@@ -1,5 +1,5 @@
 // The menu of pilots: who they are, what they can do, which machine each one is in, and who can be hired.
-import { bar, capital, count, h, number, portrait, sure, tile, views } from './parts.js';
+import { bar, capital, count, h, livePortrait, number, portrait, sure, tile, views } from './parts.js';
 import { SKILLS, trainPrice, trained, wageOf } from '../../campaign/pilots.js';
 import { story } from '../../data/story.js';
 
@@ -36,7 +36,7 @@ export function createPilots(ui, mechs) {
     const mine = view === 'own', words = ui.words(), poor = pilot.price > ui.state.credits, full = ui.state.pilots.length >= rules.roster.pilots, named = pilot.named && story.named[pilot.named], trait = named ? named.trait : story.traits[pilot.trait];
     const later = named?.later.filter((line) => line.chapter <= ui.state.chapter).at(-1);
     return h('article', { class: 'plate bay person' },
-      h('figure', {}, portrait(pilot, ui.state.faction), h('figcaption', {}, h('h2', {}, pilot.name), h('span', { class: 'small' }, named ? named.title : pilot.job))),
+      h('figure', {}, livePortrait(pilot, ui.state.faction), h('figcaption', {}, h('h2', {}, pilot.name), h('span', { class: 'small' }, named ? named.title : pilot.job))),
       h('div', { class: 'stack' },
         h('div', {}, named ? h('p', {}, named.history) : h('p', {}, pilot.saying, pilot.heirOf ? h('span', { class: 'dim' }, ` (Inherited from ${pilot.heirOf})`) : null),
           later ? h('p', { class: 'serif' }, ui.state.faction === 'hive' && pilot.named !== 'the_miners' ? later.line : `“${later.line}”`) : null,

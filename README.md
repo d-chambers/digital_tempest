@@ -12,7 +12,7 @@ To run it from this folder instead, `npm start` serves the game and prints its a
 
 It needs a desktop browser with WebGL 2, and has been tried mostly in Chromium and briefly in Firefox. Every push to `main` is tested and published.
 
-The machines are drawn from models ahead of time, and the pictures (111 MB) are in `assets/sprites/`. After changing a model, `node tools/bake.js` draws it again; it needs Chrome.
+The machines are drawn from models ahead of time, and the pictures (108 MB) are in `assets/sprites/`. After changing a model, `node tools/bake.js` draws it again; it needs Chrome.
 
 ## Working on it
 

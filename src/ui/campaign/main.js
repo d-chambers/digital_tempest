@@ -2,7 +2,7 @@
 import { autoplayGently } from './autoplay.js';
 import { emblem, nameplate } from './marks.js';
 import { createMechs } from './mechs.js';
-import { capital, count, h, number, paragraphs, portrait, sure } from './parts.js';
+import { capital, count, h, livePortrait, number, paragraphs, portrait, sure } from './parts.js';
 import { createPilots } from './pilots.js';
 import { createStorm } from '../../art/title/storm.js';
 import { chassisFor, pointsOf, rankOf, unlockRank } from '../../campaign/gear.js';
@@ -286,7 +286,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       report.months?.unpaid ? h('p', { class: 'bad' }, `You couldn’t pay for everything, so your ${words().pilots} lost nerve.`) : null,
       report.months?.retired.length ? h('p', {}, `${report.months.retired.join(', ')}. ${words().retired}`) : null,
       report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. ${news(report.promoted)}`) : null,
-      joined ? h('div', { class: 'card named' }, portrait({ named: report.joined }, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
+      joined ? h('div', { class: 'card named' }, livePortrait({ named: report.joined }, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
       h('button', { class: 'main', onclick: () => { delete state.report; store(); if (report.months?.reprieve && state.status === 'active') relief(); else base(); } }, state.status === 'active' ? 'Return' : 'Go on'));
   }
 

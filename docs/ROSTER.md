@@ -21,14 +21,14 @@ Every machine needs a job that no other in its faction does as well, and a reaso
 
 | Id | Role | Silhouette | Signature |
 |---|---|---|---|
-| `tick` | Scout | A tick: a round bag of skin on high thin legs, the front pair raised to feel the air | **Pallor:** very hard to see and hit |
+| `tick` | Scout | A gorged tick: a round bag of skin that drags between short legs, the front pair raised to feel the air | **Pallor:** very hard to see and hit |
 | `rasp` | Light swarmer | A long low centipede, reared up at the front, with two curved jaws | **Hunger:** biting heals it |
 | `hiss` | Ranged spitter | An assassin bug on stilts: a long upright neck with a bag of acid in it, quills behind and a beak in front | **Long throat:** extra reach |
-| `retch` | Medium | A broad beetle with split wing cases and a round bag of bile under its jaws | **Second stomach:** acid splashes a neighbour |
+| `retch` | Medium | A slug with no legs: a long low wedge on a frilled foot, eyes on stalks of different lengths and a bag of bile under its mouth | **Second stomach:** acid splashes a neighbour |
 | `hum` | Support | A blowfly too fat to fly: torn wings held up, two great eyes, a swollen sac | **Lullaby:** neighbours mend more |
-| `gnash` | Close assault | A low bristling pit hunter behind two enormous jaws that shut sideways | **Old scars:** its hide hardens further |
+| `gnash` | Close assault | A low bristling pit hunter on thick bent legs, behind two enormous jaws that shut sideways | **Old scars:** its hide hardens further |
 | `knell` | Brood mother | A spider on very high legs, carrying a tall pale sac covered in eggs | **Deep womb:** births cost less |
-| `dirge` | Late super-heavy | Three heads on one humped, ringed body, with dead machines grown into its back | **Chorus:** its hide holds two hardenings |
+| `dirge` | Late super-heavy | A maggot the size of a hill, in deep folds, reared up to raise three heads; gills and dead machines along its back, no legs to speak of | **Chorus:** its hide holds two hardenings |
 
 ## Imperion: named for clouds
 

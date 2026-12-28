@@ -17,7 +17,7 @@ const FAR = 700;
 // The cast. `turn` is in 48ths and 0 faces the viewer; `act` picks another pose for a part, and `change` alters it.
 const CAST = [
   { id: 'foreman', at: [-APART, 0, 0], turn: 4, state: { aim: 2, travelled: 2.2 } },
-  { id: 'dirge', at: [0, -0.3, 6], turn: 0, act: { beast: 'spit' }, change: { gape: 0.62 } },
+  { id: 'dirge', at: [-0.5, -1.2, 3.5], turn: 5, act: { beast: 'spit' }, change: { gape: 0.62 } },
   { id: 'arcus', at: [APART, 0.8, 0], turn: 45 },
   { id: 'drover', at: [-30, 0, -15], turn: 6, state: { aim: 5 } },
   { id: 'lampman', at: [-12, 0, -32], turn: 4, state: { aim: 2, travelled: 1 } },
@@ -228,7 +228,7 @@ void main(){ vec2 u=vUv*.5+.5;
 const STUDIO = { caldian: { key: [1.12, 0.94, 0.74], air: [0.20, 0.105, 0.045] }, hive: { key: [1.9, 1.68, 1.3], air: [0.17, 0.075, 0.035] }, imperion: { key: [0.92, 1.04, 1.12], air: [0.045, 0.125, 0.155] } };
 
 // How far round each beast is turned, to show what is worst about it.
-const TURNS = { hiss: 8, rasp: 5, tick: 4, hum: 5, knell: 4 };
+const TURNS = { hiss: 8, rasp: 5, tick: 4, hum: 5, knell: 4, retch: 7, dirge: 7 };
 
 /** A picture of each machine by itself, as large in the frame as it will go. */
 export async function paintMachines({ ids, width, height, samples, store }) {

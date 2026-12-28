@@ -1,4 +1,4 @@
-// The kit for the Hiveswarm: enormous sick insects. Shells over pale wet skin, legs jointed high above the
+// The kit for the Hiveswarm: enormous sick insects and slugs. Shells over pale wet skin, legs jointed high above the
 // body, jaws, clusters of eyes, eggs, slime, ore grown into the back, and bits of the machines it has eaten.
 // Lying dormant, any of them is the same picture as an ore outcrop.
 import { TURNS } from '../sprites.js';
@@ -37,20 +37,26 @@ function outcrop(r, h) {
 /**
  * @param shape GLSL run when awake: calls `U(distance, material, q)` or the helpers in BODY for everything but legs and ore
  * @param slabs ore in its back: [{ at, n, size, thick, off }]
- * @param legs [{ hip, foot, knee, phase, r, spike, raised }]: `raised` feels the air and takes no steps
+ * @param legs [{ hip, foot, knee, phase, r, spike, raised }]: `raised` feels the air and takes no steps. A slug has none
  * @param tint the shell's colours: deep, middle and the sallow patches
  * @param cycles whole walk cycles to a hex @param sway (z, phase) => how far the body is to one side there
+ * @param crawl { wave, lift, fade } for a body that lies on the ground: a wave this long and high runs from tail to head, and fades with height
  * @param sleep { r, h }: the size of the heap it looks like when dormant
  */
-export function beast({ id, speed = 5, turnRate = 34, shape, slabs = [], legs, cycles = 4, sway = () => 0, helpers = '', sleep = { r: 3.4, h: 2.6 }, tint = ['.022,.011,.010', '.105,.036,.016', '.27,.135,.048'], bound, centre, half, mounts, body, walk = 10, step = 0.62 }) {
+export function beast({ id, speed = 5, turnRate = 34, shape, slabs = [], legs = [], cycles = 4, sway = () => 0, crawl = { wave: 1, lift: 0, fade: 9 }, helpers = '', sleep = { r: 3.4, h: 2.6 }, tint = ['.022,.011,.010', '.105,.036,.016', '.27,.135,.048'], bound, centre, half, mounts, body, walk = 10, step = 0.62 }) {
   const cycle = 11 / cycles, stride = cycle * STANCE / 2, heap = outcrop(sleep.r, sleep.h), S = Math.max(slabs.length, heap.length), L = legs.length;
+  // Where the wave has moved a point to. The ground holds the body still, then the wave lifts it and lets it reach forward.
+  function creep([x, y, z], phase, moving) {
+    const k = moving * Math.exp(-Math.max(y, 0) * crawl.fade), ph = (((phase - z / crawl.wave) % 1) + 1) % 1, u = Math.max(0, (ph - STANCE) / (1 - STANCE));
+    return [x, y + k * crawl.lift * Math.sin(u * Math.PI), z + k * stride * (u > 0 ? 2 * u * u * (3 - 2 * u) - 1 : 1 - (2 * ph) / STANCE)];
+  }
   function pose(phase, moving, gape, asleep, swell = 0) {
     const at = [], out = [], along = [], hips = [], knees = [], feet = [], ore = asleep ? heap : slabs;
     for (let i = 0; i < S; i++) {
       const s = ore[i] ?? { at: [0, -40, 0], n: [0, 1, 0], size: 0.1, thick: 0.1, off: 0 };
       const lift = s.off + moving * 0.05 * Math.sin(2 * Math.PI * phase + s.at[2] * 1.05) + swell * 0.04, n = s.n;
       const ref = Math.abs(n[1]) < 0.55 ? [0, 1, 0] : [0, 0, 1], d = n[0] * ref[0] + n[1] * ref[1] + n[2] * ref[2];
-      at.push(...s.at.map((v, k) => v + n[k] * lift), s.size);
+      at.push(...(crawl.lift && !asleep ? creep(s.at, phase, moving) : s.at).map((v, k) => v + n[k] * lift), s.size);
       out.push(...n, s.thick);
       along.push(...unit(ref.map((v, k) => v - n[k] * d)), (i * 0.618) % 1);
     }
@@ -71,6 +77,10 @@ export function beast({ id, speed = 5, turnRate = 34, shape, slabs = [], legs, c
   for (let i = 0; i < walk; i++) poses[`walk${i}`] = pose(i / walk, 1, 0.3, 0);
 
   const glsl = `
+/* The same wave: how far it has moved a point that lies still at p, where a point it has moved came from, and a stiff thing that rides on it. */
+vec3 creep(vec3 p){ float k=uMoving*exp(-max(p.y,0.)*${g(crawl.fade)}), ph=fract(uPhase-p.z/${g(crawl.wave)}), u=max(0.,(ph-${g(STANCE)})/${g(1 - STANCE)}); return k*vec3(0.,${g(crawl.lift)}*sin(u*3.1416),${g(stride)}*(u>0.?2.*u*u*(3.-2.*u)-1.:1.-2.*ph/${g(STANCE)})); }
+vec3 still(vec3 q){ vec3 p=q-creep(q); p=q-creep(p); return q-creep(p); }
+vec3 ride(vec3 q,vec3 at){ return q-creep(at); }
 ${helpers}
 void shape(vec3 q){
 ${shape}
@@ -84,9 +94,8 @@ void part(vec3 p){
     for(int i=0;i<9;i++){ float an=float(i)*.72+.3; vec3 r=p-vec3(cos(an)*(${g(sleep.r)}+.5*h11(float(i))),.05,sin(an)*(${g(sleep.r)}+.4*h11(float(i)+4.))); float z=(.22+.38*h11(float(i)+9.))*${g(Math.min(1, sleep.r / 3.5))}; r.xz=mat2(cos(an*3.),-sin(an*3.),sin(an*3.),cos(an*3.))*r.xz; U(cb(r,vec3(z,z*.7,z*.85),z*.45)-.03*n3(p*4.),1.,p); }
   } else {
     shape(p);
-    for(int i=0;i<${L};i++) leg(p,uHips[i],uKnees[i],uFeet[i],float(i));
-    /* nothing on it is smooth */
-    if(gD<.25){ if(gM==8.||gM==12.) gD+=.24*crease(p)+.020*n3(p*11.)-.035*boil(p*1.7); else if(gM==16.) gD+=.30*crease(p*1.4); else if(gM==2.||gM==11.) gD+=.5*crease(p*.8)-.10*boil(p); else if(gM==14.||gM==15.) gD+=.014*smoothstep(.16,0.,abs(n3(p*3.3)-.5))-.09*boil(p)-.03*n3(p*4.); else if(gM==6.) gD-=.07*n3(p*2.6); }
+${L ? `    for(int i=0;i<${L};i++) leg(p,uHips[i],uKnees[i],uFeet[i],float(i));\n` : ''}    /* nothing on it is smooth */
+    if(gD<.25){ if(gM==8.||gM==12.) gD+=.24*crease(p)+.020*n3(p*11.)-.035*boil(p*1.7); else if(gM==16.) gD+=.30*crease(p*1.4); else if(gM==2.||gM==11.) gD+=.5*crease(p*.8)-.10*boil(p); else if(gM==14.||gM==15.) gD+=.014*smoothstep(.16,0.,abs(n3(p*3.3)-.5))-.09*boil(p)-.03*n3(p*4.); else if(gM==6.) gD-=.07*n3(p*2.6); else if(gM>17.5&&gM<19.5) gD+=.40*crease(p*vec3(.9,.9,.45))-.035*n3(p*5.5)-.05*n3(p*2.1); }
   }
   float rough=gD<3.?.05*n3(p*2.4)+.022*n3(p*6.5):0.;
   for(int i=0;i<${S};i++){ vec3 d=p-uAt[i].xyz; float r=uAt[i].w; if(length(d)-r*1.6>gD) continue; /* cannot be the nearest */
@@ -97,10 +106,10 @@ void part(vec3 p){
 
   return {
     id, faction: 'hive', speed, turnRate, aims: false, careful: 0.62, poses, mounts, body,
-    uniformGlsl: `uniform float uPhase,uMoving,uGape,uSleep,uSwell; uniform vec4 uAt[${S}],uOut[${S}],uAlong[${S}],uHips[${L}],uKnees[${L}],uFeet[${L}];${BODY}`,
+    uniformGlsl: `uniform float uPhase,uMoving,uGape,uSleep,uSwell; uniform vec4 uAt[${S}],uOut[${S}],uAlong[${S}]${L ? `,uHips[${L}],uKnees[${L}],uFeet[${L}]` : ''};${BODY}`,
     uniforms(gl, prog, p) {
       for (const [name, v] of [['uPhase', p.phase], ['uMoving', p.moving], ['uGape', p.gape], ['uSleep', p.asleep], ['uSwell', p.swell]]) gl.uniform1f(prog.u(name), v);
-      for (const [name, v] of [['uAt', p.at], ['uOut', p.out], ['uAlong', p.along], ['uHips', p.hips], ['uKnees', p.knees], ['uFeet', p.feet]]) gl.uniform4fv(prog.u(name), v);
+      for (const [name, v] of [['uAt', p.at], ['uOut', p.out], ['uAlong', p.along], ...(L ? [['uHips', p.hips], ['uKnees', p.knees], ['uFeet', p.feet]] : [])]) gl.uniform4fv(prog.u(name), v);
     },
     *prepare() {
       for (let t = 0; t < TURNS; t += 2) yield ['beast', t, 'stand'];
@@ -151,6 +160,10 @@ void slime(vec3 p,float len,float r){ float y=clamp(-p.y/len,0.,1.); U(length(ve
 float pit(vec3 m,float r){ return (length(vec3(m.xy/r,m.z/(2.4*r)))-1.)*r*.8; }
 void maw(vec3 m,float r,float N){ float l=length(m.xy); if(length(m)>r*3.) return; U(max(abs(pit(m,r)+.06)-.06,m.z+.04),4.,m); U(length(vec2(l-r*1.06,m.z+.08))-r*(.17+.04*sin(atan(m.y,m.x)*9.)),2.,m);
   for(int j=0;j<2;j++){ float a=atan(m.y,m.x)+float(j)*3.1416/N, k=round(a*N/6.2832)*6.2832/N; vec2 e=l*vec2(cos(a-k),sin(a-k)); float z=-.05-.42*r*float(j), len=r*(.62-.22*uGape)*(.8+.4*fract(k*3.7)); U(cone(vec3(e,m.z-z),vec3(r*1.04,0,0),vec3(r*1.04-len,0,.16*r-.3*r*float(j)),r*.13,.015)*.85,3.,m); } }
+/* A hole it breathes through, looking along +z, with wet lobes round it. Cut \`pit\` out of the body first. */
+void vent(vec3 m,float r){ float l=length(m.xy), a=atan(m.y,m.x); if(length(m)>r+1.2) return; U(max(abs(pit(m,r)+.05)-.05,m.z+.03),2.,m*3.); U(length(vec2(l-r-.12,m.z-.04))-.13-.055*cos(a*9.),11.,m); }
+/* A film of slime on the ground, ragged at its edge; \`out_\` is the distance outside its outline. It draws in under a body on the move, or it would slide along. */
+void smear(vec3 p,float out_){ U(max(abs(p.y)-.03-.03*n2(p.xz*3.),out_+.9*(fbm2(p.xz*1.6)-.42)+uMoving)*.7,20.,p); }
 /* A length of something eaten: pipe, strut or barrel, half swallowed. */
 void swallowed(vec3 p,vec3 a,vec3 b,float r){ float d=caps(p,a,b,r); U(max(d,r*.62-length(cross(p-a,normalize(b-a)))),5.,p-a); }
 /* Hip, a swollen thigh up to the knee, a thin spined shin, and a foot that ends in two hooks. */
@@ -165,7 +178,8 @@ void leg(vec3 p,vec4 H,vec4 K,vec4 F,float id){ vec3 h=H.xyz, k=K.xyz, f=F.xyz, 
 
 // Materials: 1 ore, 2 raw flesh, 3 tooth, 4 throat, 5 swallowed machine, 6 egg or blister, 7 eye, 8 shell, 9 slime,
 // 10 wing, 11 pale skin, 12 shell in the owner's colour, 13 horn, 14 swollen skin over grubs, 15 the same over bile,
-// 16 shell of thin limbs, 17 an eye made of many.
+// 16 shell of thin limbs, 17 an eye made of many, 18 a slug's hide, 19 the same with blotches in the owner's colour,
+// 20 a smear of slime on the ground, 21 gills.
 // `uF` is the line of sight: what lies under thin skin is found by following it in.
 const surface = ([deep, middle, patch]) => `
 /* What is in an egg: a curled grub with its legs drawn in, always side on to the viewer. */
@@ -188,6 +202,11 @@ void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inou
   else if(m==8.||m==12.||m==16.){ float grime=fbm3(q*1.7+4.), pit_=smoothstep(.66,.80,n3(q*vec3(6.,9.,6.))); c=mix(vec3(${deep}),vec3(${middle}),smoothstep(.36,.70,blotch)); c=mix(c,vec3(${patch}),smoothstep(.50,.68,fbm3(q*.9+11.))*.65);
     if(m==12.){ float on=smoothstep(.30,.42,grime)*(1.-.8*pit_); c=mix(c,vec3(.72)*(.62+.6*fine),on); gTeam=on; }
     float edge=smoothstep(.30,.80,convex*.75+broad*.25+(fine-.5)*.3); c=mix(c,m==12.?c:vec3(${patch})*1.5+.03,edge*.55); c=mix(c,vec3(.012,.006,.006),pit_*.8); c=mix(c,vec3(.045,.010,.009),smoothstep(.70,.25,ao)*.6); gloss=mix(.42,.92,smoothstep(.45,.62,grime)); }
+  else if(m==18.||m==19.){ float net=smoothstep(.16,.02,abs(n3(q*vec3(2.6,2.6,1.3))-.5)), wet=fbm3(q*1.3+8.); c=mix(vec3(${deep}),vec3(${middle}),smoothstep(.34,.68,blotch)); c=mix(c,vec3(${patch}),smoothstep(.52,.68,fbm3(q*.8+11.))*.6); c=mix(c,vec3(${deep})*.5,net*.75);
+    if(m==19.){ float n=n3(q*vec3(1.0,1.0,.8)+2.7)+.12*(fine-.5), on=smoothstep(.50,.55,n); c=mix(c,vec3(.010,.007,.007),smoothstep(.40,.48,n)*.8); c=mix(c,vec3(.70)*(.6+.6*fine)*(1.-.5*net),on); gTeam=on; }
+    c=mix(c,vec3(${patch})*1.5,smoothstep(.70,.84,n3(p*5.5))*(1.-gTeam)*.6); c=mix(c,vec3(.10,.020,.020),smoothstep(.55,.15,ao)*.5); gloss=mix(.50,.92,smoothstep(.42,.60,wet)); }
+  else if(m==20.){ c=mix(vec3(.030,.022,.014),vec3(.075,.062,.030),fbm3(q*1.3)); c=mix(c,vec3(.20,.18,.10),smoothstep(.70,.78,n3(q*4.3))*.5); gloss=.62; }
+  else if(m==21.){ c=mix(vec3(.15,.012,.020),vec3(.62,.24,.19),smoothstep(.1,1.,q.x)); c*=.7+.6*fine; c=mix(c,vec3(.70,.50,.36),rim*.4); glow=.10*q.x; gloss=1.; }
   else if(m==9.){ c=mix(vec3(.34,.31,.17),vec3(.62,.60,.44),rim); gloss=1.; glow=.06; }
   else if(m==10.){ /* a web of cells, long ones near the root */ vec2 w=q.xy, i=floor(w), f=fract(w); float d1=9., d2=9.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 o=vec2(x,y); vec2 e=o+h22(i+o+q.z)*.8-f; float d=length(e); if(d<d1){ d2=d1; d1=d; } else d2=min(d2,d); }
     float vein=smoothstep(.13,.04,d2-d1), dirt=smoothstep(.45,.75,fbm3(p*1.3)); c=mix(vec3(.24,.185,.105),vec3(.13,.080,.055),blotch); c=mix(c,vec3(.11,.022,.016),dirt*.75); c=mix(c,vec3(.022,.010,.009),vein); glow=.10*(1.-vein)*(1.-dirt); gloss=.9; }
@@ -197,6 +216,6 @@ void surface(float m,vec3 p,vec3 q,vec3 n,float convex,float broad,float ao,inou
     float vein=smoothstep(.075,.0,abs(n3(q*1.9+2.*blotch)-.5)), small=smoothstep(.10,.0,abs(n3(q*4.7+9.)-.5)), sore=smoothstep(.58,.68,fbm3(q*1.35+21.)), scab=smoothstep(.66,.72,fbm3(q*1.35+21.));
     c=mix(vec3(.27,.165,.105),vec3(.40,.305,.20),blotch); c=mix(c,vec3(.33,.12,.09),smoothstep(.5,.75,fbm3(q*.7+5.))*.7); gloss=.80+.2*fine;
     if(m==14.||m==15.){ float dark=crowd(q); vec3 lit=m==14.?vec3(.56,.30,.13):vec3(.40,.41,.075); c=mix(mix(c,lit,.75),m==14.?vec3(.085,.020,.014):vec3(.075,.090,.012),dark*.9); c*=mix(1.,.55,smoothstep(.2,.9,rim)); glow=(m==14.?.20:.34)*(1.-dark)*(1.-.7*rim); gloss=.78+.15*fine; vein*=.8; sore*=.6; }
-    c=mix(c,vec3(.13,.028,.050),max(vein*.75,small*.35)); float head=boil(p); c=mix(c,vec3(.34,.05,.035),smoothstep(.02,.35,head)*.7); c=mix(c,vec3(.62,.54,.26),smoothstep(.55,.95,head)); glow*=1.-smoothstep(.02,.3,head); c=mix(c,vec3(.36,.045,.030),sore*.75); c=mix(c,vec3(.055,.010,.010),scab*.8); c=mix(c,vec3(.20,.030,.022),smoothstep(.80,.30,ao)*(m>13.5?.35:.75)); glow*=1.-.8*sore; }
+    c=mix(c,vec3(.13,.028,.050),max(vein*.75,small*.35)); float head=boil(p); c=mix(c,vec3(.34,.05,.035),smoothstep(.02,.35,head)*.7); c=mix(c,vec3(.62,.54,.26),smoothstep(.55,.95,head)); glow*=1.-smoothstep(.02,.3,head); c=mix(c,vec3(.36,.045,.030),sore*.75); c=mix(c,vec3(.055,.010,.010),scab*.8); c=mix(c,vec3(.20,.030,.022),smoothstep(.80,.25,ao)*(m>13.5?.35:.6)); glow*=1.-.8*sore; }
   if(n.y>.2&&(m==1.||m==8.)){ float dust=smoothstep(.45,.9,n.y)*smoothstep(.42,.62,fbm3(p*.9+3.))*(m==1.?mix(.18,.42,uSleep):.10); c=mix(c,vec3(.085,.056,.045),dust); }
 }`;

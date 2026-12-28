@@ -398,7 +398,7 @@ test('every pilot with a name has a portrait, and there are enough for the other
   const others = Object.keys(story.factions).flatMap((faction) => Array.from({ length: campaign.pilots.looks }, (_, i) => `${faction}-${i}`));
   assert.deepEqual(Object.keys(portraits).sort(), ids);
   assert.deepEqual(Object.keys(ordinary).sort(), [...others].sort());
-  assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), [...ids, ...others].map((id) => `${id}.webp`).sort());
+  assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), [...ids, ...others].flatMap((id) => [`${id}.webm`, `${id}.webp`]).sort());
 });
 
 test('nobody in a company looks like somebody else, also in a save from before portraits', () => {

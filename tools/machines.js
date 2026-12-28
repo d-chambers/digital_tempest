@@ -8,7 +8,7 @@ import { ROOT, inChrome } from './chrome.js';
 
 const OUT = path.join(ROOT, 'assets/machines'), asked = process.argv.slice(2);
 const ids = asked.length ? asked : Object.values(content.chassis).filter((type) => type.faction && !type.building).map((type) => type.id);
-for (const id of ids) if (!content.chassis[id]) throw new Error(`No machine called ${id}`);
+for (const id of ids) if (!content.chassis[id] || content.chassis[id].building) throw new Error(`No machine called ${id}`);
 await mkdir(OUT, { recursive: true });
 
 const script = `

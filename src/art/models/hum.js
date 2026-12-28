@@ -24,6 +24,6 @@ void wing(vec3 p,vec3 to,vec3 up,float len,float wide,float seed){ to=normalize(
   slabs: [{ at: [0.5, 5.05, -1.5], n: [0.2, 0.95, 0.05], size: 0.62, thick: 0.24, off: 0.03 }, { at: [0.95, 4.65, -2.6], n: [0.35, 0.8, -0.35], size: 0.6, thick: 0.24, off: 0.03 }],
   legs: pairs({ count: 4, hipX: 1.15, hipY: 2.35, hips: 2.6, span: 6.6, reach: 3.7, knee: 1.75, wave: 0.27, r: 0.17, z: 0.2, spike: 0.34 }),
   sleep: { r: 3.1, h: 2.9 },
-  bound: [[0, 3.9, -0.2], [5.2, 4.2, 4.9]], centre: 3.2, half: 6.0,
+  bound: [[0, 3.9, -0.2], [5.2, 4.2, 4.9]], centre: 3.2, half: 6.7,
   mounts: { guns: [{ at: [0, 1.6, 4.0] }], lamps: [{ at: [0.4, 4.4, 0.6], colour: [0.75, 0.30, 0.09], reach: 5, halo: 1.6 }] }, body: { centre: 3.2, radius: [3.9, 3.8, 4.0] },
 });

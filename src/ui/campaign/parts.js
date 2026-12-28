@@ -44,10 +44,22 @@ const picture = (file, size, large, what, instead) => {
   const image = h('img', { ...size, src: new URL(file, ASSETS), decoding: 'sync', alt: large ? what : '', onerror: () => image.replaceWith(instead()) });
   return image;
 };
+const portraitFile = ({ look, named }, faction) => `portraits/${named ?? `${faction}-${look}`}`;
+const whoIs = ({ named, name }) => (named ? story.named[named].name : name);
 /** A pilot's portrait, or their trace if it cannot be loaded. */
-export function portrait({ look, named, name }, faction, large = true) {
-  const who = named ? story.named[named].name : name;
-  return picture(`portraits/${named ?? `${faction}-${look}`}.webp`, { class: 'portrait', width: 640, height: 800 }, large, `Portrait of ${who}`, () => trace(who, faction));
+export const portrait = (pilot, faction, large = true) => picture(`${portraitFile(pilot, faction)}.webp`, { class: 'portrait', width: 640, height: 800 }, large, `Portrait of ${whoIs(pilot)}`, () => trace(whoIs(pilot), faction));
+
+let playing = { file: null, film: null };
+/** The same portrait, moving. It stays still for whoever asks for less motion, and where the film cannot be played. */
+export function livePortrait(pilot, faction) {
+  const file = portraitFile(pilot, faction), still = portrait(pilot, faction);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return still;
+  // The film goes on from where it was when a screen is drawn again.
+  if (playing.file !== file) playing = { file, film: h('video', { class: 'film', src: new URL(`${file}.webm`, ASSETS), muted: true, loop: true, playsinline: '', 'aria-hidden': 'true' }) };
+  const { film } = playing, over = h('span', { class: 'moving' }, still, film);
+  film.onerror = () => film.remove();
+  film.play().catch(() => {}); // refused, or taken off the page before it began: the still picture is under it
+  return over;
 }
 /** A picture of a kind of machine, or its side's emblem if it cannot be loaded. */
 export const shot = ({ id, name, faction }, large = true) => picture(`machines/${id}.webp`, { class: 'shot', width: 1080, height: 608 }, large, `Picture of the ${name}`, () => emblem(faction));
