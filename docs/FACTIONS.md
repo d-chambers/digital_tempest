@@ -24,7 +24,7 @@ Ugly, rented and insured. Everything has a serial number, including the crew. Ma
 
 - **Battery.** Unused reactor power is stored for firing, never for movement.
 - **Redline.** Once, a frame may fire a spent weapon one more time for free, and that shot hits 35% harder. Next turn its reactor gives half as much, and it cannot redline again until that is repaid.
-- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit 10% harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
+- **Fire lane.** A frame may pay to cover one direction until its next turn. Reactions that way hit 35% harder and ignore the crouch and reaction penalties, and there may be two against each enemy instead of one of each kind. It makes no others.
 - **Call in the debt.** Once per battle a Foreman lets every frame within three hexes reload each weapon it has emptied, with all its shots. They cost no power and hit 35% harder. A frame that fires any of them pays with half its reactor next turn, once, however many it fires. A frame that had already redlined owes for both.
 - **Pilots: proxies.** Grown, short-lived, numbered. Each has a job title and one petty clause it cares about ("owed eleven minutes' leave"), and its replacement inherits the claim.
 
