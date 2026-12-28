@@ -84,7 +84,7 @@ const factions = {
       'Ore will wake wherever it has been delivered. Voluntary suspension of mining is no longer forecast. Your desk will have three instruments for the compulsory closure of the pits. Please acknowledge.',
     ],
     voice: { name: 'The Bulletin', title: 'Issued continuously' },
-    money: 'hours', machine: 'instrument', machines: 'instruments', pilot: 'echo', pilots: 'echoes', base: 'The Observatory', gear: 'Fittings', growth: null, hire: 'Issue', wait: 'Observe for a month',
+    money: 'energy', machine: 'instrument', machines: 'instruments', pilot: 'echo', pilots: 'echoes', base: 'The Observatory', gear: 'Fittings', growth: null, hire: 'Issue', wait: 'Observe for a month',
     ranks: ['Local Desk', 'District Desk', 'Watch Officer', 'Regional Desk', 'Senior Forecaster', 'Continental Desk', 'Chief of Outlook', 'The Outlook'],
     retired: 'Voice withdrawn. Further drift would make it hard for the family to recognise.',
     pilotsIntro: 'Copies of one mind. Each keeps the voice of someone we expected to reach in time.',
