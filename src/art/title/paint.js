@@ -41,7 +41,7 @@ precision highp float;
 #define PART ${Object.keys(model.parts).indexOf(part)}
 in vec2 vUv;
 uniform vec3 uO,uR,uU,uF; uniform vec4 uWin; uniform bool uFlat; uniform float uPix,uHalf,uYaw,uCentre,uFar; uniform vec3 uTeam; uniform int uZero;
-layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oM;
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oM; layout(location=3) out float oZ;
 ${NOISE}${SHAPES}
 float gD,gM; vec3 gQ; float gTeam=0.;
 void U(float d,float m,vec3 q){ if(d<gD){ gD=d; gM=m; gQ=q; } }
@@ -65,19 +65,19 @@ void main(){
     else { edge[1]=clamp((d+.28)/.28,0.,1.); job=5; break; }
   }
   float z=t*(uFlat?1.:dot(rd,uF)); gl_FragDepth=clamp(z/uFar,0.,1.);
-  if(uFlat){ oA=vec4(z); oN=oM=vec4(0); return; }
+  if(uFlat){ oA=vec4(z); oN=oM=vec4(0); oZ=0.; return; }
   if(job<5) discard;
   vec3 c=vec3(.5); float gloss=.35, glow=0.; surface(m,p,q,n,edge[0],edge[1],ao,c,gloss,glow);
   c*=mix(.5+.5*ao,1.,min(glow,1.)); c*=mix(vec3(1),uTeam,gTeam);
   float cy=cos(uYaw), sy=sin(uYaw); n=vec3(cy*n.x+sy*n.z,n.y,cy*n.z-sy*n.x);
-  oA=vec4(c,gloss); oN=vec4(n,ao); oM=vec4(gTeam>.02?0.:glow,z,${model === land ? "9." : "1."},1.); }`;
+  oA=vec4(c,gloss); oN=vec4(n,ao); oZ=z; oM=vec4(gTeam>.02?0.:glow,0.,${model === land ? "9." : "1."},1.); }`;
 
 const LIGHT_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uA,uN,uM,uS; uniform int uMode; uniform vec3 uO,uR,uU,uF,uTo,uSR,uSU,uSF,uSO; uniform vec4 uWin,uSWin; uniform float uTurn; uniform vec4 uLP[24]; uniform vec3 uLC[24]; uniform int uLights; uniform bool uLand[1]; uniform vec4 uFeet[13];
+uniform sampler2D uA,uN,uM,uZ,uS; uniform int uMode; uniform vec3 uO,uR,uU,uF,uTo,uSR,uSU,uSF,uSO; uniform vec4 uWin,uSWin; uniform float uTurn; uniform vec4 uLP[24]; uniform vec3 uLC[24]; uniform int uLights; uniform vec4 uFeet[13];
 ${NOISE}
 float spec(vec3 n,vec3 l,vec3 v,float g){ vec3 h=normalize(l+v); float a=mix(6.,110.,g*g); return pow(max(dot(n,h),0.),a)*(a+8.)*.03*g; }
-void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 A=texelFetch(uA,i,0), N=texelFetch(uN,i,0), M=texelFetch(uM,i,0); if(M.w<.5){ o=vec4(0); return; }
+void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 A=texelFetch(uA,i,0), N=texelFetch(uN,i,0), M=texelFetch(uM,i,0); M.y=texelFetch(uZ,i,0).x; if(M.w<.5){ o=vec4(0); return; }
   vec2 s=mix(uWin.xy,uWin.zw,vUv*.5+.5); vec3 p=uO+(uF+uR*s.x+uU*s.y)*M.y, n=normalize(N.xyz), v=normalize(uO-p), c=A.rgb; float g=A.a, ao=N.w, glow=M.x, fres=pow(1.-max(dot(n,v),0.),4.);
   bool ground=M.z>8.; /* land has its own number */
   if(ground) for(int k=0;k<13;k++){ vec2 d=(p.xz-uFeet[k].xy)/uFeet[k].z; ao*=1.-uFeet[k].w*exp(-dot(d,d)*1.6); }
@@ -109,10 +109,10 @@ export async function paintScene({ width, samples, store }) {
   const made = new Map(), use = (id, model, part) => { const key = `${id} ${part}`; if (!made.has(key)) made.set(key, program(gl, QUAD_VS, shader(model, part))); return made.get(key); };
   const pieces = [{ id: 'land', model: land, part: 'land', pose: null, yaw: 0, at: [0, 0, 0], team: [1, 1, 1] }], lamps = [];
   for (const { id, at, turn, state, act, change } of CAST) {
-    const model = models[id];
-    for (const p of model.assemble({ turn, aim: turn, travelled: null, ...state })) pieces.push({ id, model, part: p.part, pose: { ...model.poses[act?.[p.part] ?? p.pose], ...change }, yaw: turnAngle(p.turn), at: p.offset.map((v, i) => v + at[i]), team: PAINT[model.faction] });
+    const model = models[id], parts = model.assemble({ turn, aim: turn, travelled: null, ...state }), top = parts.at(-1);
+    for (const p of parts) pieces.push({ id, model, part: p.part, pose: { ...model.poses[act?.[p.part] ?? p.pose], ...change }, yaw: turnAngle(p.turn), at: p.offset.map((v, i) => v + at[i]), team: PAINT[model.faction] });
     for (const lamp of model.mounts.lamps ?? []) {
-      const top = model.assemble({ turn, aim: turn, travelled: null, ...state }).at(-1), [x, y, z] = lamp.at, yaw = -turnAngle(top.turn);
+      const [x, y, z] = lamp.at, yaw = -turnAngle(top.turn);
       lamps.push({ at: toLocal([x, y, z], yaw).map((v, i) => v + at[i] + top.offset[i]), colour: lamp.colour.map((c) => c * 1.5), reach: (lamp.reach ?? 6) * 1.2 });
     }
   }
@@ -154,7 +154,7 @@ export async function paintScene({ width, samples, store }) {
     shades[name] = { cam, win, t };
   }
 
-  const geo = target(gl, width, height, ['rgba16f', 'rgba16f', 'rgba32f'], { depth: true });
+  const geo = target(gl, width, height, ['rgba16f', 'rgba16f', 'rgba16f', 'r32f'], { depth: true });
   const sums = [...LAYERS, 'cover'].map(() => target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' }));
   sums.forEach((t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); });
   const light = program(gl, QUAD_VS, LIGHT_FS);
@@ -176,7 +176,7 @@ export async function paintScene({ width, samples, store }) {
       gl.uniform4fv(light.u('uSWin'), shade.win);
       gl.uniform1i(light.u('uLights'), list.length);
       gl.uniform4fv(light.u('uLP'), list.flatMap((l) => [...l.at, l.reach])); gl.uniform3fv(light.u('uLC'), list.flatMap((l) => l.colour));
-      bindTextures(gl, light, [['uA', geo.tex[0]], ['uN', geo.tex[1]], ['uM', geo.tex[2]], ['uS', shade.t.tex[0]]]);
+      bindTextures(gl, light, [['uA', geo.tex[0]], ['uN', geo.tex[1]], ['uM', geo.tex[2]], ['uZ', geo.tex[3]], ['uS', shade.t.tex[0]]]);
       drawQuad(gl); gl.finish();
     });
     gl.disable(gl.BLEND);

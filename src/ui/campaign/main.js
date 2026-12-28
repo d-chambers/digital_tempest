@@ -109,6 +109,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   };
 
   function show(...nodes) {
+    window.storm?.free(); // the picture behind the title, see title()
+    window.storm = null;
     root.dataset.faction = state?.faction ?? '';
     root.replaceChildren(...nodes);
   }
@@ -138,12 +140,13 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   function title() {
     state = null;
     const old = stored(), sky = h('canvas', { class: 'storm', 'aria-hidden': 'true' }), name = nameplate(), levels = Object.entries(rules.difficulties);
-    let storm = null;
+    // The lamp follows the pointer, then the keyboard, and otherwise stays with the saved campaign.
+    const light = () => storm?.focus((page.querySelector('.side:hover') ?? page.querySelector('.side:focus-within'))?.dataset.faction ?? old?.faction ?? null);
     const note = h('span', { class: 'dim small' }), choices = levels.map(([id, level]) => h('button', { title: level.text, onclick: () => { difficulty = id; mark(); } }, level.name));
     const mark = () => { note.textContent = rules.difficulties[difficulty].text; choices.forEach((button, i) => { const on = levels[i][0] === difficulty; button.className = on ? 'on' : ''; button.setAttribute('aria-pressed', on); }); };
     const sides = Object.entries(story.factions).map(([id, side]) => {
-      const mine = old?.faction === id, light = (on) => () => storm?.focus(on ? id : old?.faction ?? null);
-      return h('section', { class: `side${mine ? ' saved' : ''}`, 'data-faction': id, onpointerenter: light(true), onpointerleave: light(false), onfocusin: light(true), onfocusout: light(false) },
+      const mine = old?.faction === id;
+      return h('section', { class: `side${mine ? ' saved' : ''}`, 'data-faction': id, onpointerenter: light, onpointerleave: light, onfocusin: light, onfocusout: light },
         h('div', { class: 'sign' }, emblem(id), h('h2', {}, side.name)), h('p', { class: 'read' }, side.motto), h('p', { class: 'pitch' }, side.pitch),
         mine ? h('p', { class: 'small' }, `Saved campaign · month ${old.month}, ${side.ranks[old.rank]}${old.difficulty ? `, ${rules.difficulties[old.difficulty].name.toLowerCase()}` : ''}${old.status === 'active' ? '' : `, ${old.status}`}`) : null,
         h('div', { class: 'row' },
@@ -162,8 +165,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       return { name: box(name), middle: middle.x + middle.width / 2, feet: first.y - (across ? 6 : 26), apart: across ? middle.x - first.x : from.width / 3.1, room: first.y - head.y - head.height, dark: [first.y - 40, first.y + 150] };
     };
     try {
-      storm = createStorm(sky, { base: new URL('../../../assets/title/', import.meta.url), place });
-      storm.focus(old?.faction ?? null);
+      storm = createStorm(sky, { base: new URL('../../../assets/title/', import.meta.url), place, lost: () => page.classList.remove('live') });
+      light();
       storm.ready.then(() => page.classList.add('live'), (e) => console.warn(e));
     } catch (e) { console.warn(e); } // the page is complete without the picture
     window.storm = storm;
@@ -179,7 +182,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
 
   /** A page of speech with something to press below it. */
   function page(heading, voice, lines, ...below) {
-    show(h('main', { class: 'page title' }, h('article', { class: 'plate scroll stack' },
+    show(h('main', { class: 'page told' }, h('article', { class: 'plate scroll stack' },
       h('h2', {}, heading), voice && lines.length ? h('div', { class: 'small' }, h('b', { class: 'read' }, voice.name), h('span', { class: 'dim' }, `  ${voice.title}`)) : null,
       h('div', { class: 'speech serif' }, paragraphs(lines)), ...below)));
     window.scrollTo(0, 0);

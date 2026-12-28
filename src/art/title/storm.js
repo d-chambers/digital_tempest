@@ -10,6 +10,7 @@
 //          middle of the picture, the height of the ground under the giants, how far apart they would best
 //          stand, how much room there is above the one in the middle, and the two heights between which the
 //          picture darkens, to leave a quiet ground for text
+// lost()   the picture is gone and will not come back: the graphics card was taken away or failed
 // It stops and frees everything when the canvas leaves the page. Where the reader asks for less motion it
 // draws one still picture and no lightning.
 import { QUAD_VS, bindTextures, drawQuad, program, target } from '../gl.js';
@@ -102,7 +103,7 @@ function drawBolt(to, random) {
   to.filter = 'none';
 }
 
-export function createStorm(canvas, { base, place, still = matchMedia('(prefers-reduced-motion: reduce)').matches }) {
+export function createStorm(canvas, { base, place, lost = () => {}, still = matchMedia('(prefers-reduced-motion: reduce)').matches }) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This picture needs WebGL 2');
   const skyProg = program(gl, QUAD_VS, SKY_FS), last = program(gl, QUAD_VS, LAST_FS), pictures = {}, sheet = Object.assign(document.createElement('canvas'), { width: BOLT.w, height: BOLT.h }), pen = sheet.getContext('2d');
@@ -157,6 +158,7 @@ export function createStorm(canvas, { base, place, still = matchMedia('(prefers-
   }
 
   function free() {
+    if (gone) return;
     gone = true;
     watch.disconnect();
     gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -188,14 +190,17 @@ export function createStorm(canvas, { base, place, still = matchMedia('(prefers-
   }
   const watch = new ResizeObserver(() => { if (still && shown) stillFrame(); });
 
-  const ready = Promise.all([...LAYERS, 'cover', 'name'].map(load)).catch((e) => { free(); throw e; }).then(() => {
+  const ready = Promise.all([...LAYERS, 'cover', 'name'].map(load)).then(() => {
     if (gone) return;
+    if (!canvas.isConnected) { free(); return; }
     bolt(-9.5, 1);
-    if (still) { Object.assign(strike, { power: 0.16, age: 0.05 }); shown = 1; time = 40; aim(1); fit(); draw(); watch.observe(canvas); return; }
-    strike.power = 0; strike.age = 0; strike.next = 0.7;
+    if (still) { Object.assign(strike, { power: 0.16, age: 0.05 }); shown = 1; time = 40; aim(1); draw(); watch.observe(canvas); return; }
+    Object.assign(strike, { power: 0, next: 0.7 });
+    draw(); // so that a shader this computer cannot build is found out before anything counts on it
     then = performance.now();
     requestAnimationFrame(frame);
-  });
+  }).catch((e) => { free(); throw e; });
+  canvas.addEventListener('webglcontextlost', () => { if (!gone) { gone = true; watch.disconnect(); lost(); } });
   return {
     ready, free,
     focus(side) { chosen = side; if (still && shown) stillFrame(); },
