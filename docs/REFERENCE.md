@@ -30,6 +30,7 @@ Sources: the in-game help preserved by the [CyberStorm Museum](https://github.co
 - Ranges run from 1 to 30 hexes: most electron flux 2, plasma 9 to 12, lasers 10 to 20, most missiles 20 to 30 (W). Plasma and needlers weaken with distance (P, W).
 - Mortars and most missiles fire indirectly (W). Area weapons can reach an open side that faces away from the attacker if aimed at the ground beside it (W).
 - Accuracy depends on range, pilot skill, targeting computer and, for some missiles, the weapon itself (H, W).
+- Ground height runs from 0 to 9 (from the project owner's memory of the game).
 - Targets can be partly covered. Only very tall hills block fire completely, and large machines can screen small ones (H).
 - Crouching makes a unit harder to hit, especially on high ground, but greatly weakens its return fire (H). One guide says it also stops movement and weakens all its fire (P).
 - Standard sensors see 4 to 10 hexes and poorly past obstacles. Scout sensors, on two light chassis only, see 8 to 15 and well (H).
