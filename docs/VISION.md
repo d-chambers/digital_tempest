@@ -77,6 +77,8 @@ Three asymmetric factions, described in `docs/FACTIONS.md`:
 
 The tone is grimdark with a straight face: bleak, gothic and devotional, with black comedy in the paperwork. Horror is implied rather than shown. Underneath, the pilots are plainly people, and as you rise in rank the reports get harder to read any other way.
 
+The wording itself is plain. Characters speak in whole, natural sentences, and a new player understands every line on the first read. The horror comes from plain facts told calmly, never from riddles.
+
 All three sides play the same campaign missions, on the same maps with the same goals, and each has its own reasons, briefings and ending. None of them is right.
 
 ## First playable slice
