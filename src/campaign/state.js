@@ -222,14 +222,15 @@ export function settle(ctx, state, battle) {
   const report = { offer: { ...offer }, chapter: state.chapter, won, rounds: battle.round, machines: [], joined: null, promoted: null, ended: null };
   // Why a mission failed.
   if (!won) report.cause = !battle.units.some((unit) => unit.side === 0 && unit.alive) ? 'gone' : battle.score[1] >= seamPoints(ctx.content, battle) ? 'seam' : 'time';
+  if (report.cause === 'seam') report.hold = seamPoints(ctx.content, battle);
   const crew = battle.units.filter((unit) => unit.side === 0 && unit.tag).map((unit) => {
     const machine = state.machines.find((each) => each.id === unit.tag);
     return { unit, machine, pilot: state.pilots.find((each) => each.id === machine.pilot) };
   });
   const beaten = battle.units.filter((unit) => unit.side === 1 && !unit.alive && !unit.left && !unit.born);
   const worth = (units) => sum(units.map((unit) => ctx.content.chassis[unit.chassis].cost));
-  // A failed mission pays for the harm done, so that running away earns nothing.
-  report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare * worth(beaten) / worth(battle.units.filter((unit) => unit.side === 1 && !unit.born))));
+  // A failed mission pays for the harm done, so that running away earns nothing. Enemies that never got there count as unharmed.
+  report.pay = Math.round(offer.pay * (won ? 1 : contracts.lostShare * worth(beaten) / worth([...battle.units.filter((unit) => unit.side === 1 && !unit.born), ...(battle.mission.relief?.squad ?? [])])));
   // The swarm is not paid for a kill. It lives on what it eats: in battle, or at leisure from the field it has won.
   const { eats } = ctx.rules.factions[state.faction];
   const food = beaten.filter((unit) => !unit.building);

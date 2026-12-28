@@ -180,12 +180,18 @@ test('the wind of a storm makes every step out of it dearer, until it has struck
   assert.equal(stepCost(flat, battle, b, b, { q: 7, r: 4 }), usual);
 });
 
-test('a bot walks out of a storm that would hurt it more than the walk', () => {
-  const { battle, units: [, beast], order } = scene([['anvilhead', 1, 1, 0]], [['rasp', 9, 4, 3]]);
-  order({ type: 'forecast', unit: 'a1', weapon: 0, q: 9, r: 4 });
-  order({ type: 'endTurn' });
-  playTurn(flat, battle, HABITS.judge);
-  assert.ok(!beast.alive || distance(beast, { q: 9, r: 4 }) > 1);
+test('a bot that would rather stand still walks out of a storm', () => {
+  const walked = (storm) => {
+    const { battle, units: [, gun], order } = scene([['anvilhead', 1, 4, 0]], [['steeplejack', 8, 4, 3]]);
+    gun.shields.fill(0);
+    if (storm) assert.ok(order({ type: 'forecast', unit: 'a1', weapon: 0, q: 8, r: 4 }).ok);
+    order({ type: 'endTurn' });
+    playTurn(flat, battle, HABITS.judge);
+    assert.ok(gun.alive);
+    return distance(gun, { q: 8, r: 4 });
+  };
+  assert.equal(walked(false), 0);
+  assert.ok(walked(true) > 1);
 });
 
 test('whoever fires on borrowed power cannot react or cover a lane until its next turn', () => {

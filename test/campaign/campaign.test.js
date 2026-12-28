@@ -215,6 +215,22 @@ test('where killing is not the goal, part of the enemy comes later', () => {
   }
 });
 
+test('running away before the rest of the enemy arrives pays no better than after', () => {
+  const pay = (arrived) => {
+    const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
+    const offer = Object.assign(state.offers.find((each) => !each.story), { type: 'survive', strength: 0.9, risk: 1, size: 'small' });
+    const { setup } = embark(ctx, state, offer.id);
+    const { squad } = setup.mission.relief;
+    if (arrived) setup.squads[1].push(...squad);
+    // The first wave is dead, whoever came later is not.
+    const battle = decide(setup, 1, (unit, i) => (unit.side === 1 && i < setup.squads[0].length + setup.squads[1].length - (arrived ? squad.length : 0) ? 0 : 1));
+    if (arrived) battle.mission.relief = null;
+    return settle(ctx, state, battle).pay;
+  };
+  assert.ok(pay(false) > 0);
+  assert.equal(pay(false), pay(true));
+});
+
 test('money left lying loses half of what is above the limit, but never the pay just earned', () => {
   const state = newCampaign(ctx, { faction: 'caldian', seed: 3 });
   const limit = idleLimit(ctx, state);

@@ -254,7 +254,7 @@ function drain() {
       if (to.alive && event.structure > 0 && to.structure < to.stats.structure / 2 && to.structure + event.structure >= to.stats.structure / 2) speak(to, 'hurt');
     } else if (event.type === 'destroyed' && isKnown(event.unit)) {
       say(`${label(event.unit)} destroyed`, '#ffb347');
-      if (battle.mission.relief && !living(battle, 1 - ME).length) say(`No enemies are left on the field for now. Their reinforcements arrive in round ${battle.mission.relief.round}.`, '#ffb347');
+      if (battle.mission.relief && !visibleEnemies(content, battle, ME).length) say(`No enemies in sight. Their reinforcements arrive in round ${battle.mission.relief.round}.`, '#ffb347');
       const lost = unitById(battle, event.unit);
       if (lost.side !== ME) speak(unitById(battle, event.by), 'kill');
       else if (barksOf(lost)) speak(lost, 'death');
@@ -482,7 +482,7 @@ function refresh() {
         }
         unit.weapons.forEach((slot, index) => {
           const tired = unit.repaying && !unit.stats.redlineAgain;
-          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. In return, this frame can’t react until your next turn, and its reactor then produces half power.${unit.lane === null ? '' : '\nIt will also give up its fire lane.'}` }));
+          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. In return, this frame can’t react until your next turn, and its reactor then produces half power. You pay this price even if you don’t fire.${unit.lane === null ? '' : '\nIt will also give up its fire lane.'}` }));
         });
       }
       if (unit.faction === 'hive') {

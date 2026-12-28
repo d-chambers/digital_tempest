@@ -388,7 +388,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const { offer, won } = report;
     const lines = offer.story ? story.missions[offer.id][state.faction][won ? 'won' : 'lost'] : [];
     const fates = { home: 'Home', rescued: 'Pulled out alive', dead: 'Dead' };
-    const why = { gone: 'You had nobody left on the field.', seam: `The enemy held the seam long enough to score ${rules.goals.seam[offer.size]} points.`, time: 'Time ran out before the task was done.' };
+    const why = { gone: 'You had nobody left on the field.', seam: `The enemy held the seam long enough to score ${report.hold ?? content.rules.seamWin} points.`, time: 'Time ran out before the task was done.' };
     const dead = report.machines.filter((line) => line.fate === 'dead');
     const money = [['Pay', report.pay], ['For enemies destroyed', report.bounty], ['Wrecks eaten in battle', report.eaten], ['Scraps eaten afterwards', report.scraps], ['Scavenger bonus', report.bonus], [words().idle.label, -(report.idle ?? 0)], [words().bills, -(report.months?.costs ?? 0)], ['Fresh start', report.months?.granted]].filter(([, value]) => value);
     const total = money.reduce((all, [, value]) => all + value, 0);
