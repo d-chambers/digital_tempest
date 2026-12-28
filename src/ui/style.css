@@ -11,11 +11,15 @@ body:has(> .battle:not([hidden])) { margin: 0; background: #0b0908; }
 #stage { position: relative; overflow: hidden; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #labels { pointer-events: none; }
+#result { position: absolute; left: 0; right: 0; top: 30%; display: grid; justify-items: center; gap: 10px; padding: 26px 20px 30px; text-align: center; background: linear-gradient(90deg, #0000, #0b0908e8 25% 75%, #0000); }
+#result h1 { font-size: 46px; letter-spacing: .08em; }
+#result p { margin: 0; }
+#result button { font-size: 17px; padding: 9px 26px; border-color: #e59a45; color: #ffc36b; }
 #wait { position: absolute; inset: 45% 0 auto; text-align: center; font-size: 18px; }
 /* Riveted iron, lit from below by something orange. */
-aside { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; overflow: auto; border-left: 3px solid #3a2f26; box-shadow: inset 6px 0 12px #000a;
+aside { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; overflow: hidden; border-left: 3px solid #3a2f26; box-shadow: inset 6px 0 12px #000a;
   background: radial-gradient(circle at 7px 7px, #6b5a48 0 1.5px, #0000 2.5px) 0 0 / 100% 64px, radial-gradient(120% 40% at 50% 100%, #3b1d0c66, #0000), linear-gradient(#1b1714, #120f0d); }
-header { display: flex; justify-content: space-between; }
+header { display: grid; gap: 1px; }
 h1, h2, header strong { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: .03em; color: #ecdcb8; }
 h1 { margin: 0; font-size: 24px; }
 h2 { margin: 0 0 4px; font-size: 17px; }
@@ -23,6 +27,8 @@ header strong { font-size: 16px; }
 #score { color: #e59a45; }
 section { background: #0d0b0acc; padding: 10px 12px; border: 1px solid #41352a; border-top-color: #5b4a39; box-shadow: inset 0 0 14px #000; }
 section:empty { display: none; }
+#unit { flex: 0 1 auto; min-height: 120px; overflow: auto; }
+#aim, footer, header { flex: none; }
 button, select, input { font: inherit; color: inherit; background: linear-gradient(#352b23, #241d18); border: 1px solid #5a4838; border-radius: 2px; padding: 5px 9px; }
 button { cursor: pointer; }
 button:hover:enabled { background: #4a3a2c; }
@@ -33,7 +39,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .bar { height: 8px; background: #050403; border: 1px solid #3a2f26; margin: 2px 0 6px; }
 .bar i { display: block; height: 100%; box-shadow: inset 0 -3px 3px #0006, 0 0 6px #fff2; }
 .hint { color: #a99c86; }
-#log { margin: 0; padding: 0 0 0 4px; list-style: none; flex: 1; min-height: 80px; overflow: auto; font-size: 13px; }
+#log { margin: 0; padding: 0 0 0 4px; list-style: none; flex: 1 1 60px; min-height: 60px; overflow: auto; font-size: 13px; }
 footer { display: flex; flex-wrap: wrap; gap: 6px; }
 }
 dialog#setup { background: linear-gradient(#1b1714, #0f0c0a); color: inherit; border: 2px solid #5a4838; box-shadow: 0 0 60px #000; max-width: 420px; }
