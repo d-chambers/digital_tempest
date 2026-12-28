@@ -264,6 +264,8 @@ function comeHome(ctx, state, { unit, machine, pilot }, won) {
   if (unit.alive || unit.left) {
     // Nothing is mended in the field for good.
     machine.structure = Math.min(machine.structure, Math.max(0.01, unit.structure / unit.stats.structure));
+    // A scratch is not worth a bill.
+    if (machine.structure > 0.99) machine.structure = 1;
     line.after = machine.structure;
     // Nobody learns from a battle they left without doing anything.
     if (unit.left && !unit.fought) return line;

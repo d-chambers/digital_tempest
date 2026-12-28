@@ -1,6 +1,6 @@
 // A bot that plays through the same commands as a person and uses only what its side can see.
 import { distance, directionTo, neighbour } from './hex.js';
-import { answerCost, batteryLeft, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
+import { answerCost, batteryLeft, canFire, canRetreat, forceOf, energyLeft, foldProblem, hexAt, hitChance, issue, linked, offsetToAxial, goalsOf, living, rangeOf, reachable, shieldAt, shieldsToward, shotCost, sideFacing, stepsTo, strike, sum, unitById, visibleEnemies } from './battle.js';
 
 /**
  * How a bot treats energy.
@@ -166,10 +166,7 @@ function huntingGround(battle, unit) {
 /** The order that turns shields toward the enemies, if there are any to turn. */
 function* faceShields(unit, enemies) {
   if (unit.shields.length < 6) return;
-  const weights = Array(6).fill(enemies.length ? 0.12 : 1);
-  for (const enemy of enemies) weights[sideFacing(unit, enemy)] += 1 / Math.max(3, distance(unit, enemy));
-  if (!enemies.length) weights[0] = weights[1] = weights[5] = 2;
-  yield { type: 'shields', unit: unit.id, weights };
+  yield { type: 'shields', unit: unit.id, weights: shieldsToward(unit, enemies) };
 }
 
 /** Every place to end up in: on foot, or by folding. */

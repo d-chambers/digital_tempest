@@ -39,8 +39,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .bar { height: 8px; background: #050403; border: 1px solid #3a2f26; margin: 2px 0 6px; }
 .bar i { display: block; height: 100%; box-shadow: inset 0 -3px 3px #0006, 0 0 6px #fff2; }
 .hint { color: #a99c86; }
+.vitals { display: flex; gap: 8px; align-items: center; } .vitals > div:first-child { flex: 1; min-width: 0; }
+.shields { flex: 0 0 104px; } .shields svg { display: block; width: 100%; } .shields path { fill: none; stroke-width: 4; stroke-linecap: round; } .shields text { font: 600 9.5px system-ui, sans-serif; text-anchor: middle; } .shields circle { fill: #ecdcb8; }
 #log { margin: 0; padding: 0 0 0 4px; list-style: none; flex: 1 1 60px; min-height: 60px; overflow: auto; font-size: 13px; }
 footer { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-height: 820px) { & { font-size: 13px; } aside { gap: 7px; padding: 9px 12px; } section { padding: 7px 10px; } button, select { padding: 3px 7px; } .row { gap: 4px; margin-top: 4px; } .bar { margin-bottom: 3px; } }
 }
 dialog#setup { background: linear-gradient(#1b1714, #0f0c0a); color: inherit; border: 2px solid #5a4838; box-shadow: 0 0 60px #000; max-width: 420px; }
 dialog#setup label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
