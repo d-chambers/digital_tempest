@@ -9,9 +9,11 @@ const MAX_LIGHTS = 14;
 
 const SPRITE_VS = `#version 300 es
 uniform vec4 uRect; uniform vec2 uSize; void main(){ vec2 p=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); vec2 s=uRect.xy+p*uRect.zw; gl_Position=vec4(s/uSize*2.-1.,0.,1.); }`;
-const COPY_FS = `#version 300 es
+// Drawn twice: the colour, and then the data. Each writes to a target with only its own pictures, because
+// some graphics drivers crash when a picture is skipped with drawBuffers([NONE, ...]).
+const COPY_FS = (data) => `#version 300 es
 precision highp float; uniform sampler2D uA,uN,uM; uniform vec2 uOrg; uniform float uDepth,uCut,uGlow,uStep,uShow; uniform vec3 uTeam,uTint;
-layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oM;
+${data ? 'layout(location=0) out vec4 oN; layout(location=1) out vec4 oM;' : 'layout(location=0) out vec4 oA;'}
 ${NOISE}
 void main(){
   if(uShow<1.&&h21(gl_FragCoord.xy)>uShow) discard;
@@ -23,7 +25,7 @@ void main(){
     vec2 e=N.xy*2.-1.; vec3 v=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y); if(v.y<0.) v.xz=(1.-abs(v.zx))*vec2(v.x>=0.?1.:-1.,v.z>=0.?1.:-1.); n+=w*normalize(v);
     sa+=w*N.zw; gloss+=w*M.x; d+=w*((M.z*255.*256.+M.w*255.)/65535.-.5); }
   float all=float(taps*taps); if(cover/all<uCut) discard; float k=1./cover; d=d*k*${(DEPTH_RANGE * 2).toFixed(1)}+uDepth;
-  oA=vec4(sqrt(c*k*uTint),cover/all); oN=vec4(normalize(n)*.5+.5,sa.x*k); oM=vec4(sa.y*k,gloss*k,two*k*uGlow,d); gl_FragDepth=.5+d/600.; }`;
+  ${data ? 'oN=vec4(normalize(n)*.5+.5,sa.x*k); oM=vec4(sa.y*k,gloss*k,two*k*uGlow,d);' : 'oA=vec4(sqrt(c*k*uTint),cover/all);'} gl_FragDepth=.5+d/600.; }`;
 
 const WORLD = `
 uniform vec3 uR,uU,uF; uniform vec2 uEye,uSize; uniform float uPpu;
@@ -111,11 +113,22 @@ void main(){ vec2 u=vUv*.5+.5; vec3 c=texture(uT,u).rgb+texture(uB1,u).rgb*.30+t
 const BURN_FS = `#version 300 es
 precision highp float; in vec2 vP; uniform float uPower; out vec4 o; void main(){ float r=length(vP); if(r>1.) discard; o=vec4(uPower*(1.-r*r)); }`;
 
+/** A second way into a target that writes only some of its pictures, in this order, with the same depth. */
+function part(gl, whole, numbers) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, whole.fb);
+  const depth = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME), fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  numbers.forEach((n, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, whole.tex[n], 0));
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+  gl.drawBuffers(numbers.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+  return { fb, free() { gl.deleteFramebuffer(fb); } };
+}
+
 /** `dense`: how many of these pixels make one CSS pixel, for the few things that keep their size on the screen. */
 export function createScene(gl, width, height, dense = 1) {
-  const copy = program(gl, SPRITE_VS, COPY_FS), shade = program(gl, SPRITE_VS, SHADOW_FS), light = program(gl, QUAD_VS, LIGHT_FS);
+  const copies = [false, true].map((data) => program(gl, SPRITE_VS, COPY_FS(data))), shade = program(gl, SPRITE_VS, SHADOW_FS), light = program(gl, QUAD_VS, LIGHT_FS);
   const fx = program(gl, FX_VS, FX_FS), blur = program(gl, QUAD_VS, BLUR_FS), final = program(gl, QUAD_VS, FINAL_FS);
-  const geo = target(gl, width, height, ['rgba8', 'rgba8', 'rgba16f'], { depth: true });
+  const geo = target(gl, width, height, ['rgba8', 'rgba8', 'rgba16f'], { depth: true }), halves = [part(gl, geo, [0]), part(gl, geo, [1, 2])];
   const shadeT = target(gl, width, height, ['rgba8']), hdr = target(gl, width, height, ['rgba16f'], { filter: 'LINEAR' });
   const w4 = width >> 2, h4 = height >> 2, w16 = width >> 4, h16 = height >> 4;
   const b1 = target(gl, w4, h4, ['rgba16f'], { filter: 'LINEAR' }), b2 = target(gl, w4, h4, ['rgba16f'], { filter: 'LINEAR' });
@@ -221,38 +234,34 @@ export function createScene(gl, width, height, dense = 1) {
         glow: x.glow ?? 1,
         sprite: u.sprites.get(x.part, x.turn, x.pose), team: u.team ?? [1, 1, 1], tint: u.tint ?? [1, 1, 1], show: u.show ?? 1,
       }))).filter((p) => p.sprite && p.show > 0.02);
-      pass(geo);
-      gl.useProgram(copy.p);
+      gl.viewport(0, 0, width, height);
       gl.enable(gl.DEPTH_TEST);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO);
-      gl.uniform2f(copy.u('uSize'), width, height);
       for (const p of parts) {
         const { x, y, w, h, centre } = p.sprite, s = screen([p.at[0], p.at[1] + centre, p.at[2]]);
         // One texel to a pixel when it can be: then nothing is resampled.
         const k = view.ppu / p.sprite.ppu, org = Math.abs(k - 1) < 0.01 ? [Math.round(s[0]) + x, Math.round(s[1]) + y] : [s[0] + x * k, s[1] + y * k];
         if (org[0] > width || org[1] > height || org[0] + w * k < 0 || org[1] + h * k < 0) continue;
-        gl.uniform4f(copy.u('uRect'), org[0], org[1], w * k, h * k);
-        gl.uniform1f(copy.u('uStep'), 1 / k);
-        gl.uniform1f(copy.u('uShow'), p.show);
-        gl.uniform3fv(copy.u('uTeam'), p.team);
-        gl.uniform3fv(copy.u('uTint'), p.tint);
-        gl.uniform2fv(copy.u('uOrg'), org);
-        gl.uniform1f(copy.u('uDepth'), dot(CAMERA.f, p.at));
-        gl.uniform1f(copy.u('uGlow'), p.glow);
-        bindTextures(gl, copy, [['uA', p.sprite.tex[0]], ['uN', p.sprite.tex[1]], ['uM', p.sprite.tex[2]]]);
         // Colour first, with soft edges. Then the data pictures, which must not be blended.
-        gl.enable(gl.BLEND);
-        gl.depthMask(false);
-        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE, gl.NONE]);
-        gl.uniform1f(copy.u('uCut'), 0.03);
-        drawQuad(gl);
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
-        gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT0 + 1, gl.COLOR_ATTACHMENT0 + 2]);
-        gl.uniform1f(copy.u('uCut'), 0.5);
-        drawQuad(gl);
+        copies.forEach((copy, data) => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, halves[data].fb);
+          gl[data ? 'disable' : 'enable'](gl.BLEND);
+          gl.depthMask(Boolean(data));
+          gl.useProgram(copy.p);
+          gl.uniform2f(copy.u('uSize'), width, height);
+          gl.uniform4f(copy.u('uRect'), org[0], org[1], w * k, h * k);
+          gl.uniform1f(copy.u('uStep'), 1 / k);
+          gl.uniform1f(copy.u('uShow'), p.show);
+          gl.uniform3fv(copy.u('uTeam'), p.team);
+          gl.uniform3fv(copy.u('uTint'), p.tint);
+          gl.uniform2fv(copy.u('uOrg'), org);
+          gl.uniform1f(copy.u('uDepth'), dot(CAMERA.f, p.at));
+          gl.uniform1f(copy.u('uGlow'), p.glow);
+          gl.uniform1f(copy.u('uCut'), data ? 0.5 : 0.03);
+          bindTextures(gl, copy, [['uA', p.sprite.tex[0]], ['uN', p.sprite.tex[1]], ['uM', p.sprite.tex[2]]]);
+          drawQuad(gl);
+        });
       }
-      gl.drawBuffers([0, 1, 2].map((j) => gl.COLOR_ATTACHMENT0 + j));
       gl.disable(gl.DEPTH_TEST);
 
       pass(shadeT);
@@ -314,9 +323,9 @@ export function createScene(gl, width, height, dense = 1) {
       drawQuad(gl);
     },
     free() {
-      [geo, shadeT, hdr, b1, b2, c1, c2, burnt].forEach((t) => t.free());
+      [...halves, geo, shadeT, hdr, b1, b2, c1, c2, burnt].forEach((t) => t.free());
       if (marks) gl.deleteTexture(marks);
-      [copy, shade, light, fx, blur, final, burn].forEach((p) => gl.deleteProgram(p.p));
+      [...copies, shade, light, fx, blur, final, burn].forEach((p) => gl.deleteProgram(p.p));
     },
   };
 }
