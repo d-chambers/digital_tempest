@@ -51,15 +51,16 @@ footer { display: flex; flex-wrap: wrap; gap: 6px; }
   aside { position: relative; overflow: visible; gap: 5px; padding: 6px 9px calc(6px + env(safe-area-inset-bottom)); }
   header strong { font-size: 14px; line-height: 1.3; } #score { font-size: 12px; line-height: 1.3; }
   section { padding: 5px 8px; } #unit { flex: 1 1 0; min-height: 0; overscroll-behavior: contain; } h2 { font-size: 15px; margin: 0 0 2px; }
-  #aim { position: absolute; right: 100%; bottom: 0; width: 250px; background: #0d0b0ae6; pointer-events: none; }
+  #aim { position: absolute; right: 100%; bottom: 0; width: 250px; max-height: 34dvh; overflow: auto; background: #0d0b0ae6; }
   .vitals > div:first-child { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .shields { flex-basis: 76px; } .vitals { font-size: 12px; white-space: nowrap; }
   .bar { height: 6px; margin: 1px 0 4px; }
   #log { flex: none; height: 19px; min-height: 0; } #log li { min-height: 19px; }
+  #log.open { position: absolute; inset: 52px 9px 54px; z-index: 1; height: auto; padding: 8px; background: #0d0b0a; border: 1px solid #41352a; }
   footer { flex-wrap: nowrap; } footer button { padding-inline: 6px; } #end { flex: 1; border-color: #e59a45; color: #ffc36b; } #next { flex: 1; }
   #bark { bottom: auto; top: 6%; font-size: 17px; padding: 0 12px; }
   #result { top: 14%; } #result h1 { font-size: 34px; }
 }
-@media (max-height: 500px) { #log { display: none; } button, select { padding: 3px 6px; } .shields { flex-basis: 62px; } .vitals { font-size: 11px; gap: 4px; } }
+@media (max-height: 500px) { button, select { padding: 3px 6px; } .shields { flex-basis: 62px; } .vitals { font-size: 11px; gap: 4px; } }
 @media (max-width: 760px) and (orientation: portrait) {
   & { grid-template: minmax(0, 1fr) minmax(300px, 42%) / minmax(0, 1fr); }
   aside { border-left: 0; border-top: 3px solid #3a2f26; box-shadow: none; }

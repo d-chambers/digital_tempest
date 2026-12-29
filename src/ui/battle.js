@@ -37,6 +37,7 @@ let keepBattle = () => {}; // called with the battle after every order, to save 
 let mayQuit = false; // whether the player may leave an unfinished battle
 let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
 let finger = false; // whether the last press on the map was a finger, which has no way to hover
+let previewed = null; // the order a finger has been shown, see pressing()
 let more = false; // whether the seldom used controls are open
 let advice = null; // { task, tip } for the help card
 let finished = null; // tells whoever started the battle that it is over
@@ -112,9 +113,9 @@ const MARKS = ['A yellow dot marks a machine that has done nothing yet this turn
 const GOOD_TO_KNOW = {
   caldian: ['A crouching frame is harder to hit.', 'Walking uses the reactor. The battery is for weapons only.'],
   hive: ['Half of every wound stays open until the battle is over, unless the beast eats a wreck. To eat, end your turn on the wreck.', 'When a beast dies, the others near it rush at whoever killed it, unless they are dormant or next to another enemy.', 'A moon marks a dormant beast. It turns bright once the beast is ready to ambush.'],
-  imperion: ['Dotted lines join linked machines. They share their batteries.', 'When a machine loses its Eye, the shock weakens the Eyes linked to it.', 'A storm strikes when the side that called it starts its next turn. It hits friends too, and walking out of it takes far more power than usual.'],
+  imperion: ['Dotted lines join linked machines. They share their batteries.', 'When a machine loses its Eye, the shock weakens the Eyes linked to it.', 'A storm strikes when the side that called it starts its next turn. It hits friends too, ' + `and walking out of it takes ${content.rules.stormDrag} times the usual power.`],
 };
-const REACTING = 'During the enemy’s turn, the weapons switched on here may shoot back, if their chance to hit is at least the one you pick.';
+const REACTING = 'During the enemy’s turn, the weapons switched on here may shoot back, if their chance to hit is at least the one you pick. ' + `Nobody shoots back before round ${content.rules.reactionsFrom}.`;
 
 /** What stands behind the question mark: the task, the controls, and every button of the selected machine. */
 function helpText() {
@@ -128,7 +129,7 @@ function helpText() {
       ? ['Tap a hex or an enemy to see what would happen. Tap it again to do it.', 'Drag to look around. Pinch to zoom.']
       : ['Click a lit hex to walk there, or click a machine to look at it. To shoot, pick a weapon and then click an enemy.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
     ['Good to know', ...MARKS, ...GOOD_TO_KNOW[faction]],
-    [mine ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(mine ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
+    [unit?.alive ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(unit?.alive ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
   ];
 }
 // Extra power that each machine has spent so far on getting out of a storm.
@@ -504,13 +505,13 @@ function refresh() {
         const weapon = content.weapons[slot.id];
         return button(`${index + 1}. ${weapon.name} ${slot.shots}/${weapon.delayed ? unit.stats.storms : weapon.shots}${slot.ammo === null ? '' : `, ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
           on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index),
-          title: `${weapon.energy} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
+          title: `${Math.round(shotCost(content, battle, unit, slot))} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
         });
       });
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => turn('left'), { title: 'Turn left (Q)' }), button('⟳', () => turn('right'), { title: 'Turn right (E)' })];
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id }), { title: `Costs ${type.crouch} power. A crouching frame is ${rules.crouchTarget}% harder to hit, and low ground can hide it. It can’t walk or turn, sees less over hills, and its own shots are ${rules.crouchShooter}% less likely to hit.` }));
-        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${percent(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
+        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}${battle.round < rules.reactionsFrom ? `It has no use yet: nobody shoots back before round ${rules.reactionsFrom}.\n` : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${percent(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
         if (type.calls && rules.call && !unit.called) {
           const called = callable(content, battle, unit);
           extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied. You then aim those shots yourself. They cost no power and do ${percent(rules.redlineForce)} more damage, but a frame that fires any of them can’t react until your next turn, and then has only half its reactor.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
@@ -579,7 +580,7 @@ function explain() {
     lines.push(`Wreck: ${wrecks.map((wreck) => content.chassis[wreck.chassis].name).join(', ')}`);
     if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`Eating it mends up to ${Math.round(mealAt(content, battle, here, ME))} body`, ...(sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis))) ? [`and brings ${sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis)))} biomass`] : []));
   }
-  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push('A storm will strike here.', ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
+  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push(`A storm will strike here when ${battle.storms.find((storm) => distance(storm, here) <= 1).side === ME ? 'your' : 'the enemy’s'} next turn starts. Walking out costs ${content.rules.stormDrag} times the power.`, ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
   if (unit?.alive && unit.side === ME) {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
@@ -621,9 +622,12 @@ function explain() {
       }
     } else lines.push('Pick an enemy.');
   }
-  if (finger && acts(unit, hover)) lines.push('Tap again to do it.');
+  if (finger && previewed === pressing(hover) && acts(unit, hover)) lines.push('Tap again to do it.');
   for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
 }
+
+/** What pressing this hex stands for right now. Another machine, weapon or turn makes it something else, to be shown again. */
+const pressing = (hex) => hex && [game, battle.round, selected, mode, foldFacing, relaying, hex.q, hex.r].join();
 
 /** Whether pressing this hex would give an order, and not only look at something. */
 function acts(unit, hex) {
@@ -767,9 +771,10 @@ const hexFrom = (event) => {
 
 function listen() {
 $('field').addEventListener('pointerdown', (event) => { finger = event.pointerType === 'touch'; });
-$('field').onmousemove = (event) => {
-  if (finger || !battle || // the browser also makes up mouse moves for a finger
-    !$('wait').hidden) return;
+$('field').onpointermove = (event) => {
+  if (event.pointerType === 'touch') return;
+  finger = false;
+  if (!battle || !$('wait').hidden) return;
   const hex = hexFrom(event);
   if (hex?.q === hover?.q && hex?.r === hover?.r) return;
   hover = hex;
@@ -784,8 +789,9 @@ $('field').onclick = (event) => {
   const unit = unitById(battle, selected);
   const mine = unit?.alive && unit.side === ME;
   // A finger cannot hover, so its first tap shows what the second one would do.
-  if (finger && !same(hex, hover)) {
+  if (finger && previewed !== pressing(hex)) {
     hover = hex;
+    previewed = pressing(hex);
     mark();
     explain();
     if (acts(unit, hex)) return;
@@ -794,7 +800,7 @@ $('field').onclick = (event) => {
   if (mine && mode === 'forecast') { if (command({ type: 'forecast', unit: unit.id, weapon: unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed), ...hex })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'swap') { if (there?.side === ME && there !== unit && command({ type: 'swap', unit: unit.id, with: there.id })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'guard') { if (distance(unit, hex)) guard(unit, hex); return; }
-  if (mine && mode === 'lane') { if (command({ type: 'lane', unit: unit.id, direction: directionTo(unit, hex, unit.facing) })) { mode = 'move'; refresh(); } return; }
+  if (mine && mode === 'lane') { if (distance(unit, hex) && command({ type: 'lane', unit: unit.id, direction: directionTo(unit, hex, unit.facing) })) { mode = 'move'; refresh(); } return; }
   if (there && canSee(there)) {
     if (mine && there.side !== ME && mode === 'all') {
       salvo(unit, there);
@@ -810,6 +816,8 @@ $('field').onclick = (event) => {
   const place = mine && mode === 'move' && places.get(`${hex.q},${hex.r}`);
   if (place) walk(place);
 };
+$('aim').onclick = () => { if (!finger) return; hover = previewed = null; mark(); explain(); }; // it lies over the map on a phone
+$('log').onclick = () => $('log').classList.toggle('open');
 $('end').onclick = endTurn;
 $('next').onclick = nextUnit;
 $('pace').onclick = () => {

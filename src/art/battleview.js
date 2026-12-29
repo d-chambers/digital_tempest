@@ -370,8 +370,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   function resize(force = false) {
     const w = Math.max(64, canvas.clientWidth || canvas.width / dense), h = Math.max(64, canvas.clientHeight || canvas.height / dense);
     const d = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (w * h)))), dots = [Math.round(w * d), Math.round(h * d)];
-    const same = scene && canvas.width === dots[0] && canvas.height === dots[1];
-    if (!force && same) return;
+    const same = scene && canvas.width === dots[0] && canvas.height === dots[1] && d === dense;
+    if (!force && same && w === wide && h === high) return;
     [wide, high, dense] = [w, h, d];
     if (!same) {
       [canvas.width, canvas.height] = dots;
@@ -493,19 +493,24 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   if (controls) {
     const { signal } = listeners;
     const down = new Map(); // fingers, or the mouse with its right or middle button, and where they are
+    const SLIP = 8; // a finger that moves less than this is still tapping
+    let start = null, moved = false; // where the first finger came down, and whether this has become a drag or a pinch
     let apart = 0; // two fingers, when the zoom last changed
     const between = () => { const [a, b] = [...down.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
     const inside = (x, y) => { const box = canvas.getBoundingClientRect(); return [x - box.left, y - box.top]; };
     canvas.addEventListener('wheel', (e) => { if (!battle) return; e.preventDefault(); camera.zoom(e.deltaY < 0 ? 1 : -1, ...inside(e.clientX, e.clientY)); }, { signal, passive: false });
     canvas.addEventListener('pointerdown', (e) => {
       if (!battle || (e.pointerType === 'mouse' && !e.button)) return;
+      if (!down.size) [start, moved] = [[e.clientX, e.clientY], e.pointerType === 'mouse'];
       down.set(e.pointerId, [e.clientX, e.clientY]);
-      if (down.size === 2) apart = between();
+      if (down.size === 2) [apart, moved] = [between(), true];
       if (e.pointerType === 'mouse') canvas.setPointerCapture(e.pointerId); // a finger is captured anyway
     }, { signal });
     canvas.addEventListener('pointermove', (e) => {
       const from = down.get(e.pointerId);
       if (!from) return;
+      moved ||= Math.hypot(e.clientX - start[0], e.clientY - start[1]) > SLIP;
+      if (!moved) return;
       camera.pan((e.clientX - from[0]) / down.size, (e.clientY - from[1]) / down.size);
       down.set(e.pointerId, [e.clientX, e.clientY]);
       if (down.size !== 2) return;
@@ -513,6 +518,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       if (now2 > apart * 1.25 || now2 < apart / 1.25) { camera.zoom(now2 - apart, ...middle2); apart = now2; }
     }, { signal });
     for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => { down.delete(e.pointerId); }, { signal });
+    // The end of a drag or a pinch is not a tap. Whoever made this view listens later, and never hears of it.
+    canvas.addEventListener('click', (e) => { if (moved && start) e.stopImmediatePropagation(); [start, moved] = [null, false]; }, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
   if (!paused) {
