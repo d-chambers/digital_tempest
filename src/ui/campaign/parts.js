@@ -1,4 +1,5 @@
 // Pieces that the campaign screens share: making elements, writing numbers, and pictures of machines and pilots.
+import { helpButton } from '../help.js';
 import { emblem, trace } from './marks.js';
 import { story } from '../../data/story.js';
 
@@ -67,6 +68,9 @@ export const shot = ({ id, name, faction }, large = true) => picture(`machines/$
 /** Something to pick by its picture. `mark` stands on the picture and `face` in its corner. */
 export const tile = ({ picture: image, face = null, mark = null, name, on = false, locked = false, onclick, tall = false }, ...below) => h('button', { class: `tile${on ? ' on' : ''}${locked ? ' locked' : ''}${tall ? ' tall' : ''}`, 'aria-pressed': String(on), onclick },
   h('span', { class: 'view' }, image, face ? h('span', { class: 'face' }, face) : null, mark ? h('span', { class: 'mark-text' }, mark) : null), h('b', {}, name), ...below);
+
+/** The question mark in the corner of a picture. */
+export const corner = (title, sections) => { const button = helpButton(title, sections); button.classList.add('corner'); return button; };
 
 /** Two or more views of one menu. */
 export const views = (list, now, pick) => h('div', { class: 'row views' }, list.map(([id, label]) => h('button', { class: id === now ? 'on' : null, 'aria-pressed': String(id === now), onclick: () => pick(id) }, label)));

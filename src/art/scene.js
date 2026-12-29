@@ -111,7 +111,8 @@ void main(){ vec2 u=vUv*.5+.5; vec3 c=texture(uT,u).rgb+texture(uB1,u).rgb*.30+t
 const BURN_FS = `#version 300 es
 precision highp float; in vec2 vP; uniform float uPower; out vec4 o; void main(){ float r=length(vP); if(r>1.) discard; o=vec4(uPower*(1.-r*r)); }`;
 
-export function createScene(gl, width, height) {
+/** `dense`: how many of these pixels make one CSS pixel, for the few things that keep their size on the screen. */
+export function createScene(gl, width, height, dense = 1) {
   const copy = program(gl, SPRITE_VS, COPY_FS), shade = program(gl, SPRITE_VS, SHADOW_FS), light = program(gl, QUAD_VS, LIGHT_FS);
   const fx = program(gl, FX_VS, FX_FS), blur = program(gl, QUAD_VS, BLUR_FS), final = program(gl, QUAD_VS, FINAL_FS);
   const geo = target(gl, width, height, ['rgba8', 'rgba8', 'rgba16f'], { depth: true });
@@ -137,7 +138,7 @@ export function createScene(gl, width, height) {
   function effect(e) {
     const c = screen(e.at);
     let x = [e.size * view.ppu, 0], y = [0, e.size * view.ppu];
-    if (e.kind === 'bar') { x = [Math.max(15, 2.6 * view.ppu * 0.55), 0]; y = [0, 3.5]; }
+    if (e.kind === 'bar') { x = [Math.max(15 * dense, 2.6 * view.ppu * 0.55), 0]; y = [0, 3.5 * dense]; }
     if (e.to) { // stretched along a line in the world
       const b = screen(e.to), dx = b[0] - c[0], dy = b[1] - c[1], l = Math.hypot(dx, dy) || 1;
       x = [dx / 2, dy / 2];

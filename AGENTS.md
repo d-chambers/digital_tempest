@@ -1,6 +1,6 @@
 # Digital Tempest
 
-An original turn-based mech tactics game that closely follows the mechanics and look of MissionForce: CyberStorm (1996). Plain JavaScript ES modules and Canvas, no runtime dependencies, desktop with a mouse.
+An original turn-based mech tactics game that closely follows the mechanics and look of MissionForce: CyberStorm (1996). Plain JavaScript ES modules and Canvas, no runtime dependencies, desktop with a mouse and phones.
 
 Read `docs/VISION.md` first. It is the brief and wins over other docs. `docs/REFERENCE.md` records how the original's rules work.
 

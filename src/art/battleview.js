@@ -24,7 +24,7 @@
 // hexes    [{ q, r, wash: '#rrggbb' or null, edge: '#rrggbb' or null, strength: 0 to 1 }]
 // selected a unit id or null.   storms: [{ q, r }], drawn as danger marks over one hex around.
 // x, y     CSS pixels from the canvas's top left corner.
-// options  me: the player's side (0). controls: wheel zooms, right or middle drag pans (true).
+// options  me: the player's side (0). controls: wheel or pinch zooms; dragging pans, with a finger or the right or middle button (true).
 //          live: draw every sprite from its model now instead of loading baked ones; slow to start.
 //          bars: draw a small hull bar over each machine (false).
 //          paused: do not start the clock; call view.step(seconds) and view.draw() yourself (tests, stills).
@@ -53,14 +53,18 @@ const facingTurn = (facing) => (12 - 8 * facing + 2 * TURNS) % TURNS;
 const turnTo = (a, b) => ((Math.atan2(b[0] - a[0], b[2] - a[2]) / (2 * Math.PI)) * TURNS + TURNS) % TURNS;
 const toward = (from, to, by) => { const d = near(to - from); return Math.abs(d) <= by ? to : (from + Math.sign(d) * by + TURNS) % TURNS; };
 
+const MOST_PIXELS = 3.2e6; // more than this is not worth what it costs a phone
+
 export function createBattleView(canvas, { content, me = 0, controls = true, paused = false, bars: showBars = false, ppu: spritePpu, live } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: paused });
-  if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('This view needs WebGL 2 with floating point pictures');
+  // Some phones have only the second, which is enough for the pictures used here.
+  if (!gl || !(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('This view needs WebGL 2 with floating point pictures');
   const machines = createMachines(gl, { ppu: spritePpu, live });
   const actors = new Map(), wrecks = new Map(), running = new Set(); // machines on screen, and effects being played
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
   let now = 0, waiters = [], queue = Promise.resolve(), skipping = false, frame = 0, freed = false, game = 0;
-  let levels = [10], level = 0, eye = [0, 0], goal = null;
+  let levels = [10], level = 0, eye = [0, 0], goal = null; // levels: CSS pixels per unit
+  let wide = 64, high = 64, dense = 1; // the canvas in CSS pixels, and how many of the screen's own pixels make one of those
 
   // ---- Places
 
@@ -364,28 +368,34 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   // ---- Camera
 
   function resize(force = false) {
-    const w = Math.max(64, canvas.clientWidth || canvas.width), h = Math.max(64, canvas.clientHeight || canvas.height);
-    if (!force && scene && canvas.width === w && canvas.height === h) return;
-    if (!scene || canvas.width !== w || canvas.height !== h) {
-      canvas.width = w; canvas.height = h;
+    const w = Math.max(64, canvas.clientWidth || canvas.width / dense), h = Math.max(64, canvas.clientHeight || canvas.height / dense);
+    const d = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (w * h)))), dots = [Math.round(w * d), Math.round(h * d)];
+    const same = scene && canvas.width === dots[0] && canvas.height === dots[1];
+    if (!force && same) return;
+    [wide, high, dense] = [w, h, d];
+    if (!same) {
+      [canvas.width, canvas.height] = dots;
       scene?.free();
-      scene = createScene(gl, w, h);
+      scene = createScene(gl, ...dots, dense);
       if (!force && ground) { scene.setGround(ground); setMarks(marks); }
     }
     // Steps from the whole map up to sprites at their own size.
-    const wide = (battle.columns + 1.2) * HEX, tall = (battle.rows + 0.6) * ROW * -CAMERA.f[1] + 13, top = machines.ppu, low = Math.min(top, w / wide, h / tall), n = Math.max(1, Math.ceil(Math.log(top / low) / Math.log(1.42)));
+    const across = (battle.columns + 1.2) * HEX, tall = (battle.rows + 0.6) * ROW * -CAMERA.f[1] + 13, top = machines.ppu, low = Math.min(top, w / across, h / tall), n = Math.max(1, Math.ceil(Math.log(top / low) / Math.log(1.42)));
     levels = Array.from({ length: n + 1 }, (_, i) => low * (top / low) ** (i / n));
     level = Math.min(level, n);
+    if (!force) eye = hold(eye); // the window was resized or a phone turned
   }
   function hold([x, y], ppu = levels[level]) {
     // Keep the picture over the map; centre it when the map is smaller.
     const a = plane([(shift[0] - 0.6) * HEX, 0, (shift[1] + battle.rows - 0.3) * ROW]), b = plane([(shift[0] + battle.columns + 0.1) * HEX, 13.5, (shift[1] - 0.7) * ROW]);
-    return [x, y].map((v, i) => { const half = (i ? canvas.height : canvas.width) / 2 / ppu, lo = a[i] + half, hi = b[i] - half; return lo > hi ? (a[i] + b[i]) / 2 : Math.max(lo, Math.min(hi, v)); });
+    return [x, y].map((v, i) => { const half = (i ? high : wide) / 2 / ppu, lo = a[i] + half, hi = b[i] - half; return lo > hi ? (a[i] + b[i]) / 2 : Math.max(lo, Math.min(hi, v)); });
   }
   const camera = {
     fit() { level = 0; goal = null; eye = hold([0, 0]); },
-    zoom(by, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
-      const old = levels[level], dx = x - canvas.width / 2, dy = canvas.height / 2 - y;
+    /** The closest step at which a hex is no narrower than this many CSS pixels, or the whole map if it is that large already. */
+    near(size) { this.level = Math.max(0, levels.findIndex((ppu) => ppu * HEX >= size)); },
+    zoom(by, x = wide / 2, y = high / 2) {
+      const old = levels[level], dx = x - wide / 2, dy = high / 2 - y;
       level = Math.max(0, Math.min(levels.length - 1, level + Math.sign(by)));
       const now2 = levels[level];
       goal = null;
@@ -396,8 +406,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     /** Moves to a hex if it is off the screen or close to the edge. Says whether it had to. */
     show(hex, at = hex && place(hex)) {
       if (!at || level === 0) return false;
-      const p = onCanvas(at), edge = Math.min(canvas.width, canvas.height) * 0.1;
-      if (p.x > edge && p.y > edge * 1.5 && p.x < canvas.width - edge && p.y < canvas.height - edge) return false;
+      const p = onCanvas(at), edge = Math.min(wide, high) * 0.1;
+      if (p.x > edge && p.y > edge * 1.5 && p.x < wide - edge && p.y < high - edge) return false;
       const before = goal ?? eye;
       goal = hold(plane(add(at, [0, 3, 0])));
       return Math.hypot(goal[0] - before[0], goal[1] - before[1]) > 1;
@@ -407,13 +417,13 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     set level(v) { level = Math.max(0, Math.min(levels.length - 1, v)); eye = hold(eye); },
   };
 
-  const onCanvas = (p) => { const s = plane(p); return { x: (s[0] - eye[0]) * levels[level] + canvas.width / 2, y: canvas.height / 2 - (s[1] - eye[1]) * levels[level] }; };
+  const onCanvas = (p) => { const s = plane(p); return { x: (s[0] - eye[0]) * levels[level] + wide / 2, y: high / 2 - (s[1] - eye[1]) * levels[level] }; };
   const project = (hex, up = 0) => onCanvas(add(place(hex), [0, up, 0]));
   /** Where a machine stands on the canvas, or the top of it. */
   const where = (id, top = false) => { const a = actors.get(id); return a && !a.dead && a.fade > 0 && a.show > 0 ? onCanvas(add(standing(a), [0, top ? a.model.body.centre * 2 + 1.6 : 0, 0])) : null; };
 
   function pick(x, y) {
-    const ppu = levels[level], sx = (x - canvas.width / 2) / ppu + eye[0], sy = (canvas.height / 2 - y) / ppu + eye[1];
+    const ppu = levels[level], sx = (x - wide / 2) / ppu + eye[0], sy = (high / 2 - y) / ppu + eye[1];
     let hex = null;
     // Follow the line of sight down through the levels; the first hex at least that tall is in front.
     const o = [0, 1, 2].map((i) => CAMERA.r[i] * sx + CAMERA.u[i] * sy);
@@ -441,7 +451,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   function draw() {
     if (!battle) return;
     resize();
-    const view = { ppu: levels[level] };
+    const view = { ppu: levels[level] * dense };
     view.eye = scene.snap(eye, view.ppu);
     scene.setView(view);
     const out = { lights: [], effects: [] }, rings = [], bars = [], units = [];
@@ -482,11 +492,27 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   const listeners = new AbortController();
   if (controls) {
     const { signal } = listeners;
-    let drag = null;
-    canvas.addEventListener('wheel', (e) => { if (!battle) return; e.preventDefault(); const box = canvas.getBoundingClientRect(); camera.zoom(e.deltaY < 0 ? 1 : -1, e.clientX - box.left, e.clientY - box.top); }, { signal, passive: false });
-    canvas.addEventListener('pointerdown', (e) => { if (battle && e.button) { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); } }, { signal });
-    canvas.addEventListener('pointermove', (e) => { if (drag) { camera.pan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; } }, { signal });
-    canvas.addEventListener('pointerup', () => { drag = null; }, { signal });
+    const down = new Map(); // fingers, or the mouse with its right or middle button, and where they are
+    let apart = 0; // two fingers, when the zoom last changed
+    const between = () => { const [a, b] = [...down.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    const inside = (x, y) => { const box = canvas.getBoundingClientRect(); return [x - box.left, y - box.top]; };
+    canvas.addEventListener('wheel', (e) => { if (!battle) return; e.preventDefault(); camera.zoom(e.deltaY < 0 ? 1 : -1, ...inside(e.clientX, e.clientY)); }, { signal, passive: false });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!battle || (e.pointerType === 'mouse' && !e.button)) return;
+      down.set(e.pointerId, [e.clientX, e.clientY]);
+      if (down.size === 2) apart = between();
+      if (e.pointerType === 'mouse') canvas.setPointerCapture(e.pointerId); // a finger is captured anyway
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+      const from = down.get(e.pointerId);
+      if (!from) return;
+      camera.pan((e.clientX - from[0]) / down.size, (e.clientY - from[1]) / down.size);
+      down.set(e.pointerId, [e.clientX, e.clientY]);
+      if (down.size !== 2) return;
+      const now2 = between(), [a, b] = [...down.values()], middle2 = inside((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      if (now2 > apart * 1.25 || now2 < apart / 1.25) { camera.zoom(now2 - apart, ...middle2); apart = now2; }
+    }, { signal });
+    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => { down.delete(e.pointerId); }, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
   if (!paused) {

@@ -102,4 +102,8 @@ After that: damage to weapons and systems, pilots and the base economy, then mis
 4. It looks and sounds like one coherent game.
 5. More content.
 
-Not planned: multiplayer, real-time mode, mobile.
+Not planned: multiplayer, real-time mode.
+
+It is made for a desktop with a mouse and also works on a phone: the first tap on the map shows what would happen, the second does it, dragging looks around and pinching zooms.
+
+Text that a player needs only once or twice stands behind a question mark, one for each panel (`src/ui/help.js`). What stays in sight is names, numbers and buttons.

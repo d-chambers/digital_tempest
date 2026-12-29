@@ -408,6 +408,8 @@ const goals = {
   recon: 'Visit all {sites} marked hexes.',
   base: 'Destroy every building within 30 rounds.',
 };
+// The same in a few words. The full ones stand behind the question mark.
+const goalsBrief = { destroy: 'Destroy every enemy', seam: 'Hold the central seam for {hold} points', mine: 'Gather {ore} ore in 30 rounds', survive: 'Survive {rounds} rounds', recon: 'Visit {sites} marked hexes', base: 'Destroy every building in 30 rounds' };
 const risks = ['Low', 'Moderate', 'High'];
 
 const traits = {
@@ -588,4 +590,4 @@ const roles = {
   stratus: 'Recharges the Eyes of the machines near it.', nimbus: 'Fights up close, and shocks everything around it when bitten.', anvilhead: 'Slow and heavy. It calls storms from far away.', arcus: 'The largest machine. It can call two storms a turn.',
 };
 
-export const story = { title: 'Digital Tempest', factions, acts, missions, places, contracts, goals, risks, traits, named, roles };
+export const story = { title: 'Digital Tempest', factions, acts, missions, places, contracts, goals, goalsBrief, risks, traits, named, roles };

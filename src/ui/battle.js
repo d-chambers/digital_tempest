@@ -9,6 +9,7 @@ import {
   reachable, renew, seamPoints, shieldAt, shotCost, sideFacing, sideSees, stepsTo, stormStrike, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
 } from '../sim/battle.js';
 import { directionTo, distance, neighbour } from '../sim/hex.js';
+import { helpButton } from './help.js';
 
 const $ = (id) => document.getElementById(id);
 const ME = 0;
@@ -26,7 +27,6 @@ let biomass = () => 0; // what the campaign pays for eating an enemy wreck of th
 let picture = null; // what the panel showed before the latest events, kept until they have been acted out
 const aims = new Map(); // enemies the machine could hit from the hex under the mouse, and how likely
 const lastSeen = new Map(); // where each enemy now out of sight was last seen
-let lunged = false; // whether the player has been told why beasts lunge
 const used = new Set(); // machines that have been given an order this turn
 let told = true; // whether it has been, so that a result is not given away early
 let hover = null;
@@ -36,6 +36,9 @@ let view = null;
 let keepBattle = () => {}; // called with the battle after every order, to save it
 let mayQuit = false; // whether the player may leave an unfinished battle
 let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
+let finger = false; // whether the last press on the map was a finger, which has no way to hover
+let more = false; // whether the seldom used controls are open
+let advice = null; // { task, tip } for the help card
 let finished = null; // tells whoever started the battle that it is over
 let game = 0; // counts battles, so that a running animation notices when a new one starts
 
@@ -46,20 +49,22 @@ const MARKUP = `
     <section id="unit"></section>
     <section id="aim"></section>
     <ol id="log"></ol>
-    <footer><button id="next">Next (Tab)</button><button id="end">End turn (Enter)</button><button id="pace" title="Battle speed">1×</button><button id="leave"></button></footer>
+    <footer><button id="next" title="Next machine (Tab)">Next</button><button id="end" title="End turn (Enter)">End turn</button><button id="pace" title="Battle speed">1×</button><button id="leave"></button></footer>
   </aside>`;
 
 export function createBattleScreen(root) {
   root.classList.add('battle');
   root.innerHTML = MARKUP;
   view = createBattleView($('field'), { content, me: ME, bars: true });
+  root.querySelector('aside header').append(helpButton('How to play', helpText));
+  root.querySelector('.what').addEventListener('click', (event) => event.target.classList.remove('new'));
   listen();
   drawLabels();
   return { play };
 }
 
 /** Plays one battle to its end, and resolves with it once the player leaves. */
-async function play(setup, { leave = 'Leave', quit = false, barks = () => null, saved = null, keep = () => {}, tip = null, mealPay = 0 } = {}) {
+async function play(setup, { leave = 'Leave', quit = false, barks = () => null, saved = null, keep = () => {}, tip = null, task = null, mealPay = 0 } = {}) {
   mayQuit = quit;
   biomass = (chassis) => Math.round(content.chassis[chassis].cost * mealPay);
   barksOf = barks;
@@ -77,20 +82,21 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   $('bark').classList.remove('on'); // or the last line of the battle before would be spoken again
   known = new Set();
   $('log').textContent = '';
-  say('Scroll the wheel to zoom. Drag with the right mouse button to look around.', '#a99c86');
+  advice = { task, tip };
+  document.querySelector('.battle .what').classList.toggle('new', Boolean(tip)); // something in it is new
   $('leave').textContent = leave;
   $('wait').hidden = false;
   busy = true;
   // Give the message a chance to appear before the ground is built.
   await new Promise((resolve) => { setTimeout(resolve, 30); });
   view.setBattle(battle, shownUnits());
+  selected = living(battle, ME)[0]?.id ?? null;
+  view.camera.near(TOUCHABLE);
+  if (selected) view.camera.focus(unitById(battle, selected), { at: true });
   await view.ready();
   $('wait').hidden = true;
   busy = false;
   drain();
-  selected = living(battle, ME)[0]?.id ?? null;
-  if (battle.mission.type === 'seam') say(SEAM, '#a99c86');
-  if (tip) say(tip, '#ecdcb8');
   // Not always the same one, and sometimes nobody.
   const speakers = [...living(battle, ME).filter((unit) => barksOf(unit)), ...(tip ? [] : [null])];
   if (!saved) utter(speakers[setup.seed % speakers.length], 'deploy');
@@ -100,16 +106,40 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
 }
 
 const SEAM = `From round ${content.rules.seamRound}, you score a point at the start of each of your turns if one of your units stands on the green ground in the middle and no enemy does. Units that crouch or lie dormant do not count.`;
+const TOUCHABLE = 38; // a hex is at least this many pixels wide when a battle opens
+
+const MARKS = ['A yellow dot marks a machine that has done nothing yet this turn.', 'A red question mark shows where you last saw an enemy.'];
+const GOOD_TO_KNOW = {
+  caldian: ['A crouching frame is harder to hit.', 'Walking uses the reactor. The battery is for weapons only.'],
+  hive: ['Half of every wound stays open until the battle is over, unless the beast eats a wreck. To eat, end your turn on the wreck.', 'When a beast dies, the others near it rush at whoever killed it, unless they are dormant or next to another enemy.', 'A moon marks a dormant beast. It turns bright once the beast is ready to ambush.'],
+  imperion: ['Dotted lines join linked machines. They share their batteries.', 'When a machine loses its Eye, the shock weakens the Eyes linked to it.', 'A storm strikes when the side that called it starts its next turn. It hits friends too, and walking out of it takes far more power than usual.'],
+};
+const REACTING = 'During the enemy’s turn, the weapons switched on here may shoot back, if their chance to hit is at least the one you pick.';
+
+/** What stands behind the question mark: the task, the controls, and every button of the selected machine. */
+function helpText() {
+  const unit = unitById(battle, selected), { faction } = living(battle, ME)[0] ?? battle.units.find((each) => each.side === ME), mine = unit?.alive && unit.side === ME;
+  const touch = finger || matchMedia('(pointer: coarse)').matches;
+  const buttons = mine ? [...$('unit').querySelectorAll('button[title]')].filter((each) => each.title.length > 20 && !each.dataset.react).map((each) => [each.textContent, each.title.replace(/([^.])\n/g, '$1. ')]) : [];
+  return [
+    ['Your task', advice?.task ?? (battle.mission.type === 'seam' ? SEAM : taskText()), battle.mission.relief ? 'You can also win by destroying every enemy, but only once the reinforcements have arrived.' : null],
+    ['Tip', advice?.tip],
+    ['Controls', ...(touch
+      ? ['Tap a hex or an enemy to see what would happen. Tap it again to do it.', 'Drag to look around. Pinch to zoom.']
+      : ['Click a lit hex to walk there, or click a machine to look at it. To shoot, pick a weapon and then click an enemy.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
+    ['Good to know', ...MARKS, ...GOOD_TO_KNOW[faction]],
+    [mine ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(mine ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
+  ];
+}
 // Extra power that each machine has spent so far on getting out of a storm.
 const strain = new Map();
-const TIMES = { 2: 'twice', 3: 'three times' };
 const DIRECTIONS = ['right', 'down right', 'down left', 'left', 'up left', 'up right'];
 
 /** Everything the player may see now, and nothing else. */
 const shownUnits = () => [...living(battle, ME), ...visibleEnemies(content, battle, ME)];
 
 /** 1.25 as "25%". */
-const more = (factor) => `${Math.round(100 * factor - 100)}%`;
+const percent = (factor) => `${Math.round(100 * factor - 100)}%`;
 
 // ---- Commands
 
@@ -171,6 +201,11 @@ async function enemyTurn() {
   await shown;
   busy = false;
   refresh();
+}
+
+/** Turns the selected machine, or the way it will face after a fold. */
+function turn(step) {
+  if (mode === 'fold') { foldFacing = (foldFacing + (step === 'left' ? 5 : 1)) % 6; explain(); } else command({ type: 'step', unit: selected, step });
 }
 
 function select(id) {
@@ -270,11 +305,11 @@ function drain() {
       if (event.free) strain.delete(event.unit);
     } else if (event.type === 'relief') say('Enemy reinforcements have arrived at the right edge of the map.', '#ffb347');
     else if (event.type === 'storm') say('The storm strikes', '#8fb7d9');
-    else if (event.type === 'forecast') say(`A storm will strike when the side that called it starts its next turn. Until then, walking out of it takes ${TIMES[content.rules.stormDrag] ?? `${content.rules.stormDrag} times`} the usual power.`, '#ffb347');
+    else if (event.type === 'forecast') say('A storm is coming.', '#ffb347');
     else if (event.type === 'feedback' && isKnown(event.unit)) say(`${label(event.unit)} loses its Eye.${hurt(event.losses.filter(({ unit }) => isKnown(unit)))}`);
     else if (event.type === 'bump') say(`${label(event.unit)} reveals a hidden unit on contact: ${label(event.into, true)}!`, '#ffb347');
     else if (event.type === 'discharge' && isKnown(event.unit)) say(`${label(event.unit)} is shocked by the Eye it struck`);
-    else if (event.type === 'lunge' && isKnown(event.unit)) say(`${label(event.unit)} lunges at the killer${lunged ? '' : '. Beasts near one that dies rush at whoever killed it, unless they are dormant or next to another enemy.'}`, '#ffb347'), lunged = true;
+    else if (event.type === 'lunge' && isKnown(event.unit)) say(`${label(event.unit)} lunges at the killer`, '#ffb347');
     else if (event.type === 'eat' && isKnown(event.unit)) say(`${label(event.unit)} eats a wreck${event.mended >= 1 ? ` and mends ${Math.round(event.mended)} body` : ''}${brings(event)}`, '#a8c860');
     else if (event.type === 'call' && isKnown(event.unit)) say(`${label(event.unit)} calls in the debt: ${reloaded(event.frames.filter(isKnown).length)}`, '#ffb347');
     else if (event.type === 'swap' && isKnown(event.unit)) say(`${label(event.unit)} and ${label(event.with, true)} swap places`);
@@ -423,10 +458,10 @@ function refresh() {
     $('result').hidden = false;
     button.focus();
   } else if (!over) $('result').hidden = true;
-  const idle = living(battle, ME).filter(untouched).length, dormant = living(battle, ME).filter((unit) => unit.crouched && unit.faction === 'hive').length;
-  $('turn').textContent = over ? outcome : `Round ${battle.round}, ${battle.active === ME ? `your turn${idle ? ` · ${idle} not used yet` : ''}${dormant ? ` · ${dormant} dormant` : ''}` : 'enemy turn'}`;
+  const idle = living(battle, ME).filter(untouched).length;
+  $('turn').textContent = over ? outcome : `Round ${battle.round} · ${battle.active === ME ? 'your turn' : 'enemy turn'}`;
+  $('next').textContent = idle ? `Next (${idle})` : 'Next';
   $('score').textContent = picture?.task ?? taskText();
-  $('score').title = [battle.mission.type === 'seam' ? SEAM : '', battle.mission.relief ? 'You can also win by destroying every enemy, but only once the reinforcements have arrived.' : ''].filter(Boolean).join('\n');
   $('leave').hidden = !over && !mayQuit;
   $('end').disabled = $('next').disabled = busy || battle.winner !== null;
   // An enemy that slips out of sight can no longer be inspected.
@@ -453,14 +488,14 @@ function refresh() {
     panel.append(title, vitals);
     bars.append(bar(unit.faction === 'hive' ? 'Body' : 'Hull', was.structure, type.structure, '#c96f4a'));
     if (type.shield) bars.append(bar(type.arcs === 1 ? 'Eye' : 'Shield', sum(was.shields), type.shield, '#4fb4ff'));
-    if (unit.faction === 'hive' && was.ceiling < type.structure - 1) panel.append(Object.assign(document.createElement('div'), { textContent: `Can heal to ${Math.round(was.ceiling)}. Half of every wound stays open until the battle is over, unless the beast eats a wreck.`, className: 'hint' }));
+    if (unit.faction === 'hive' && was.ceiling < type.structure - 1) panel.append(Object.assign(document.createElement('div'), { textContent: `Can heal to ${Math.round(was.ceiling)}`, className: 'hint' }));
     if (!mine && unit.weapons.length) panel.append(Object.assign(document.createElement('div'), { textContent: `Weapons: ${unit.weapons.map((slot) => `${content.weapons[slot.id].name} (range ${rangeOf(content, slot.id, unit)})`).join(', ')}`, className: 'hint' }));
-    if (mine && unit.faction === 'hive' && unit.crouched) panel.append(Object.assign(document.createElement('div'), { textContent: unit.slept ? `Ready to ambush: ${more(rules.ambush)} more damage if it strikes from hiding.` : 'Dormant. Ready to ambush from the start of your next turn.', className: 'hint' }));
+    if (mine && unit.faction === 'hive' && unit.crouched) panel.append(Object.assign(document.createElement('div'), { textContent: unit.slept ? `Ready to ambush: ${percent(rules.ambush)} more damage` : 'Dormant', className: 'hint' }));
     if (mine && type.broods && rules.brood) panel.append(Object.assign(document.createElement('div'), { textContent: broodText(unit), className: 'hint' }));
-    if (mine && unit.quiet) panel.append(Object.assign(document.createElement('div'), { textContent: 'It has fired a borrowed shot, so it can’t react until your next turn.', className: 'hint' }));
-    if (mine && unit.repaying) panel.append(Object.assign(document.createElement('div'), { textContent: 'Its reactor is weaker this turn, to pay for borrowed shots.', className: 'hint' }));
+    if (mine && unit.quiet) panel.append(Object.assign(document.createElement('div'), { textContent: 'Can’t react until your next turn', className: 'hint' }));
+    if (mine && unit.repaying) panel.append(Object.assign(document.createElement('div'), { textContent: 'Weaker reactor this turn', className: 'hint' }));
     if (unit.hide) panel.append(Object.assign(document.createElement('div'), { textContent: `Hide hardened against ${[unit.hide, unit.hideToo].filter(Boolean).join(' and ')} damage`, className: 'hint' }));
-    if (unit.devices.length) panel.append(Object.assign(document.createElement('div'), { textContent: unit.devices.map((id) => content.devices[id].name).join(', '), title: unit.devices.map((id) => `${content.devices[id].name}: ${content.devices[id].text}`).join('\n'), className: 'hint' }));
+    if (!mine && unit.devices.length) panel.append(Object.assign(document.createElement('div'), { textContent: unit.devices.map((id) => content.devices[id].name).join(', '), className: 'hint' }));
     if (mine) {
       // What a machine needs just to run is gone before it can be spent.
       bars.append(bar('Reactor', unit.reactor, type.reactor - type.upkeep, '#e8c14a'));
@@ -472,21 +507,21 @@ function refresh() {
           title: `${weapon.energy} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
         });
       });
-      const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => command({ type: 'step', unit: unit.id, step: 'left' }), { title: 'Turn left (Q)' }), button('⟳', () => command({ type: 'step', unit: unit.id, step: 'right' }), { title: 'Turn right (E)' })];
+      const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => turn('left'), { title: 'Turn left (Q)' }), button('⟳', () => turn('right'), { title: 'Turn right (E)' })];
       if (unit.faction === 'caldian') {
         extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id }), { title: `Costs ${type.crouch} power. A crouching frame is ${rules.crouchTarget}% harder to hit, and low ground can hide it. It can’t walk or turn, sees less over hills, and its own shots are ${rules.crouchShooter}% less likely to hit.` }));
-        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${more(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
+        extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${percent(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
         if (type.calls && rules.call && !unit.called) {
           const called = callable(content, battle, unit);
-          extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied. You then aim those shots yourself. They cost no power and do ${more(rules.redlineForce)} more damage, but a frame that fires any of them can’t react until your next turn, and then has only half its reactor.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
+          extra.push(button('Call in the debt', () => command({ type: 'call', unit: unit.id }), { off: !called.length, title: `Once per battle. Every frame within ${rules.callRange} hexes reloads each weapon it has emptied. You then aim those shots yourself. They cost no power and do ${percent(rules.redlineForce)} more damage, but a frame that fires any of them can’t react until your next turn, and then has only half its reactor.${called.length ? ` Ready now: ${called.map(({ frame }) => label(frame.id).replace('Your ', '')).join(', ')}.` : ' Fire first, then call.'}` }));
         }
         unit.weapons.forEach((slot, index) => {
           const tired = unit.repaying && !unit.stats.redlineAgain;
-          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${more(rules.redlineForce)} more damage. In return, this frame can’t react until your next turn, and its reactor then produces half power. You pay this price even if you don’t fire.${unit.lane === null ? '' : '\nIt will also give up its fire lane.'}` }));
+          if (slot.shots === 0 && !unit.debt) extra.push(button(`Redline ${index + 1}`, () => { if (command({ type: 'redline', unit: unit.id, weapon: index })) { mode = index; refresh(); } }, { off: tired, title: `${tired ? 'Not now: it is still paying for the last one.\n' : ''}Take one extra shot for no power and deal ${percent(rules.redlineForce)} more damage. In return, this frame can’t react until your next turn, and its reactor then produces half power. You pay this price even if you don’t fire.${unit.lane === null ? '' : '\nIt will also give up its fire lane.'}` }));
         });
       }
       if (unit.faction === 'hive') {
-        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${more(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
+        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${percent(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
         const awake = living(battle, ME).filter((other) => !other.crouched && other.reactor >= other.stats.crouch);
         if (awake.length > 1) extra.push(button('All lie dormant', () => awake.forEach((other) => command({ type: 'crouch', unit: other.id })), { title: 'Hides every beast that is still awake and has the power for it. Do this last, before you end your turn.' }));
         // Only worth asking when there is somebody to feed.
@@ -501,20 +536,25 @@ function refresh() {
       const foldStop = unit.folded ? 'Already used this turn.' : unit.fired ? 'Not now: this machine has fired.' : lacks(rules.foldCost * unit.stats.foldCost);
       const swapStop = unit.swapped ? 'Already used this turn.' : !linked(content, battle, unit).length ? 'Not now: no machine is linked to this one.' : lacks(rules.swapCost);
       if (unit.faction === 'imperion') extra.push(button('Fold', () => { mode = 'fold'; foldFacing = unit.facing; refresh(); }, { on: mode === 'fold', off: Boolean(foldStop), title: `${foldStop ? `${foldStop}\n` : ''}Jump up to ${rules.foldRange} hexes for ${Math.round(rules.foldCost * unit.stats.foldCost)} battery power. Fold before firing. Folding prevents reactions and skips the next shield recharge.` }));
-      if (unit.faction === 'imperion' && rules.relay && unit.weapons.some((slot) => content.weapons[slot.id].relay)) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine once per turn, normally for ${more(rules.relayCost)} extra power. The enemy’s return fire hits the machine that relays. If there is no direct shot even after turning, this happens by itself. Dotted lines show the links, which reach ${rules.linkRange} hexes.` }));
+      if (unit.faction === 'imperion' && rules.relay && unit.weapons.some((slot) => content.weapons[slot.id].relay)) extra.push(button('Relay', () => { relaying = !relaying; refresh(); }, { on: relaying, off: unit.relayed, title: `Fire through a linked machine once per turn, normally for ${percent(rules.relayCost)} extra power. The enemy’s return fire hits the machine that relays. If there is no direct shot even after turning, this happens by itself. Dotted lines show the links, which reach ${rules.linkRange} hexes.` }));
       if (type.swaps && rules.swap) extra.push(button('Swap', () => { mode = 'swap'; refresh(); }, { on: mode === 'swap', off: Boolean(swapStop), title: `${swapStop ? `${swapStop}\n` : ''}Once per turn, trade places with a linked machine for ${rules.swapCost} battery power. Both can still fire.` }));
-      extra.push(button(leaving?.id === unit.id ? 'Really retreat?' : 'Retreat', () => {
+      const retreat = button(leaving?.id === unit.id ? 'Really retreat?' : 'Retreat', () => {
         if (leaving?.id !== unit.id) { leaving = { id: unit.id, since: Date.now() }; refresh(); } else if (Date.now() - leaving.since > 350) command({ type: 'retreat', unit: unit.id });
-      }, { on: leaving?.id === unit.id, off: !canRetreat(battle, unit), title: 'The machine and its pilot get away safely and take no further part in this battle. The others can still win it. Only possible while standing in the two columns at the left edge of the map.' }));
-      if (ready(unit).length > 1) weapons.push(button('Fire all (F)', () => { mode = 'all'; refresh(); }, { on: mode === 'all', title: 'Click an enemy to fire every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed.' }));
+      }, { on: leaving?.id === unit.id, off: !canRetreat(battle, unit), title: 'The machine and its pilot get away safely and take no further part in this battle. The others can still win it. Only possible while standing in the two columns at the left edge of the map.' });
+      if (ready(unit).length > 1) weapons.push(button('Fire all', () => { mode = 'all'; refresh(); }, { on: mode === 'all', title: 'Pick an enemy to fire every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed.' }));
       const holds = unit.weapons.every((slot) => !slot.react);
       const reactions = unit.weapons.flatMap((slot, index) => (content.weapons[slot.id].delayed ? [] : [button(`${index + 1}`, () => command({ type: 'reactions', unit: unit.id, weapon: index, on: !slot.react }), { on: slot.react, title: `${content.weapons[slot.id].name} ${slot.react ? 'is enabled for' : 'is disabled for'} reactions` })]));
+      reactions.forEach((each) => { each.dataset.react = ''; });
       const threshold = document.createElement('select');
       threshold.append(...[20, 35, 50, 65, 80].map((at) => new Option(`at ${at}%+`, at, false, at === unit.reactAt)));
       threshold.disabled = busy;
       threshold.onchange = () => command({ type: 'reactions', unit: unit.id, at: Number(threshold.value) });
-      panel.append(row(...extra), row(...weapons), row('React with', ...reactions, threshold, button('Hold fire', () => unit.weapons.forEach((slot, weapon) => command({ type: 'reactions', unit: unit.id, weapon, on: holds })), { on: holds, title: 'React with nothing, to save power or stay hidden. Click again to react with everything.' })));
-      if (type.arcs === 6) panel.append(row('Shields:', button('Even', () => shields([1, 1, 1, 1, 1, 1])), button('Front', () => shields([4, 2, 0.3, 0.3, 0.3, 2])), button('Toward…', () => { mode = 'guard'; refresh(); }, { on: mode === 'guard', title: 'Click the map to shift shields that way, as often as you like.' }), button(`Follow enemy: ${unit.guarding ? 'on' : 'off'}`, () => command({ type: 'guard', unit: unit.id, on: !unit.guarding }), { on: unit.guarding, title: 'Whenever you end your turn, this machine turns its shields toward the enemies it can see. Setting the shields by hand switches this off.' })));
+      weapons.push(button('More…', () => { more = !more; refresh(); }, { on: more }));
+      const seldom = [row('React with', ...reactions, threshold, button('Hold fire', () => unit.weapons.forEach((slot, weapon) => command({ type: 'reactions', unit: unit.id, weapon, on: holds })), { on: holds, title: 'React with nothing, to save power or stay hidden. Press again to react with everything.' }))];
+      if (type.arcs === 6) seldom.push(row('Shields', button('Even', () => shields([1, 1, 1, 1, 1, 1])), button('Front', () => shields([4, 2, 0.3, 0.3, 0.3, 2])), button('Toward…', () => { mode = 'guard'; refresh(); }, { on: mode === 'guard', title: 'Pick a hex to shift shields that way, as often as you like.' }), button(`Follow enemy: ${unit.guarding ? 'on' : 'off'}`, () => command({ type: 'guard', unit: unit.id, on: !unit.guarding }), { on: unit.guarding, title: 'Whenever you end your turn, this machine turns its shields toward the enemies it can see. Setting the shields by hand switches this off.' })));
+      seldom.push(row(retreat));
+      for (const each of seldom) each.hidden = !more && !(leaving?.id === unit.id);
+      panel.append(row(...extra), row(...weapons), ...seldom);
     }
   }
   mark();
@@ -531,15 +571,15 @@ function explain() {
   const target = hover && unitAt(battle, hover);
   const here = hover && hexAt(battle, hover);
   const lines = [];
-  if (here) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? `, ore${here.ore < 999 ? ` (${here.ore} left)` : ''}. End your turn standing here to gather it.` : ''}`);
+  if (here) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? `, ore${here.ore < 999 ? ` (${here.ore} left)` : ''}` : ''}`);
   const lost = here && [...lastSeen.values()].find((spot) => !spot.now && same(spot, here));
-  if (lost) lines.push(`You last saw an enemy here: ${content.chassis[lost.chassis].name}, round ${lost.round}.`);
+  if (lost) lines.push(`Last seen here: ${content.chassis[lost.chassis].name}, round ${lost.round}`);
   const wrecks = here ? wrecksFor(battle, ME).filter((wreck) => wreck.q === here.q && wreck.r === here.r) : [];
   if (wrecks.length) {
     lines.push(`Wreck: ${wrecks.map((wreck) => content.chassis[wreck.chassis].name).join(', ')}`);
-    if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`End the turn here to eat it. Mends up to ${Math.round(mealAt(content, battle, here, ME))} body, even permanent wounds.`, ...(sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis))) ? [`Brings ${sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis)))} biomass.`] : []));
+    if (unit?.alive && unit.side === ME && unit.faction === 'hive') lines.push(`Eating it mends up to ${Math.round(mealAt(content, battle, here, ME))} body`, ...(sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis))) ? [`and brings ${sum(wrecks.filter((wreck) => unitById(battle, wreck.unit).side !== ME).map((wreck) => biomass(wreck.chassis)))} biomass`] : []));
   }
-  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push(`A storm is about to strike here, at the start of a turn of the side that called it. Leaving this hex on foot takes ${TIMES[content.rules.stormDrag] ?? `${content.rules.stormDrag} times`} the usual power.`, ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
+  if (here && battle.storms.some((storm) => distance(storm, here) <= 1)) lines.push('A storm will strike here.', ...(target?.alive && canSee(target) ? battle.storms.filter((storm) => distance(storm, here) <= 1).slice(0, 1).map((storm) => `If it stays: ${stormText(target, storm)}.`) : []));
   if (unit?.alive && unit.side === ME) {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
@@ -549,19 +589,18 @@ function explain() {
         if (links !== there) lines.push(there ? `It would be linked to ${there} ${there === 1 ? 'machine' : 'machines'} there, not ${links}.` : 'It would have no links there.');
         lines.push(...shotsFrom(unit, place));
       }
-      else if (![...places.values()].some(({ cost }) => cost > 0) && battle.active === ME) lines.push('No power left for walking. Walking uses the reactor. The battery is for weapons only.');
-      else lines.push('Click a lit hex to move or click an enemy to inspect it.');
-    } else if (mode === 'fold') lines.push(...(hover && !foldProblem(content, battle, unit, hover) ? [`Linked there to ${linked(content, battle, { ...unit, q: hover.q, r: hover.r }).length} machines. After a fold it can’t react, and its Eye doesn’t recharge next turn.`] : []), ...(hover && !foldProblem(content, battle, unit, hover) ? shotsFrom(unit, { ...hover, facing: foldFacing, fold: true }) : []), `Click a lit hex to fold there facing ${DIRECTIONS[foldFacing]}. Use Q or E to change facing.`);
+      else if (![...places.values()].some(({ cost }) => cost > 0) && battle.active === ME) lines.push('No power left for walking');
+    } else if (mode === 'fold') lines.push(...(hover && !foldProblem(content, battle, unit, hover) ? [`Linked there to ${linked(content, battle, { ...unit, q: hover.q, r: hover.r }).length} machines`] : []), ...(hover && !foldProblem(content, battle, unit, hover) ? shotsFrom(unit, { ...hover, facing: foldFacing, fold: true }) : []), `Pick a lit hex. It will face ${DIRECTIONS[foldFacing]}. ⟲ and ⟳ change that.`);
     else if (mode === 'forecast') {
       const slot = unit.weapons.find(({ id }) => content.weapons[id].delayed);
       const far = hover && distance(unit, hover) > rangeOf(content, slot.id, unit);
-      lines.push(far ? `Too far. A storm reaches ${rangeOf(content, slot.id, unit)} hexes.` : 'Click a hex to call a storm. At the start of your next turn it hits that hex and all adjacent hexes, including allies. Until then, the wind makes it hard to walk out.');
+      lines.push(far ? `Too far. A storm reaches ${rangeOf(content, slot.id, unit)} hexes.` : 'Pick a hex for the storm.');
       if (!far && hover) for (const each of shownUnits().filter((other) => other.alive && distance(other, hover) <= 1)) lines.push(`${label(each.id)}, if it stays: ${stormText(each, { ...hover, weapon: slot.id })}.`);
     }
-    else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power. Each keeps facing the way it does now.` : 'Click a marked machine to trade places with it.');
-    else if (mode === 'guard') lines.push('Click a hex to shift shields toward it.');
-    else if (mode === 'lane') lines.push(hover && distance(unit, hover) && ![0, 1, 5].includes((directionTo(unit, hover, unit.facing) - unit.facing + 6) % 6) ? 'A fire lane has to point ahead of the machine. Turn it first with Q or E.' : 'Click a hex to cover that direction.');
-    else if (mode === 'all') lines.push(...(target && target.side !== ME && canSee(target) ? salvoText(unit, target) : ['Click an enemy to fire everything at it.']));
+    else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power` : 'Pick a marked machine.');
+    else if (mode === 'guard') lines.push('Pick a hex to shift shields toward it.');
+    else if (mode === 'lane') lines.push(hover && distance(unit, hover) && ![0, 1, 5].includes((directionTo(unit, hover, unit.facing) - unit.facing + 6) % 6) ? 'That is behind the machine. Turn it first.' : 'Pick a hex to cover that direction.');
+    else if (mode === 'all') lines.push(...(target && target.side !== ME && canSee(target) ? salvoText(unit, target) : ['Pick an enemy.']));
     else if (target && target.side !== ME && canSee(target)) {
       const slot = unit.weapons[mode];
       const via = relayFor(unit, mode, target);
@@ -580,9 +619,24 @@ function explain() {
         if (force > 1) lines.push(`${{ hive: 'From hiding', caldian: 'Redlined', imperion: 'Linked allies hit this target' }[unit.faction]}: ${Math.round(100 * force - 100)}% more damage`);
         lines.push(`On a hit, after armour: ${damage(target, result.shield, result.structure)}.${target.shields.length ? ` ${target.shields.length === 1 ? 'Eye' : 'Shield on that side'}: ${Math.round(shieldAt(target, side))}` : ''}`);
       }
-    } else lines.push('Click an enemy to fire.');
+    } else lines.push('Pick an enemy.');
   }
+  if (finger && acts(unit, hover)) lines.push('Tap again to do it.');
   for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
+}
+
+/** Whether pressing this hex would give an order, and not only look at something. */
+function acts(unit, hex) {
+  if (!hex || !unit?.alive || unit.side !== ME || busy || battle.active !== ME || battle.winner !== null) return false;
+  const there = unitAt(battle, hex), foe = there && there.side !== ME && canSee(there);
+  switch (mode) {
+    case 'move': return !(there && canSee(there)) && places.get(`${hex.q},${hex.r}`)?.cost > 0;
+    case 'fold': return !foldProblem(content, battle, unit, hex);
+    case 'forecast': return distance(unit, hex) <= rangeOf(content, unit.weapons.find(({ id }) => content.weapons[id].delayed).id, unit);
+    case 'swap': return Boolean(there) && there !== unit && !swapProblem(content, battle, unit, there);
+    case 'guard': case 'lane': return distance(unit, hex) > 0;
+    default: return Boolean(foe);
+  }
 }
 
 /** Every position a walk passes through, the last one first. Without the start. */
@@ -665,7 +719,7 @@ function whyNoShot(unit, weaponId, target) {
   if (far > reach) return `Too far. It is ${far} hexes away and this weapon reaches ${reach}.`;
   if (far < minRange) return `Too close. This weapon needs at least ${minRange} hexes.`;
   if (!turnsToHit(unit, weaponId, target)) return 'The ground is in the way.';
-  return `It is behind this machine. Turn with Q or E${content.weapons[weaponId].relay && !unit.relayed && linked(content, battle, unit).length ? ', or choose Relay to fire through a linked machine' : ''}.`;
+  return `It is behind this machine. Turn it first${content.weapons[weaponId].relay && !unit.relayed && linked(content, battle, unit).length ? ', or choose Relay to fire through a linked machine' : ''}.`;
 }
 
 const canSee = (unit) => unit.side === ME || visibleEnemies(content, battle, ME).includes(unit);
@@ -712,8 +766,10 @@ const hexFrom = (event) => {
 };
 
 function listen() {
+$('field').addEventListener('pointerdown', (event) => { finger = event.pointerType === 'touch'; });
 $('field').onmousemove = (event) => {
-  if (!battle || !$('wait').hidden) return;
+  if (finger || !battle || // the browser also makes up mouse moves for a finger
+    !$('wait').hidden) return;
   const hex = hexFrom(event);
   if (hex?.q === hover?.q && hex?.r === hover?.r) return;
   hover = hex;
@@ -727,6 +783,13 @@ $('field').onclick = (event) => {
   const there = unitAt(battle, hex);
   const unit = unitById(battle, selected);
   const mine = unit?.alive && unit.side === ME;
+  // A finger cannot hover, so its first tap shows what the second one would do.
+  if (finger && !same(hex, hover)) {
+    hover = hex;
+    mark();
+    explain();
+    if (acts(unit, hex)) return;
+  }
   if (mine && mode === 'fold') { if (command({ type: 'fold', unit: unit.id, ...hex, facing: foldFacing })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'forecast') { if (command({ type: 'forecast', unit: unit.id, weapon: unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed), ...hex })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'swap') { if (there?.side === ME && there !== unit && command({ type: 'swap', unit: unit.id, with: there.id })) { mode = 'move'; refresh(); } return; }
@@ -768,8 +831,7 @@ addEventListener('keydown', (event) => {
   else if (key === 'Enter') endTurn();
   else if (key === 'f' && unit?.side === ME && ready(unit).length) { mode = 'all'; refresh(); }
   else if (key === 'Escape') { mode = 'move'; leaving = null; refresh(); }
-  else if (mode === 'fold' && 'qe'.includes(key)) { foldFacing = (foldFacing + (key === 'q' ? 5 : 1)) % 6; explain(); }
-  else if (unit?.side === ME && 'qe'.includes(key)) command({ type: 'step', unit: unit.id, step: key === 'q' ? 'left' : 'right' });
+  else if (unit?.side === ME && 'qe'.includes(key)) turn(key === 'q' ? 'left' : 'right');
   else if (unit?.side === ME && unit.weapons[Number(key) - 1] && canFire(content, battle, unit, Number(key) - 1)) { const index = Number(key) - 1; mode = content.weapons[unit.weapons[index].id].delayed ? 'forecast' : index; refresh(); }
 });
 }

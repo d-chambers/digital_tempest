@@ -10,7 +10,7 @@ Three factions fight over one buried thing: the **Caldian** Concern, the **Hives
 
 To run it from this folder instead, `npm start` serves the game and prints its address. `battle.html` is a single test battle. Campaigns are saved in the browser and belong to one address, so one begun on the website is not on localhost.
 
-It needs a desktop browser with WebGL 2, and has been tried mostly in Chromium and briefly in Firefox. Every push to `main` is tested and published.
+It needs a browser with WebGL 2, on a computer or a phone, and has been tried mostly in Chromium and briefly in Firefox. Safari has not been tried. Every push to `main` is tested and published.
 
 The machines are drawn from models ahead of time, and the pictures (147 MB) are in `assets/sprites/`. After changing a model, `node tools/bake.js` draws it again; it needs Blender 5 (see [ART](docs/ART.md)).
 
