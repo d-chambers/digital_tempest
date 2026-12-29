@@ -4,6 +4,7 @@ import { emblem, nameplate } from './marks.js';
 import { createMechs } from './mechs.js';
 import { bar, capital, count, h, livePortrait, number, paragraphs, portrait, shot, sure, tile } from './parts.js';
 import { createPilots } from './pilots.js';
+import { createSaves } from './saves.js';
 import { helpButton } from '../help.js';
 import { createStorm } from '../../art/title/storm.js';
 import { chassisFor, pointsOf, rankOf, unlockRank } from '../../campaign/gear.js';
@@ -15,41 +16,30 @@ import { campaign as rules } from '../../data/campaign.js';
 import { story } from '../../data/story.js';
 
 const ctx = { content, rules, story };
-const SLOT = 'digital-tempest-campaign';
 const REASONS = {
   no_credits: 'You can’t afford that', no_growth: 'This beast needs more growth', no_room: 'There is no room', locked: 'Your rank does not allow that yet', no_pilot: 'Nobody is assigned to it yet',
   too_many: 'Too many machines for your rank. Leave one behind', too_heavy: 'Too many points for your rank. Leave one behind or send lighter ones', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
   twice: 'It already has one of those', nothing_to_do: 'Nothing to improve', would_strand: 'You’d have no way to field a squad', no_fit: 'That does not fit',
 };
 
-/** options: { playBattle(setup, { saved, keep, tip, task, mealPay }) -> Promise<battle> }, where keep(battle) saves it, saved is one kept earlier, or null, tip is advice for a beginner, or null, task says in full what the mission asks, and mealPay is what eating an enemy wreck brings for each point it cost. */
+/** options: { playBattle(setup, { saved, keep, tip, task, mealPay, menu }) -> Promise<battle> }, where keep(battle) saves it, saved is one kept earlier, or null, tip is advice for a beginner, or null, task says in full what the mission asks, and mealPay is what eating an enemy wreck brings for each point it cost, and menu() gives back a way to the title, or null while the battle as it stands is not saved. */
 export function startCampaign(root, { playBattle = autoplayGently } = {}) {
+  const saves = createSaves((text) => load(ctx, text));
   let state = null;
+  let slot = null; // where this campaign is saved
   let difficulty = 'normal';
   let tab = 'contracts';
   let offerId = null;
 
   const words = () => story.factions[state.faction];
   const typeName = (id) => content.chassis[id].name;
-  const store = () => {
-    try { localStorage.setItem(SLOT, save(state)); } catch { /* Private windows may refuse; the game goes on unsaved. */ }
-  };
-  const stored = () => {
-    try { return load(ctx, localStorage.getItem(SLOT)); } catch { return null; }
-  };
+  const store = () => { state.savedAt = Date.now(); return saves.put(slot, save(state)); };
 
   // The battle in progress is saved after every order, so reloading cannot take anything back.
-  const keep = (mission, battle, marks) => {
-    try { localStorage.setItem(`${SLOT}-battle`, JSON.stringify({ mission, month: state.month, lost: state.lost, battle, marks })); } catch { /* As above. */ }
-  };
-  const forgetBattle = () => {
-    try { localStorage.removeItem(`${SLOT}-battle`); } catch { /* As above. */ }
-  };
+  const keep = (id, mission, { month, lost }, battle, marks) => saves.putBattle(id, { mission, month, lost, battle, marks });
   const keptBattle = (mission) => {
-    try {
-      const kept = JSON.parse(localStorage.getItem(`${SLOT}-battle`));
-      return kept?.mission === mission && kept.month === state.month && kept.lost === state.lost ? kept : null;
-    } catch { return null; }
+    const kept = saves.battle(slot);
+    return kept?.mission === mission && kept.month === state.month && kept.lost === state.lost ? kept : null;
   };
 
   function show(...nodes) {
@@ -90,35 +80,65 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     return result;
   }
 
-  // ---- Choosing a side
+  // ---- The title: go on, begin, or pick a saved campaign
 
   function title() {
-    state = null;
+    state = slot = null;
     menus();
-    const old = stored(), sky = h('canvas', { class: 'storm', 'aria-hidden': 'true' }), name = nameplate(), levels = Object.entries(rules.difficulties);
-    // The lamp follows the pointer, then the keyboard, and otherwise stays with the saved campaign.
-    const light = () => storm?.focus((page.querySelector('.side:hover') ?? page.querySelector('.side:focus-within'))?.dataset.faction ?? old?.faction ?? null);
-    const choices = levels.map(([id, level]) => h('button', { title: level.text, onclick: () => { difficulty = id; mark(); } }, level.name));
-    const mark = () => { choices.forEach((button, i) => { const on = levels[i][0] === difficulty; button.className = on ? 'on' : ''; button.setAttribute('aria-pressed', on); }); };
-    const sides = Object.entries(story.factions).map(([id, side]) => {
-      const mine = old?.faction === id;
-      return h('section', { class: `side${mine ? ' saved' : ''}`, 'data-faction': id, onpointerenter: light, onpointerleave: light, onfocusin: light, onfocusout: light },
-        h('div', { class: 'sign' }, emblem(id), h('h2', {}, side.name), helpButton(side.name, [[null, side.pitch]])), h('p', { class: 'read' }, side.motto),
-        mine ? h('p', { class: 'small' }, `Saved campaign · month ${old.month}, ${side.ranks[old.rank]}${old.difficulty ? `, ${rules.difficulties[old.difficulty].name.toLowerCase()}` : ''}${old.status === 'active' ? '' : `, ${old.status}`}`) : null,
-        h('div', { class: 'row' },
-          mine ? h('button', { class: 'main', onclick: () => { state = old; if (state.report) debrief(state.report); else if (state.pending) fight(pendingSetup(ctx, state)); else base(); } }, 'Continue') : null,
-          old?.status === 'active' ? sure({}, mine ? 'Start over' : 'Start over as this side', `Erase month ${old.month} of ${mine ? 'this' : 'the saved'} campaign?`, () => begin(id)) : h('button', { class: old ? null : 'main', onclick: () => begin(id) }, 'Begin')));
-    });
+    const sky = h('canvas', { class: 'storm', 'aria-hidden': 'true' }), name = nameplate(), deck = h('div', { class: 'deck', tabindex: '-1' });
+    let storm = null, last = null;
+    // The lamp follows the pointer, then the keyboard, and otherwise stays with the campaign that Continue opens.
+    const light = () => storm?.focus((deck.querySelector('[data-faction]:hover') ?? deck.querySelector('[data-faction]:focus-within'))?.dataset.faction ?? last);
+    for (const event of ['pointerover', 'pointerleave', 'focusin', 'focusout']) deck.addEventListener(event, () => light());
+    const view = (kind, side, ...nodes) => {
+      last = side;
+      deck.dataset.view = kind;
+      deck.replaceChildren(...nodes.filter(Boolean));
+      if (!deck.isConnected) return;
+      deck.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      light();
+    };
+    const back = () => h('button', { class: 'back', onclick: front }, 'Back');
+    function front() {
+      const all = saves.list(), latest = all.find((each) => each.state.status === 'active');
+      if (!all.length) return choose();
+      return view('front', latest?.state.faction ?? null,
+        latest ? h('button', { class: 'main', onclick: () => resume(latest) }, 'Continue', h('span', { class: 'small' }, `${story.factions[latest.state.faction].name}, month ${latest.state.month}`)) : null,
+        h('button', { class: latest ? null : 'main', onclick: choose }, 'New game'), h('button', { onclick: pick }, 'Load game'));
+    }
+    function choose() {
+      const levels = Object.entries(rules.difficulties);
+      const choices = levels.map(([id, level]) => h('button', { title: level.text, onclick: () => { difficulty = id; mark(); } }, level.name));
+      const mark = () => { choices.forEach((button, i) => { const on = levels[i][0] === difficulty; button.className = on ? 'on' : ''; button.setAttribute('aria-pressed', on); }); };
+      mark();
+      view('new', null,
+        h('div', { class: 'sides' }, Object.entries(story.factions).map(([id, side]) => h('section', { class: 'side', 'data-faction': id },
+          h('div', { class: 'sign' }, emblem(id), h('h2', {}, side.name), helpButton(side.name, [[null, side.pitch]])), h('p', { class: 'read' }, side.motto),
+          h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => begin(id) }, 'Begin'))))),
+        h('div', { class: 'row levels' }, saves.list().length ? back() : null, choices, helpButton('Difficulty', [[null, ...levels.map(([, level]) => [`${level.name}.`, level.text])]])));
+    }
+    function pick() {
+      const all = saves.list();
+      if (!all.length) return choose();
+      return view('load', null, h('div', { class: 'saves' }, all.map((each) => {
+        const { faction, month, rank, difficulty: level, status, pending, savedAt } = each.state, side = story.factions[faction];
+        const about = [`Month ${month}`, side.ranks[rank], level && rules.difficulties[level].name, status !== 'active' ? capital(status) : pending ? 'In battle' : null];
+        return h('div', { class: 'save', 'data-faction': faction },
+          h('button', { onclick: () => resume(each) }, emblem(faction), h('span', {}, h('b', {}, side.name), h('span', { class: 'small' }, about.filter(Boolean).join(' · '))),
+            savedAt ? h('span', { class: 'small dim' }, new Date(savedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : null),
+          sure({ class: 'drop' }, 'Delete', 'Delete it?', () => { saves.remove(each.id); pick(); }));
+      })), h('div', { class: 'row levels' }, back()));
+    }
     const page = h('main', { class: 'title' }, sky,
-      h('header', {}, h('h1', {}, h('span', { class: 'unseen' }, story.title), name), h('p', {}, 'The ore is alive, and the mines are waking it up.')),
-      h('div', { class: 'sides' }, sides),
-      h('div', { class: 'row levels' }, h('span', {}, 'New campaign'), choices, helpButton('Difficulty', [[null, ...levels.map(([, level]) => [`${level.name}.`, level.text])]])));
-    mark();
+      h('header', {}, h('h1', {}, h('span', { class: 'unseen' }, story.title), name), h('p', {}, 'The ore is alive, and the mines are waking it up.')), deck);
+    front();
     show(page);
     const place = () => {
       const from = sky.getBoundingClientRect(), box = (node) => { const r = node.getBoundingClientRect(); return { x: r.x - from.x, y: r.y - from.y, width: r.width, height: r.height }; };
-      const [first, middle, third] = sides.map(box), across = third.x > first.x + 1, head = box(sky.nextSibling);
-      return { name: box(name), middle: middle.x + middle.width / 2, feet: first.y - (across ? 6 : 26) + (from.height < 500 ? 34 : 0), apart: across ? middle.x - first.x : from.width / 3.1, room: first.y - head.y - head.height, dark: [first.y - 40, first.y + 150] };
+      // The machines stand above their own sides where those are next to each other, and in the same places above anything else.
+      const [first, second] = [...deck.querySelectorAll('.side')].map(box), head = box(sky.nextSibling), top = (first ?? box(deck)).y, tall = innerWidth <= 560 || (innerWidth <= 900 && innerHeight >= innerWidth);
+      return { name: box(name), middle: from.width / 2, feet: top - (tall ? 26 : 6) + (from.height < 500 ? 34 : 0), apart: tall ? from.width / 3.1 : first ? second.x - first.x : Math.min(from.width * 0.31, from.height < 500 ? 380 : 620), room: top - head.y - head.height, dark: [top - 40, top + 150] };
     };
     try {
       storm = createStorm(sky, { base: new URL('../../../assets/title/', import.meta.url), place, lost: () => page.classList.remove('live') });
@@ -128,7 +148,20 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     window.storm = storm;
   }
 
+  function resume({ id }) {
+    // Read again, because another tab may have played on or deleted it since the menu was drawn.
+    const found = saves.get(id);
+    if (!found) return title();
+    [slot, state] = [id, found];
+    tab = 'contracts';
+    offerId = null;
+    store(); // so that it is now the one played last
+    if (state.report) return debrief(state.report);
+    return state.pending ? fight(pendingSetup(ctx, state)) : base();
+  }
+
   function begin(faction) {
+    slot = saves.fresh();
     state = newCampaign(ctx, { faction, difficulty, seed: Math.floor(Math.random() * 2 ** 31) });
     tab = 'contracts';
     offerId = null;
@@ -252,18 +285,18 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   function depart(id) {
     const result = embark(ctx, state, id);
     if (!result.ok) return notice(REASONS[result.reason], true);
-    forgetBattle();
+    saves.removeBattle(slot);
     store();
     return fight(result.setup);
   }
 
   async function fight(setup) {
-    const here = state;
+    const here = state, at = slot;
     page('In the field', null, ['Waiting for word.']);
     const kept = keptBattle(here.pending);
-    let battle;
+    let battle, safe = Boolean(saves.get(at)?.pending);
     try {
-      battle = await playBattle(setup, { saved: kept?.battle ?? null, marks: kept?.marks ?? [], keep: (now, marks) => keep(here.pending, now, marks), tip: words().tips[state.won + state.lost] ?? null, task: goalText(here.offers.find((offer) => offer.id === here.pending)), mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
+      battle = await playBattle(setup, { saved: kept?.battle ?? null, marks: kept?.marks ?? [], keep: (now, marks) => { safe = keep(at, here.pending, here, now, marks); }, menu: () => (safe ? () => location.reload() : null), tip: words().tips[state.won + state.lost] ?? null, task: goalText(here.offers.find((offer) => offer.id === here.pending)), mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
     } catch (error) {
       console.error(error);
       page('Battle interrupted', null, ['The mission is still active. You can try the battle again.'], h('button', { class: 'main', onclick: () => fight(pendingSetup(ctx, here)) }, 'Try again'), h('button', { onclick: title }, 'Leave'));
@@ -274,8 +307,9 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     offerId = null;
     // Kept until it has been read, so that reloading does not skip it.
     state.report = report;
-    store();
-    forgetBattle();
+    const stored = store();
+    saves.removeBattle(slot);
+    if (!stored) store(); // there may be room for it now
     debrief(report);
   }
 
@@ -328,7 +362,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const won = state.status === 'won';
     page(won ? 'Campaign won' : 'Campaign lost', words().voice, words().ending[won ? 'won' : 'lost'],
       h('p', { class: 'dim' }, `${count(state.month, 'month')}, ${count(state.won, 'mission')} won, ${state.lost} lost, ${state.fallen.filter((each) => each.cause === 'battle').length} dead in battle.`),
-      h('button', { class: 'main', onclick: title }, 'Begin again'));
+      h('button', { class: 'main', onclick: title }, 'Main menu'));
   }
 
   title();

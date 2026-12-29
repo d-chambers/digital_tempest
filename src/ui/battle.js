@@ -37,6 +37,7 @@ let busy = false;
 let view = null;
 let keepBattle = () => {}; // called with the battle after every order, to save it
 let mayQuit = false; // whether the player may leave an unfinished battle
+let toMenu = () => null; // gives back a way to the title in the middle of a campaign's battle, if the battle is saved
 let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
 let finger = false; // whether the last press on the map was a finger, which has no way to hover
 let lastMine = null; // the player's own machine that was selected last
@@ -86,8 +87,9 @@ export function createBattleScreen(root) {
 }
 
 /** Plays one battle to its end, and resolves with it once the player leaves. */
-async function play(setup, { leave = 'Leave', quit = false, barks = () => null, saved = null, marks = [], keep = () => {}, tip = null, task = null, mealPay = 0 } = {}) {
+async function play(setup, { leave = 'Leave', quit = false, barks = () => null, saved = null, marks = [], keep = () => {}, tip = null, task = null, mealPay = 0, menu = () => null } = {}) {
   mayQuit = quit;
+  toMenu = menu;
   biomass = (chassis) => Math.round(content.chassis[chassis].cost * mealPay);
   barksOf = barks;
   battle = saved ? renew(content, saved) : createBattle(content, setup);
@@ -167,6 +169,8 @@ function options() {
   speeds.append(...choices);
   rest.append(Object.assign(document.createElement('button'), { textContent: 'Help', className: $('gear').classList.contains('new') ? 'on' : '', onclick: () => { $('gear').classList.remove('new'); openHelp('How to play', helpText()); } }));
   if (mayQuit && battle.winner === null) rest.append(Object.assign(document.createElement('button'), { textContent: $('leave').textContent, onclick: () => { closeCard(); $('leave').onclick(); } }));
+  const away = toMenu();
+  if (away) rest.append(Object.assign(document.createElement('button'), { textContent: 'Main menu', title: 'The battle is saved', onclick: away }));
   openCard('Options', heading, speeds, rest);
 }
 
@@ -180,7 +184,7 @@ function helpText() {
     ['Tip', advice?.tip],
     ['Controls', ...(touch
       ? ['Tap a hex to see what walking there would do. Tap it again to go.', 'Tap an enemy to see what you can hit it with, then tap an attack. Tap an enemy twice quickly to read about it.', 'Drag to look around. Pinch to zoom.', 'Tap the name of a machine to fold its menu away. Tap the top of the screen to read what has happened.']
-      : ['Click a lit hex to walk there.', 'Click an enemy to see what you can hit it with, then click an attack. Double-click an enemy to read about it.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
+      : ['Click a lit hex to walk there.', 'Click an enemy to see what you can hit it with, then click an attack. Double-click an enemy to read about it.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, Escape goes back to walking, and O opens the options.'])],
     ['Good to know', ...MARKS, ...GOOD_TO_KNOW[faction]],
     [unit?.alive ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(unit?.alive ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
   ];
@@ -1127,6 +1131,7 @@ addEventListener('keydown', (event) => {
     if (ending || !living(battle, ME).some(untouched)) endTurn();
     else { ending = true; refresh(); }
   }
+  else if (key === 'o') options();
   else if (key === 'f' && unit?.side === ME && ready(unit).length) { mode = 'all'; refresh(); }
   else if (key === 'Escape') { if (unit?.side !== ME && unitById(battle, lastMine)?.alive) return select(lastMine); mode = 'move'; ending = false; leaving = target = null; refresh(); }
   else if (unit?.side === ME && 'qe'.includes(key)) turn(key === 'q' ? 'left' : 'right');
