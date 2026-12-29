@@ -43,6 +43,7 @@ let lastMine = null; // the player's own machine that was selected last
 const toured = new Set(); // whom Next has already shown this turn
 let ending = false; // whether Enter has asked if the turn should end although some machines did nothing
 let offered = new Map(); // what has been on offer against this target: weapon -> its name, so that nothing moves under the mouse
+let poised = null; // what the button under the mouse would take, as [reactor, battery]
 let probing = null; // the weapon whose attack button the mouse is on
 let target = null; // id of the enemy whose attacks are on offer beside it
 const TWICE = 450; // two presses within this many milliseconds are a double click
@@ -129,7 +130,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
 const SEAM = `From round ${content.rules.seamRound}, you score a point at the start of each of your turns if one of your units stands on the green ground in the middle and no enemy does. Units that crouch or lie dormant do not count.`;
 const TOUCHABLE = 38; // a hex is at least this many pixels wide when a battle opens
 
-const MARKS = ['A yellow dot marks a machine that has done nothing yet this turn.', 'Beside an attack stands the power it takes. The arrow ↩ says that the enemy may shoot back.', 'A red question mark shows where you last saw an enemy.'];
+const MARKS = ['A yellow dot marks a machine that has done nothing yet this turn.', 'Point at a move or an attack, and the lamps of the power it takes blink. Beside an attack stands the same as a number. The arrow ↩ says that the enemy may shoot back.', 'A red question mark shows where you last saw an enemy.'];
 const GOOD_TO_KNOW = {
   caldian: ['A crouching frame is harder to hit.', 'Walking uses the reactor. The battery is for weapons only.'],
   hive: ['Half of every wound stays open until the battle is over, unless the beast eats a wreck. To eat, end your turn on the wreck.', 'When a beast dies, the others near it rush at whoever killed it, unless they are dormant or next to another enemy.', 'A moon marks a dormant beast. It turns bright once the beast is ready to ambush.'],
@@ -375,15 +376,44 @@ function drain() {
 
 // ---- Panel
 
-function button(text, action, { on = false, off = false, title = '', kind = null } = {}) {
+function button(text, action, { on = false, off = false, title = '', kind = null, cost = null } = {}) {
   const element = document.createElement('button');
   element.textContent = text;
   element.title = title;
   element.className = on ? 'on' : '';
   if (kind) element.dataset.kind = kind;
+  if (cost && !off && cost[0] <= (unitById(battle, selected)?.reactor ?? 0)) { // what cannot be paid is refused, and takes nothing
+    element.onpointerenter = ({ pointerType }) => { if (pointerType !== 'touch') light(poised = cost); };
+    element.onpointerleave = () => { poised = null; explain(); };
+  }
   element.disabled = off || busy || battle.winner !== null;
   element.onclick = action;
   return element;
+}
+
+/** The power that is left, as two groups of lamps in one row. light() says what an order would take, and those lamps blink. */
+let light = () => {};
+function lamps(groups) {
+  const box = Object.assign(document.createElement('div'), { className: 'lamps' });
+  // One lamp stands for a round amount, so large that they fit in one row.
+  const each = [10, 20, 40, 80].find((size) => sum(groups.map(({ max }) => Math.ceil(max / size))) <= 28) ?? 160;
+  const parts = groups.map(({ name, value, max, kind }) => {
+    const part = Object.assign(document.createElement('div'), { className: kind }), label = document.createElement('span'), row = document.createElement('div'), takes = document.createElement('b');
+    label.append(`${name} ${Math.round(value)} `, takes);
+    const all = Array.from({ length: Math.ceil(max / each) }, () => document.createElement('i'));
+    part.style.flexGrow = all.length;
+    row.append(...all);
+    part.append(label, row);
+    box.append(part);
+    return { all, value, takes };
+  });
+  light = (spent = [0, 0]) => parts.forEach(({ all, value, takes }, which) => {
+    const cost = Math.min(value, spent[which] ?? 0), share = (power, at) => `${100 * Math.max(0, Math.min(1, power / each - at))}%`;
+    takes.textContent = Math.round(cost) ? `−${Math.round(cost)}` : '';
+    all.forEach((lamp, at) => { lamp.style.setProperty('--on', share(value, at)); lamp.style.setProperty('--stays', share(value - cost, at)); });
+  });
+  light();
+  return box;
 }
 
 function bar(name, value, max, colour) {
@@ -488,6 +518,7 @@ function remember() {
 }
 
 function refresh() {
+  poised = null;
   if (!busy) remember();
   const over = battle.winner !== null && told;
   const outcome = battle.winner === 'draw' ? 'Draw' : battle.winner === ME ? 'Victory' : 'Defeat';
@@ -543,21 +574,22 @@ function refresh() {
     if (!mine && unit.devices.length) panel.append(Object.assign(document.createElement('div'), { textContent: unit.devices.map((id) => content.devices[id].name).join(', '), className: 'hint' }));
     if (mine) {
       // What a machine needs just to run is gone before it can be spent.
-      bars.append(bar('Reactor', unit.reactor, type.reactor - type.upkeep, '#e8c14a'));
-      if (type.battery) bars.append(bar(unit.faction === 'imperion' ? 'Linked batteries' : 'Battery', batteryLeft(content, battle, unit), type.battery + sum(linked(content, battle, unit).map((other) => other.stats.battery)), '#8bc34a'));
+      const groups = [{ name: 'Reactor', kind: 'reactor', value: unit.reactor, max: type.reactor - type.upkeep }];
+      if (type.battery) groups.push({ name: unit.faction === 'imperion' ? 'Linked batteries' : 'Battery', kind: 'battery', value: batteryLeft(content, battle, unit), max: type.battery + sum(linked(content, battle, unit).map((other) => other.stats.battery)) });
+      vitals.after(lamps(groups));
       const weapons = unit.weapons.map((slot, index) => {
         const weapon = content.weapons[slot.id];
         const most = weapon.delayed ? unit.stats.storms : weapon.shots;
         return button(`${index + 1}. ${weapon.name} ${'●'.repeat(slot.shots)}${'○'.repeat(Math.max(0, most - slot.shots))}${slot.ammo === null || slot.ammo > 6 ? '' : ` ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
-          kind: weapon.kind, on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index),
+          kind: weapon.kind, on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index), cost: fromBoth(unit, shotCost(content, battle, unit, slot)),
           title: `${slot.ammo === null ? '' : `${slot.ammo} rounds left. `}${Math.round(shotCost(content, battle, unit, slot))} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
         });
       });
       const feeding = []; // orders for the whole pack, under More
       const later = []; // below the weapons, where it cannot push one of them from under the mouse
-      const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => turn('left'), { title: 'Turn left (Q)' }), button('⟳', () => turn('right'), { title: 'Turn right (E)' })];
+      const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => turn('left'), { title: 'Turn left (Q)', cost: mode === 'fold' || unit.crouched ? null : [type.turn, 0] }), button('⟳', () => turn('right'), { title: 'Turn right (E)', cost: mode === 'fold' || unit.crouched ? null : [type.turn, 0] })];
       if (unit.faction === 'caldian') {
-        extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id }), { title: `Costs ${type.crouch} power. A crouching frame is ${rules.crouchTarget}% harder to hit, and low ground can hide it. It can’t walk or turn, sees less over hills, and its own shots are ${rules.crouchShooter}% less likely to hit.` }));
+        extra.push(button(unit.crouched ? 'Stand' : 'Crouch', () => command({ type: 'crouch', unit: unit.id }), { cost: [type.crouch, 0], title: `Costs ${type.crouch} power. A crouching frame is ${rules.crouchTarget}% harder to hit, and low ground can hide it. It can’t walk or turn, sees less over hills, and its own shots are ${rules.crouchShooter}% less likely to hit.` }));
         extra.push(button('Fire lane', () => { mode = 'lane'; refresh(); }, { on: mode === 'lane', off: unit.quiet, title: `${unit.quiet ? 'Not now: a frame that has fired a borrowed shot can’t react this turn.\n' : ''}${battle.round < rules.reactionsFrom ? `It has no use yet: nobody shoots back before round ${rules.reactionsFrom}.\n` : ''}Spend ${rules.laneCost} power to cover one direction until your next turn. React only there, up to twice per enemy, with ${percent(rules.laneForce)} more damage and no aim penalty for reacting or crouching.` }));
         if (type.calls && rules.call && !unit.called) {
           const called = callable(content, battle, unit);
@@ -569,7 +601,7 @@ function refresh() {
         });
       }
       if (unit.faction === 'hive') {
-        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${percent(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
+        extra.push(button(unit.crouched ? 'Wake' : 'Lie dormant', () => command({ type: 'crouch', unit: unit.id }), { cost: [type.crouch, 0], title: `A dormant beast usually can’t be seen from more than ${rules.dormantSeen} hexes away, and it heals twice as fast. It strikes ${percent(rules.ambush)} harder if it has been dormant since the turn began, or when it reacts. Attacking wakes it, and so does getting up to walk.` }));
         const awake = living(battle, ME).filter((other) => !other.crouched && other.reactor >= other.stats.crouch);
         if (awake.length > 1) feeding.push(button('All lie dormant', () => awake.forEach((other) => command({ type: 'crouch', unit: other.id })), { title: 'Hides every beast that is still awake and has the power for it. Do this last, before you end your turn.' }));
         // Only worth asking when there is somebody to feed.
@@ -680,11 +712,11 @@ function offer() {
     return row;
   });
   // The last two rows keep their place too: whether to fire everything, or what stands in the way, and whether the enemy may answer.
-  if (!attacks.size) probing = null;
+  if (![...attacks.values()].some(({ index }) => index === probing)) probing = null;
   const several = sum([...attacks.values()].map(({ shots }) => shots)) > 1;
   if (several) offered.all = true;
   if (!attacks.size) rows.push(Object.assign(document.createElement('span'), { textContent: why }));
-  else if (offered.all) rows.push(button('All', () => salvo(unit, enemy), { off: !several, title: 'Fires every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed' }));
+  else if (offered.all) rows.push(button('All', () => salvo(unit, enemy), { off: !several, cost: fromBoth(unit, salvoPlan(unit, enemy).cost), title: 'Fires every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed' }));
   if (offered.size) {
     const back = small('↩ may shoot back', 'back'), shooters = [...attacks.values()].map(({ index }) => relayFor(unit, index, enemy) ?? unit);
     back.style.visibility = shooters.some((shooter) => answers(shooter, enemy)) ? '' : 'hidden';
@@ -699,9 +731,10 @@ function placeOffer() {
   const stage = $('stage'), seen = at && at.x > 0 && at.x < stage.clientWidth && at.y < stage.clientHeight - below && view.where(target).y > above;
   box.style.visibility = seen ? '' : 'hidden'; // never beside something else
   if (!seen) return;
-  const half = box.offsetWidth / 2 + 6, room = stage.clientHeight - below - box.offsetHeight - 6, under = view.where(target);
-  const y = at.y - box.offsetHeight - 14 > above ? at.y - box.offsetHeight - 14 : under.y + 26;
-  box.style.transform = `translate(${Math.round(Math.max(half, Math.min(stage.clientWidth - half, at.x)) - half + 6)}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
+  const wide = box.offsetWidth, tall = box.offsetHeight, room = stage.clientHeight - below - tall - 6, under = view.where(target), aside = 3.6 * view.camera.scale + 10;
+  // Over the enemy, or under it, or else beside it, but never on it: it can be clicked again.
+  const [x, y] = at.y - tall - 14 > above ? [at.x - wide / 2, at.y - tall - 14] : under.y + 26 < room ? [at.x - wide / 2, under.y + 26] : [under.x + aside + wide < stage.clientWidth ? under.x + aside : under.x - aside - wide, under.y - tall / 2];
+  box.style.transform = `translate(${Math.round(Math.max(6, Math.min(stage.clientWidth - wide - 6, x)))}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
 }
 
 /** What one shot at an enemy would cost and do. */
@@ -736,7 +769,7 @@ function explain() {
   const unit = unitById(battle, selected);
   const target = hover && unitAt(battle, hover);
   const lines = [];
-  const probed = probing !== null && offeredTo();
+  const probed = probing !== null && offeredTo()?.alive && canAim(unit, probing, offeredTo()) ? offeredTo() : null;
   if (probed) lines.push(...shotText(unit, probing, probed));
   const here = !probed && hover && hexAt(battle, hover);
   if (here && !(finger && mode === 'move')) lines.push(`Height ${here.height}, ${content.terrain[here.terrain].name.toLowerCase()}${here.ore ? `, ore${here.ore < 999 ? ` (${here.ore} left)` : ''}` : ''}`);
@@ -752,7 +785,7 @@ function explain() {
     if (mode === 'move') {
       const place = hover && places.get(`${hover.q},${hover.r}`);
       if (place && place.cost) {
-        lines.push(`Move: ${Math.round(place.cost + unit.reactor - upright(unit).reactor)} of ${Math.round(unit.reactor)} power${unit.crouched ? `, including ${unit.faction === 'hive' ? 'waking' : 'standing'} up` : ''}${finger ? '' : `, ending up facing ${DIRECTIONS[place.facing]}`}`);
+        if (!finger) lines.push(`Move: ${Math.round(place.cost + unit.reactor - upright(unit).reactor)} of ${Math.round(unit.reactor)} power${unit.crouched ? `, including ${unit.faction === 'hive' ? 'waking' : 'standing'} up` : ''}${finger ? '' : `, ending up facing ${DIRECTIONS[place.facing]}`}`);
         const links = linked(content, battle, unit).length, there = linked(content, battle, { ...unit, q: place.q, r: place.r }).length;
         if (links !== there) lines.push(there ? `Links there: ${there}, now ${links}` : 'No links there');
         lines.push(...shotsFrom(unit, place));
@@ -768,11 +801,12 @@ function explain() {
     else if (mode === 'swap') lines.push(target && target !== unit && !swapProblem(content, battle, unit, target) ? `Trade places with ${content.chassis[target.chassis].name} for ${content.rules.swapCost} battery power` : 'Pick a marked machine.');
     else if (mode === 'guard') lines.push('Pick a hex to shift shields toward it.');
     else if (mode === 'lane') lines.push(hover && distance(unit, hover) && ![0, 1, 5].includes((directionTo(unit, hover, unit.facing) - unit.facing + 6) % 6) ? 'That is behind the machine. Turn it first.' : 'Pick a hex to cover that direction.');
-    else if (mode === 'all') lines.push(...(target && target.side !== ME && canSee(target) ? salvoText(unit, target) : ['Pick an enemy.']));
+    else if (mode === 'all') lines.push(...(target && target.side !== ME && canSee(target) ? salvoPlan(unit, target).text : ['Pick an enemy.']));
     else if (target && target.side !== ME && canSee(target)) {
       lines.push(...shotText(unit, mode, target));
     } else lines.push('Pick an enemy.');
   }
+  if (!poised) light(planned(unit, target, probed));
   if (aiming()) lines.push('Tap again');
   for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
   // On a phone it takes the place of the menu's buttons, so that together they hide no more of the map than before.
@@ -788,6 +822,26 @@ function explain() {
   // With the menu folded there is no such place, and the box may have to make way for the hex that is to be tapped again.
   const at = view.project(hover), stage = $('stage').getBoundingClientRect(), { left, right, top, bottom } = box.getBoundingClientRect(), [x, y] = [at.x + stage.left, at.y + stage.top];
   box.classList.toggle('away', x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 24);
+}
+
+/** Shots take from the reactor first, then from the battery. */
+const fromBoth = (unit, cost) => [Math.min(unit.reactor, cost), Math.max(0, cost - unit.reactor)];
+
+/** What the order now being looked at would take, as [reactor, battery]. `probed` is the enemy of the attack button under the mouse. */
+function planned(unit, target, probed) {
+  const shot = (index, enemy) => fromBoth(unit, shotCost(content, battle, unit, unit.weapons[index], enemy && relayFor(unit, index, enemy)));
+  if (probed) return shot(probing, probed);
+  if (!acts(unit, hover)) return [0, 0];
+  switch (mode) {
+    case 'move': return [places.get(`${hover.q},${hover.r}`).cost + unit.reactor - upright(unit).reactor, 0];
+    case 'fold': return [0, content.rules.foldCost * unit.stats.foldCost];
+    case 'swap': return [0, content.rules.swapCost];
+    case 'forecast': return shot(unit.weapons.findIndex(({ id }) => content.weapons[id].delayed), null);
+    case 'all': return fromBoth(unit, salvoPlan(unit, target).cost);
+    case 'guard': return [0, 0];
+    case 'lane': return [0, 1, 5].includes((directionTo(unit, hover, unit.facing) - unit.facing + 6) % 6) && unit.reactor >= content.rules.laneCost ? [content.rules.laneCost, 0] : [0, 0];
+    default: return shot(mode, target);
+  }
 }
 
 /** Whether a finger has been shown an order that a second tap would give. */
@@ -868,7 +922,7 @@ function shotsFrom(unit, place) {
 const ready = (unit) => unit.weapons.map((slot, index) => ({ slot, index, weapon: content.weapons[slot.id] })).filter(({ index, weapon }) => !weapon.delayed && canFire(content, battle, unit, index)).sort((a, b) => b.weapon.shield - a.weapon.shield);
 
 /** Everything a machine could fire at an enemy with the power it has, in that order. */
-function salvoText(unit, target) {
+function salvoPlan(unit, target) {
   const all = energyLeft(content, battle, unit), lines = [], after = { ...unit };
   let left = all;
   for (const { slot, index, weapon } of ready(unit)) {
@@ -886,7 +940,7 @@ function salvoText(unit, target) {
       lines.push(`${index + 1}. ${weapon.name}: ${shots} × ${Math.round(chance)}%${via ? ', relayed' : ''}`);
     }
   }
-  return lines.length ? [`Fire everything: up to ${Math.round(all - left)} of ${Math.round(all)} power`, ...lines] : ['No weapon can hit it from here.'];
+  return { cost: all - left, text: lines.length ? [`Fire everything: up to ${Math.round(all - left)} of ${Math.round(all)} power`, ...lines] : ['No weapon can hit it from here.'] };
 }
 
 function salvo(unit, target) {
@@ -952,6 +1006,8 @@ const hexFrom = (event) => {
 
 function listen() {
 $('field').addEventListener('pointerdown', (event) => { finger = event.pointerType === 'touch'; });
+// Beside the map the mouse points at nothing on it.
+$('field').onpointerleave = ({ pointerType }) => { if (pointerType !== 'touch' && battle && hover) unpoint(); };
 $('field').onpointermove = (event) => {
   if (event.pointerType === 'touch') return;
   finger = false;
