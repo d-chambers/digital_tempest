@@ -1,16 +1,17 @@
-// The Furnace works: Caldian's building. A furnace that must not go out, a gantry, and a gun on the roof.
+// The Furnace works: Caldian's building. A great iron bottle with a furnace in it that must not go out, a belt that
+// feeds it, and guns on a tower.
 import { building } from '../kits/building.js';
 import { walker } from '../kits/walker.js';
 
 export const works = building(walker({
   id: 'works', legs: { thigh: 1, shin: 1, hip: 1.9, stride: 1.1 },
-  body: { centre: 4.0, radius: [5.8, 5.4, 5.8] },
+  body: { centre: 4.6, radius: [5.8, 5.8, 5.8] },
   mounts: {
-    guns: [{ at: [1.6, 6.6, 4.0] }],
-    lamps: [{ at: [-0.6, 1.8, 4.4], colour: [3.2, 1.1, 0.2], reach: 9, halo: 2, flicker: true }, { at: [-1.6, 7, -1.6], colour: [1.4, 0.4, 0.07], reach: 6 }],
-    stacks: [{ at: [-3.0, 9.6, -2.0], size: 1.5 }, { at: [-0.9, 10.8, -2.4], size: 1.6 }],
+    guns: [{ at: [3.05, 5.55, 5.5] }],
+    lamps: [{ at: [-0.75, 1.9, 4.4], colour: [3.2, 1.1, 0.2], reach: 9, halo: 2, flicker: true }, { at: [-0.75, 11, -0.55], colour: [1.4, 0.4, 0.07], reach: 6 }],
+    stacks: [{ at: [-0.75, 11, -0.55], size: 1.8 }, { at: [-3.0, 9.2, -2.35], size: 1.2 }, { at: [-3.75, 7.8, -2.1], size: 0.9 }],
   },
-  turret: { centre: 4.2, half: 7.4, glsl: `
+  turret: { centre: 3.7, half: 7.3, glsl: `
 void part(vec3 p){
   vec3 a=vec3(abs(p.x),p.yz);
   U(cb(p-vec3(0,.3,0),vec3(4.3,.32,3.7),.14),2.,p); U(cb(p-vec3(-.6,2.5,-.2),vec3(3.2,2.4,3.0),.25),1.,p); U(cb(p-vec3(-.6,5.05,-.2),vec3(3.35,.26,3.15),.08),9.,p);

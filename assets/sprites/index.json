@@ -1,110 +1,110 @@
 {
  "lampman": {
-  "bytes": 2483904,
-  "hash": "472d7644779d8a81"
+  "bytes": 4304175,
+  "hash": "302a6d91d35c4186"
  },
  "courier": {
-  "bytes": 2964981,
-  "hash": "fd116b4b7cab839d"
+  "bytes": 3783326,
+  "hash": "514f4130995a638b"
  },
  "sexton": {
-  "bytes": 4695119,
-  "hash": "a19a1fc6a9ad8245"
+  "bytes": 6696015,
+  "hash": "d603bf9a10be8d5b"
  },
  "drover": {
-  "bytes": 6006261,
-  "hash": "e072189630d7e89e"
+  "bytes": 7803247,
+  "hash": "c99e7c6fe2f08918"
  },
  "steeplejack": {
-  "bytes": 4523297,
-  "hash": "83ba4a9493bc1ccb"
+  "bytes": 6204241,
+  "hash": "66ead80c920d4061"
  },
  "breaker": {
-  "bytes": 6023343,
-  "hash": "c259dfe862bab70a"
+  "bytes": 9185764,
+  "hash": "ad11adeecc9ac0d2"
  },
  "overburden": {
-  "bytes": 7877641,
-  "hash": "6b823cc8410030a4"
+  "bytes": 11437303,
+  "hash": "4f509fdb71ea16e5"
  },
  "foreman": {
-  "bytes": 9057767,
-  "hash": "4c792964ec77dcc2"
+  "bytes": 11910723,
+  "hash": "02fc684bc56ced4f"
  },
  "tick": {
-  "bytes": 4647789,
-  "hash": "74e852fc89c9f578"
+  "bytes": 6069948,
+  "hash": "35231c34ccf881ca"
  },
  "rasp": {
-  "bytes": 4138090,
-  "hash": "3f3c3d3a28f872f1"
+  "bytes": 5904908,
+  "hash": "e318c10b8f4b29de"
  },
  "hiss": {
-  "bytes": 4721348,
-  "hash": "a086533f703a8c75"
+  "bytes": 6412196,
+  "hash": "f342fd2df83ef591"
  },
  "retch": {
-  "bytes": 5756971,
-  "hash": "6ba03fe0e3061e3d"
+  "bytes": 7705578,
+  "hash": "ac18f0064b81ec68"
  },
  "hum": {
-  "bytes": 6850757,
-  "hash": "e0718bc33efdc831"
+  "bytes": 8865363,
+  "hash": "91fa0acb0ec8818a"
  },
  "gnash": {
-  "bytes": 7154570,
-  "hash": "1be44b259870562b"
+  "bytes": 8711555,
+  "hash": "572345833b5cb85b"
  },
  "knell": {
-  "bytes": 8785085,
-  "hash": "235cf94824f8d9a3"
+  "bytes": 10641375,
+  "hash": "704ed2cccbfb7b85"
  },
  "dirge": {
-  "bytes": 10318624,
-  "hash": "dcac4af7f2f8dbe6"
+  "bytes": 11251135,
+  "hash": "cc837422045733db"
  },
  "scud": {
-  "bytes": 406440,
-  "hash": "dd2f759f608196cb"
+  "bytes": 706484,
+  "hash": "c694de2ef5b5fbfb"
  },
  "cirrus": {
-  "bytes": 711525,
-  "hash": "07cdbacaaef71649"
+  "bytes": 1478677,
+  "hash": "bb2a619ab5ca61a2"
  },
  "pileus": {
-  "bytes": 793262,
-  "hash": "6f49ae5fbfafe420"
+  "bytes": 1505211,
+  "hash": "6b1d916fa37b6e40"
  },
  "virga": {
-  "bytes": 1284734,
-  "hash": "11009432c705ddb9"
+  "bytes": 2196879,
+  "hash": "4e922a5522636272"
  },
  "stratus": {
-  "bytes": 1549204,
-  "hash": "422fde407260da3f"
+  "bytes": 2326261,
+  "hash": "c6872d7e123d9451"
  },
  "nimbus": {
-  "bytes": 1300524,
-  "hash": "e36c7535f5d14aee"
+  "bytes": 2137756,
+  "hash": "5b3af3680c96a951"
  },
  "anvilhead": {
-  "bytes": 2160340,
-  "hash": "3993b0ed8bc5da8a"
+  "bytes": 3975075,
+  "hash": "b9b19e77069cc078"
  },
  "arcus": {
-  "bytes": 2119490,
-  "hash": "31fd0843bf4f7c7d"
+  "bytes": 4091110,
+  "hash": "a68c3d152f216318"
  },
  "works": {
-  "bytes": 316933,
-  "hash": "af19d1a93ee28f69"
+  "bytes": 693760,
+  "hash": "f74928faca72e8f8"
  },
  "cairn": {
-  "bytes": 667344,
-  "hash": "af44f5c3af8ab3e4"
+  "bytes": 783929,
+  "hash": "f5e32dcf34137f44"
  },
  "archive": {
-  "bytes": 304365,
-  "hash": "75ec09c6f1ac7a23"
+  "bytes": 560255,
+  "hash": "6366aba064a67fe4"
  }
 }

@@ -3,7 +3,7 @@ import { floater } from '../kits/floater.js';
 
 export const virga = floater({
   id: 'virga', mark: [0, -1.62, 0.95],
-  shape: { centre: 4.9, half: 5.6, glsl: `
+  shape: { centre: 7.0, half: 4.6, glsl: `
 /* A thin slab: square behind, cut back at the front corners, notched over the mast. */
 void canopy(vec3 p){
   float ax=abs(p.x); vec2 b=vec2(ax-3.9,abs(p.z+.35)-1.85); float o=max(b.x,b.y); o=max(o,(ax-2.55+(p.z-1.5)*1.25)*.62); o=max(o,(ax-3.0-(p.z+2.2)*1.6)*.53);
@@ -23,7 +23,7 @@ void part(vec3 p){
   U(cb(p-vec3(0,4.55,.1),vec3(1.0,.13,.18),.05),3.,p); head(vec3(abs(p.x)-1.02,p.y-4.55,p.z-.35),.95);
 }` },
   vanes: [{ at: [-2.75, 7.7, -1.75], len: 3.8, wide: 0.52, turn: -1 }, { at: [0, 7.7, -2.05], len: 4.9, wide: 0.52, turn: 0 }, { at: [2.75, 7.7, -1.75], len: 3.8, wide: 0.52, turn: 1 }],
-  vaneView: { centre: 6.1, half: 4.6 },
+  vaneView: { centre: 5.4, half: 5.2 },
   mounts: { guns: [{ at: [-1.02, 4.55, 1.35] }, { at: [1.02, 4.55, 1.35] }], lamps: [{ at: [0, 5.2, 1.3], colour: [1.1, 2.1, 2.4], reach: 8, halo: 2.2 }] },
   body: { centre: 5.0, radius: [5.2, 5.4, 5.2] },
 });

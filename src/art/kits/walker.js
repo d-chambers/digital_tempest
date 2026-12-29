@@ -116,7 +116,7 @@ export function walker({ id, speed = 4, turnRate = 26, legs, turret, mounts, bod
   for (let i = 0; i < walk; i++) poses[`walk${i}`] = { legs: legPose(l, (i / walk + 0.07) % 1), recoil: 0 };
   poses.recoil = { legs: poses.stand.legs, recoil: kick * 0.8 };
   return {
-    id, faction: 'caldian', speed, turnRate, aims: true, poses, mounts, body,
+    id, faction: 'caldian', speed, turnRate, aims: true, poses, mounts, body, gait: { ...l, lift },
     uniformGlsl: `uniform vec2 uKnee[2]; uniform vec2 uAnk[2]; uniform float uFoot[2]; uniform vec2 uHip; uniform float uRecoil;${PARTS}`,
     uniforms(gl, prog, { legs: pose, recoil }) {
       gl.uniform2fv(prog.u('uKnee'), pose.knees);

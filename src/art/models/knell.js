@@ -29,7 +29,7 @@ export const knell = beast({
   slabs: [{ at: [-1.0, 7.7, -2.6], n: [-0.3, 0.75, -0.55], size: 0.75, thick: 0.28, off: 0.05 }, { at: [1.0, 7.85, -2.4], n: [0.35, 0.8, -0.45], size: 0.7, thick: 0.28, off: 0.04 }, { at: [0.1, 6.6, -3.85], n: [0, 0.35, -0.93], size: 0.8, thick: 0.26, off: 0.05 }, { at: [2.3, 6.8, -1.5], n: [0.85, 0.5, 0], size: 0.6, thick: 0.24, off: 0.04 }, { at: [-2.35, 6.7, -1.3], n: [-0.85, 0.5, 0.05], size: 0.62, thick: 0.24, off: 0.04 }, { at: [0, 4.6, 1.3], n: [0, 0.97, 0.1], size: 0.6, thick: 0.22, off: 0.02 }],
   legs: pairs({ count: 4, hipX: 1.15, hipY: 3.55, hips: 2.4, span: 8.2, reach: 4.9, knee: 3.3, wave: 0.27, r: 0.29, z: 0.7, spike: 0.36, bow: 0.12 }),
   sleep: { r: 4.1, h: 4.2 },
-  bound: [[0, 4.9, 0], [5.4, 5.1, 5.4]], centre: 3.6, half: 8.1,
+  bound: [[0, 4.9, 0], [5.4, 5.1, 5.4]], centre: 2.9, half: 7.9,
   mounts: { guns: [{ at: [0, 8.8, -1.45] }], kinetic: [{ at: [0, 2.6, 4.2] }] },
   body: { centre: 4.5, radius: [5.0, 5.0, 5.0] },
 });

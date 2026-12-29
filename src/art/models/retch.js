@@ -32,6 +32,6 @@ void stalk(vec3 q,vec3 a,vec3 b,vec3 c,float r){ float t, d=bend(q,a,b,c,r,r*.62
   vec3 g=ride(q,vec3(0,1.5,-1.6)); swallowed(g,vec3(.25,1.0,-1.4),vec3(1.05,3.9,-3.0),.25); vec3 v=g-vec3(-.95,1.55,-2.1); U(max(cyx(v,.62,.16),.36-length(v.yz)),5.,q);`,
   slabs: [{ at: [0.45, 2.30, 1.1], n: [0.25, 0.92, -0.33], size: 0.62, thick: 0.26, off: 0.04 }, { at: [-0.55, 1.62, -0.6], n: [-0.3, 0.9, -0.32], size: 0.55, thick: 0.26, off: 0.04 }, { at: [0.65, 1.38, -0.95], n: [0.38, 0.86, -0.32], size: 0.5, thick: 0.24, off: 0.04 }, { at: [0.0, 0.72, -3.5], n: [-0.1, 0.95, -0.28], size: 0.4, thick: 0.2, off: 0.03 }],
   sleep: { r: 3.4, h: 2.7 },
-  bound: [[0, 3.3, -0.1], [3.4, 3.4, 6.0]], centre: 2.8, half: 7.1,
+  bound: [[0, 3.3, -0.1], [3.4, 3.4, 6.0]], centre: 3.1, half: 6.7,
   mounts: { guns: [{ at: [0, 2.2, 5.3] }] }, body: { centre: 2.0, radius: [3.6, 3.2, 4.6] },
 });

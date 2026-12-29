@@ -22,8 +22,8 @@ void wing(vec3 p,vec3 to,vec3 up,float len,float wide,float seed){ to=normalize(
   slime(q-vec3(.12,1.35,3.95),1.1,.06); slime(q-vec3(-.25,1.40,3.85),.7,.045); slime(b-vec3(.2,-1.0,-2.45),1.2,.06);
   young(b-vec3(-1.35,1.45,-.75),vec3(.44),1.); young(b-vec3(-1.75,1.05,-1.25),vec3(.36),2.); young(b-vec3(-1.05,1.45,-1.5),vec3(.38),3.); young(b-vec3(-1.6,1.25,-.15),vec3(.30),4.);`,
   slabs: [{ at: [0.5, 5.05, -1.5], n: [0.2, 0.95, 0.05], size: 0.62, thick: 0.24, off: 0.03 }, { at: [0.95, 4.65, -2.6], n: [0.35, 0.8, -0.35], size: 0.6, thick: 0.24, off: 0.03 }],
-  legs: pairs({ count: 4, hipX: 1.15, hipY: 2.35, hips: 2.6, span: 6.6, reach: 3.7, knee: 1.75, wave: 0.27, r: 0.17, z: 0.2, spike: 0.34 }),
+  legs: pairs({ count: 3, hipX: 1.2, hipY: 2.75, hips: 1.9, span: 6.0, reach: 4.3, knee: 2.0, wave: 0.33, r: 0.24, z: 0.75, spike: 0.24 }),
   sleep: { r: 3.1, h: 2.9 },
-  bound: [[0, 3.9, -0.2], [5.2, 4.2, 4.9]], centre: 3.2, half: 6.7,
-  mounts: { guns: [{ at: [0, 1.6, 4.0] }], lamps: [{ at: [0.4, 4.4, 0.6], colour: [0.75, 0.30, 0.09], reach: 5, halo: 1.6 }] }, body: { centre: 3.2, radius: [3.9, 3.8, 4.0] },
+  bound: [[0, 3.9, -0.2], [5.2, 4.2, 4.9]], centre: 3.3, half: 7.1,
+  mounts: { guns: [{ at: [0, 1.4, 4.2] }], lamps: [{ at: [0.4, 4.4, 0.6], colour: [0.75, 0.30, 0.09], reach: 5, halo: 1.6 }] }, body: { centre: 3.2, radius: [3.9, 3.8, 4.0] },
 });

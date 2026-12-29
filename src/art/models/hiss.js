@@ -2,7 +2,7 @@
 // beak at the top to spit through.
 import { beast } from '../kits/beast.js';
 
-const legs = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z], i) => ({ hip: [x * 0.7, 3.4, z * 0.5], foot: [x * (3.2 + 0.2 * (i % 2)), 0.08, z > 0 ? 2.3 : -3.3], knee: 2.1, phase: [0, 0.5, 0.5, 0][i] + (z > 0 ? 0 : 0.12), r: 0.21, spike: 0.3 }));
+const legs = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z], i) => ({ hip: [x * 0.75, 3.5, z * 0.45], foot: [x * (3.6 + 0.2 * (i % 2)), 0.08, z > 0 ? 2.5 : -3.2], knee: 2.6, phase: [0, 0.5, 0.5, 0][i] + (z > 0 ? 0 : 0.12), r: 0.21, spike: 0.3 }));
 export const hiss = beast({
   id: 'hiss', speed: 4.6, turnRate: 34, cycles: 4, step: 0.6, legs, tint: ['.014,.016,.010', '.052,.055,.026', '.20,.18,.07'],
   shape: `
@@ -22,6 +22,6 @@ export const hiss = beast({
   slime(q-tip+vec3(0,.1,0),1.7,.05); slime(s-vec3(.12,6.65,3.55),.8,.03);`,
   slabs: [{ at: [0.35, 4.45, -1.5], n: [0.25, 0.95, 0.1], size: 0.55, thick: 0.2, off: 0.03 }, { at: [-0.55, 4.2, -2.5], n: [-0.4, 0.88, -0.25], size: 0.6, thick: 0.22, off: 0.03 }, { at: [0.6, 3.75, -3.2], n: [0.4, 0.75, -0.5], size: 0.42, thick: 0.18, off: 0.02 }],
   sleep: { r: 2.3, h: 2.2 },
-  bound: [[0, 4.8, -0.1], [3.8, 5.0, 4.9]], centre: 3.9, half: 7.2,
-  mounts: { guns: [{ at: [0, 7.3, 4.7] }] }, body: { centre: 4.3, radius: [2.9, 4.8, 2.9] },
+  bound: [[0, 4.8, -0.1], [3.8, 5.0, 4.9]], centre: 3.8, half: 7.2,
+  mounts: { guns: [{ at: [0, 7.1, 4.8] }] }, body: { centre: 4.3, radius: [2.9, 4.8, 2.9] },
 });

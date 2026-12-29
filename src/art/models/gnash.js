@@ -19,6 +19,6 @@ export const gnash = beast({
   slabs: [{ at: [0.1, 3.95, -2.0], n: [0, 0.97, 0.15], size: 0.95, thick: 0.3, off: 0.06 }, { at: [-1.0, 3.6, -3.0], n: [-0.35, 0.85, -0.3], size: 0.85, thick: 0.32, off: 0.08 }, { at: [1.25, 3.45, -1.5], n: [0.45, 0.85, 0.15], size: 0.8, thick: 0.26, off: 0.04 }, { at: [-1.45, 3.35, -1.4], n: [-0.5, 0.82, 0.15], size: 0.7, thick: 0.24, off: 0.03 }, { at: [0, 2.85, 0.25], n: [0, 0.95, 0.25], size: 0.75, thick: 0.22, off: 0.0 }],
   legs: pairs({ count: 3, hipX: 1.5, hipY: 1.45, hips: 2.6, span: 5.0, reach: 3.75, knee: 0.95, wave: 0.33, r: 0.5, z: -0.7, spike: 0.2 }),
   sleep: { r: 3.4, h: 2.4 },
-  bound: [[0, 2.5, 0.4], [5.1, 2.8, 5.6]], centre: 1.9, half: 7.1,
+  bound: [[0, 2.5, 0.4], [5.1, 2.8, 5.6]], centre: 1.8, half: 6.7,
   mounts: { guns: [{ at: [0, 1.6, 4.0] }] }, body: { centre: 2.0, radius: [4.6, 3.2, 4.8] },
 });

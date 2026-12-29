@@ -4,7 +4,7 @@ import { floater } from '../kits/floater.js';
 
 export const archive = building(floater({
   id: 'archive',
-  shape: { centre: 5.0, half: 7.0, glsl: `
+  shape: { centre: 4.1, half: 6.4, glsl: `
 void part(vec3 p){
   U(slab(p-vec3(0,.45,0),vec3(4.4,.28,4.0),.14),1.,p); U(slab(p-vec3(0,1.0,0),vec3(3.5,.28,3.1),.12),6.,p); U(max(slab(p-vec3(0,.76,0),vec3(4.1,.06,3.7),.02),-slab(p-vec3(0,.76,0),vec3(3.9,.2,3.5),.02)),5.,p);
   /* the shaft, and walls of niches standing off it */
@@ -15,6 +15,6 @@ void part(vec3 p){
   /* the gun, and slabs laid out before the door */
   U(slab(p-vec3(0,7.6,.9),vec3(.55,.42,.7),.12),1.,p); head(p-vec3(0,7.6,1.9),1.3); for(int i=0;i<2;i++) U(slab(a-vec3(1.0+1.3*float(i),1.36,2.2),vec3(.42,.12,.75),.05),3.,p);
 }` },
-  mounts: { guns: [{ at: [0, 7.6, 3.2] }], lamps: [{ at: [0, 5.5, 1.6], colour: [1.6, 3.1, 3.5], reach: 10, halo: 2.4 }] },
+  mounts: { guns: [{ at: [0, 7.35, 3.1] }], lamps: [{ at: [0, 5.5, 1.6], colour: [1.6, 3.1, 3.5], reach: 10, halo: 2.4 }] },
   body: { centre: 5.0, radius: [5.2, 6.4, 5.2] },
 }), 'body');

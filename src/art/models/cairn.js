@@ -23,6 +23,6 @@ export const cairn = building(beast({
   swallowed(q,vec3(-1.6,5.0,-1.2),vec3(-3.2,7.6,-2.0),.3); swallowed(q,vec3(2.4,3.2,-1.4),vec3(4.6,5.2,-2.2),.26); U(max(cyx(q-vec3(2.6,4.3,1.0),.9,.25),.5-length((q-vec3(2.6,4.3,1.0)).yz)),5.,q);`,
   slabs: [...ring({ y: 1.6, r: [4.1, 4.0], up: 0.6, count: 9, size: 0.95, thick: 0.34, gap: 0.55 }), ...ring({ y: 4.6, r: [2.45, 2.4], up: 0.7, count: 7, size: 0.8, thick: 0.34 }), ...ring({ y: 6.3, r: [1.35, 1.35], up: 0.6, count: 5, size: 0.7, thick: 0.32, from: 0.4 })],
   legs: reach,
-  bound: [[0, 4.8, 0], [5.6, 5.1, 5.6]], centre: 3.9, half: 7.3,
+  bound: [[0, 4.8, 0], [5.6, 5.1, 5.6]], centre: 2.6, half: 6.5,
   mounts: { guns: [{ at: [0, 8.8, 0] }], energy: [{ at: [0, 2.9, 4.8] }], lamps: [{ at: [0, 2.7, 4.7], colour: [0.9, 0.45, 0.06], reach: 5, halo: 1 }] }, body: { centre: 3.8, radius: [5.6, 5.0, 5.6] },
 }), 'beast');

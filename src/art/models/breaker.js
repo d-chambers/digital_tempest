@@ -1,15 +1,15 @@
-// The Breaker: wide shoulders behind a front plate like a vault door, and one huge ram.
+// The Breaker: wide shoulders behind the door of a crypt, with a skull for its knocker, and one huge ram.
 import { walker } from '../kits/walker.js';
 
 export const breaker = walker({
   id: 'breaker', speed: 4.4, turnRate: 24, kick: -2.2,
   legs: { thigh: 2.4, shin: 2.45, hip: 4.35, stride: 1.65, thick: 1.22, foot: 1.18, spread: 2.2, splay: 0.2, hipX: 1.6, pelvis: 1.15 },
-  body: { centre: 5.0, radius: [5.4, 5.2, 5.4] },
+  body: { centre: 5.6, radius: [5.4, 5.9, 5.4] },
   mounts: {
-    guns: [{ at: [2.9, 2.6, 2.6] }], kinetic: [{ at: [2.9, 2.6, 2.6], slides: 0.3 }], ram: [{ at: [-3.7, 1.3, 5.0] }],
-    lamps: [{ at: [0, 2.7, 3.5], colour: [0.9, 0.42, 0.11], reach: 4.5 }], stacks: [{ at: [0.9, 3.9, -2.2] }, { at: [-0.9, 3.9, -2.2] }],
+    guns: [{ at: [3.76, 2.05, 3.2] }], ram: [{ at: [-3.7, 1.3, 5.2] }],
+    lamps: [{ at: [0.35, 2.9, 3.5], colour: [0.9, 0.42, 0.11], reach: 4.5 }], stacks: [{ at: [0.9, 5.0, -2.25] }, { at: [-0.9, 5.0, -2.25] }],
   },
-  turret: { centre: 1.4, half: 6.9, lift: 0.95, glsl: `
+  turret: { centre: 1.4, half: 8.2, lift: 0.95, glsl: `
 void part(vec3 p){
   U(cb(p-vec3(0,1.35,-.5),vec3(2.1,1.2,1.75),.3),1.,p); vec3 a=vec3(abs(p.x),p.yz);
   /* shoulders like a yoke */

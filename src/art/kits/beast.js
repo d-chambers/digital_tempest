@@ -105,7 +105,7 @@ ${L ? `    for(int i=0;i<${L};i++) leg(p,uHips[i],uKnees[i],uFeet[i],float(i));\
 }`;
 
   return {
-    id, faction: 'hive', speed, turnRate, aims: false, careful: 0.62, poses, mounts, body,
+    id, faction: 'hive', speed, turnRate, aims: false, careful: 0.62, poses, mounts, body, gait: { crawl, stride, stance: STANCE, legs },
     uniformGlsl: `uniform float uPhase,uMoving,uGape,uSleep,uSwell; uniform vec4 uAt[${S}],uOut[${S}],uAlong[${S}]${L ? `,uHips[${L}],uKnees[${L}],uFeet[${L}]` : ''};${BODY}`,
     uniforms(gl, prog, p) {
       for (const [name, v] of [['uPhase', p.phase], ['uMoving', p.moving], ['uGape', p.gape], ['uSleep', p.asleep], ['uSwell', p.swell]]) gl.uniform1f(prog.u(name), v);

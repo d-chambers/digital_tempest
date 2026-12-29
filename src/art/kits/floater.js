@@ -34,7 +34,7 @@ void part(vec3 p){
     U(max(max(abs(q.x)-.075,abs(q.z-.05)-wd*.28),abs(q.y-len*.35)-len*.38),2.,q); U(cyx(p-h,.16,.17),3.,p); }
 }` };
   return {
-    id, faction: 'imperion', speed, turnRate, aims: false, poses, mounts, body, parts,
+    id, faction: 'imperion', speed, turnRate, aims: false, poses, mounts, body, parts, gait: { vanes: vanes ?? [] },
     uniformGlsl: `uniform float uSwing,uTrail;${TOOLS}`,
     uniforms(gl, prog, p) {
       gl.uniform1f(prog.u('uSwing'), p.swing);

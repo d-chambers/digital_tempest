@@ -7,11 +7,11 @@ export const foreman = walker({
   legs: { thigh: 2.75, shin: 2.75, hip: 4.95, stride: 1.65, thick: 1.72, foot: 1.6, spread: 2.75, splay: 0.45, hipX: 1.9, pelvis: 1.6 },
   body: { centre: 7.0, radius: [6.2, 7.6, 6.2] },
   mounts: {
-    guns: [{ at: [-4.1, 1.5, 5.5], slides: 0.8 }, { at: [4.1, 1.5, 5.5], slides: 0.8 }], energy: [{ at: [-1.5, -0.1, 4.6] }, { at: [1.5, -0.1, 4.6] }],
+    guns: [{ at: [-3.6, 1.43, 5.1], slides: 0.8 }, { at: [3.6, 1.43, 5.1], slides: 0.8 }], energy: [{ at: [-1.32, -0.1, 3.6] }, { at: [1.32, -0.1, 3.6] }],
     lamps: [{ at: [0, 3.4, 3.6], colour: [2.2, 1.0, 0.27], reach: 8, halo: 1.6 }, { at: [0, 6.2, -2.8], colour: [1.5, 0.4, 0.07], reach: 6, flicker: true }],
     stacks: [{ at: [-1.8, 7.7, -2.7], size: 1.2 }, { at: [-0.6, 8.7, -2.7], size: 1.3 }, { at: [0.6, 8.7, -2.7], size: 1.3 }, { at: [1.8, 7.7, -2.7], size: 1.2 }],
   },
-  turret: { centre: 3.4, half: 8.0, lift: 1.4, glsl: `
+  turret: { centre: 3.5, half: 7.0, lift: 1.4, glsl: `
 void part(vec3 p){
   vec3 a=vec3(abs(p.x),p.yz);
   /* the house: straight walls and a stepped iron roof */

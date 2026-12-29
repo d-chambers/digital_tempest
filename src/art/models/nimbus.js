@@ -3,7 +3,7 @@ import { floater } from '../kits/floater.js';
 
 export const nimbus = floater({
   id: 'nimbus', speed: 5, turnRate: 26,
-  shape: { centre: 4.3, half: 4.7, glsl: `
+  shape: { centre: 4.3, half: 5.0, glsl: `
 void part(vec3 p){
   vec3 q=rx(p-vec3(0,4.3,0),.72); float a=atan(q.x,q.y), r=length(q.xy);
   /* the ring is built of twelve blocks */
@@ -14,6 +14,6 @@ void part(vec3 p){
   U(length(q)-.88,4.,q); U(max(abs(length(q)-1.02)-.05,.14-abs(abs(q.y)-.38)),2.,q);
   head(vec3(abs(q.x)-2.0,q.y+1.95,q.z-.9),.95);
 }` },
-  mounts: { guns: [{ at: [0, 4.4, 1.2] }], lamps: [{ at: [0, 4.4, 1.4], colour: [2.0, 3.6, 4.0], reach: 9, halo: 3.0 }] },
+  mounts: { guns: [{ at: [0, 4.9, 1.3] }], lamps: [{ at: [0, 4.9, 1.4], colour: [0.9, 1.8, 2.0], reach: 7, halo: 2.0 }] },
   body: { centre: 4.2, radius: [4.4, 4.3, 4.4] },
 });

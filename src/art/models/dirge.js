@@ -44,6 +44,6 @@ void minor(vec3 q,vec3 at,float yaw,float tilt,float k){ if(length(q-at)-2.6*k>g
   { vec3 v=r-vec3(.55,6.3,-1.1); v.xy=mat2(.94,.34,-.34,.94)*v.xy; U(max(max(abs(v.x)-.09,abs(v.z)-.55*(1.-.3*v.y)),abs(v.y)-1.4)*.8,3.,v); }`,
   slabs: [{ at: [0.35, 5.75, -0.55], n: [0.1, 0.9, -0.42], size: 0.95, thick: 0.36, off: 0.08 }, { at: [0.75, 4.75, -1.9], n: [0.25, 0.86, -0.45], size: 0.85, thick: 0.34, off: 0.06 }, { at: [-0.6, 7.6, 0.2], n: [-0.25, 0.65, -0.7], size: 0.85, thick: 0.32, off: 0.05 }, { at: [0.5, 6.7, -0.4], n: [0.2, 0.6, -0.75], size: 0.8, thick: 0.32, off: 0.05 }, { at: [0, 3.3, -3.6], n: [0, 0.85, -0.52], size: 0.75, thick: 0.3, off: 0.05 }],
   sleep: { r: 5.0, h: 5.2 },
-  bound: [[0, 4.8, 0.2], [4.9, 5.1, 6.4]], centre: 4.2, half: 7.6,
-  mounts: { guns: [{ at: [0, 5.4, 5.7] }, { at: [2.65, 7.6, 3.7] }], penetrating: [{ at: [2.65, 7.6, 3.7] }], energy: [{ at: [0, 5.4, 5.7] }], kinetic: [{ at: [-3.7, 3.5, 4.4] }] }, body: { centre: 4.3, radius: [5.2, 5.2, 5.6] },
+  bound: [[0, 4.8, 0.2], [4.9, 5.1, 6.4]], centre: 3.9, half: 7.4,
+  mounts: { guns: [{ at: [0, 5.4, 5.4] }, { at: [2.65, 7.6, 3.7] }], penetrating: [{ at: [2.65, 7.6, 3.7] }], energy: [{ at: [0, 5.4, 5.4] }], kinetic: [{ at: [-3.7, 3.5, 4.4] }] }, body: { centre: 4.3, radius: [5.2, 5.2, 5.6] },
 });

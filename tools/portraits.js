@@ -1,47 +1,31 @@
-// Draws the pilots of src/art/portraits to assets/portraits: a still picture, and the loop in which it moves.
-//   node tools/portraits.js [--stills | --loops] [ids...]   draw these, such as `wick` or `caldian-3`, or all of them
-// Needs an installed Chrome or Chromium: set CHROME to its path if it is not found. The loops also need ffmpeg.
+// Draws the pilots to assets/portraits: a still picture, and the loop in which they move.
+//   node tools/portraits.js [--stills | --loops] [--missing] [ids...]   draw these, such as `wick` or `caldian-3`, or all of them
+// --missing leaves out what is already there. Needs Blender 5 with the MPFB add-on, see docs/ART.md; the loops also need ffmpeg.
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { ordinary, portraits } from '../src/art/portraits/index.js';
-import { ROOT, inChrome } from './chrome.js';
+import { campaign } from '../src/data/campaign.js';
+import { story } from '../src/data/story.js';
+import { drawLoop, drawPortrait, portraitFile } from './blender.js';
+import { ROOT } from './chrome.js';
 
-const OUT = path.join(ROOT, 'assets/portraits'), all = { ...portraits, ...ordinary }, args = process.argv.slice(2), asked = args.filter((arg) => !arg.startsWith('--')), ids = asked.length ? asked : Object.keys(all);
-const stills = !args.includes('--loops'), loops = !args.includes('--stills'), RATE = 24, FRAMES = 120, WIDTH = 480, HEIGHT = 600;
-for (const id of ids) if (!all[id]) throw new Error(`No portrait called ${id}`);
+const OUT = path.join(ROOT, 'assets/portraits'), RATE = 24, args = process.argv.slice(2), options = args.filter((arg) => arg.startsWith('--')), known = ['--stills', '--loops', '--missing'];
+const all = [...campaign.named.map(({ id }) => id), ...Object.keys(story.factions).flatMap((faction) => Array.from({ length: campaign.pilots.looks }, (_, i) => `${faction}-${i}`))], asked = args.filter((arg) => !arg.startsWith('--')), ids = asked.length ? asked : all;
+for (const option of options) if (!known.includes(option)) throw new Error(`No option ${option}; there are ${known.join(', ')}`);
+if (options.includes('--stills') && options.includes('--loops')) throw new Error('--stills and --loops: leave both out to draw both');
+for (const id of ids) if (!all.includes(id) || !portraitFile(id)) throw new Error(`No portrait called ${id}`);
 await mkdir(OUT, { recursive: true });
 
-// Drawn at twice the size and scaled down, which smooths the edges.
-const script = `
-  import { ordinary, portraits, openPortrait } from '/src/art/portraits/index.js';
-  const canvas = (width, height) => new OffscreenCanvas(width, height), put = (id, name, body) => fetch('/bake/' + id + '/' + name, { method: 'PUT', body });
-  const painter = (width, height, options) => { const large = canvas(width * 2, height * 2), small = canvas(width, height), gl = large.getContext('webgl2', { preserveDrawingBuffer: true }), to = small.getContext('2d', options); to.imageSmoothingQuality = 'high'; return { gl, small, to, take: () => to.drawImage(large, 0, 0, width, height) }; };
-  const still = ${stills} && painter(640, 800), film = ${loops} && painter(${WIDTH}, ${HEIGHT}, { willReadFrequently: true });
-  for (const id of new URLSearchParams(location.search).get('ids').split(',')) {
-    if (still) { const { draw, free } = openPortrait(still.gl, portraits[id] ?? ordinary[id]); draw(); still.take(); free(); await put(id, 'webp', await still.small.convertToBlob({ type: 'image/webp', quality: 0.88 })); }
-    if (film) {
-      const { draw, free } = openPortrait(film.gl, portraits[id] ?? ordinary[id]);
-      for (let i = 0; i < ${FRAMES}; i++) { draw(i / ${FRAMES}); film.take(); await put(id, 'frame', film.to.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data); }
-      free();
-      await put(id, 'webm', '');
-    }
-  }
-  await fetch('/bake/done', { method: 'PUT' });`;
-let film = null;
-await inChrome(script, ids, async (id, name, body) => {
-  const file = path.join(OUT, `${id}.${name}`);
-  if (name === 'frame') {
-    film ??= spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', RATE, '-i', '-', '-an', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libvpx-vp9', '-crf', 27, '-b:v', '600k', '-deadline', 'good', '-cpu-used', 1, '-row-mt', 1, '-threads', 2, '-g', FRAMES, path.join(OUT, `${id}.webm`)].map(String), { stdio: ['pipe', 'inherit', 'inherit'] });
-    if (!film.stdin.write(body)) await once(film.stdin, 'drain');
-    return;
-  }
-  if (name === 'webm') {
-    film.stdin.end();
-    const [code] = await once(film, 'exit');
-    film = null;
-    if (code) throw new Error(`ffmpeg could not make the loop of ${id}`);
-  } else await writeFile(file, body);
-  console.log(`${id.padEnd(18)} ${name.padEnd(4)} ${((await stat(file)).size / 1024).toFixed(0)} kB`);
-});
+const encode = (folder, out) => new Promise((resolve, reject) => spawn('ffmpeg', ['-v', 'error', '-y', '-framerate', RATE, '-i', path.join(folder, '%03d.png'), '-an', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libvpx-vp9', '-crf', 30, '-b:v', '520k', '-deadline', 'good', '-cpu-used', 1, '-row-mt', 1, '-threads', 2, '-g', 240, out].map(String), { stdio: ['ignore', 'inherit', 'inherit'] }).on('error', reject).on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not make ${out}`)))));
+/** Draws into a file beside it first, so that a drawing that fails leaves the old one alone. */
+async function replace(id, kind, draw) {
+  const out = path.join(OUT, `${id}.${kind}`), draft = path.join(OUT, `${id}.draft.${kind}`), from = Date.now();
+  if (options.includes('--missing') && existsSync(out)) return;
+  try { await draw(draft); await rename(draft, out); } finally { await rm(draft, { force: true }); }
+  console.log(`${id.padEnd(18)} ${kind.padEnd(4)} ${((await stat(out)).size / 1024).toFixed(0)} kB, ${Math.round((Date.now() - from) / 1000)} s`);
+}
+for (const id of ids) {
+  if (!options.includes('--loops')) await replace(id, 'webp', (draft) => drawPortrait(id, draft));
+  if (!options.includes('--stills')) await replace(id, 'webm', (draft) => drawLoop(id, (folder) => encode(folder, draft)));
+}

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { ordinary, portraits } from '../../src/art/portraits/index.js';
 import { autoplay, chooseOffer, manage, playCampaign } from '../../src/campaign/bot.js';
 import { buyPrice, repairPrice, sellPrice, unlockRank } from '../../src/campaign/gear.js';
 import { foePoints, guardPoints, wavesOf } from '../../src/campaign/missions.js';
@@ -11,6 +10,7 @@ import { content } from '../../src/data/index.js';
 import { campaign } from '../../src/data/campaign.js';
 import { story } from '../../src/data/story.js';
 import { createBattle } from '../../src/sim/battle.js';
+import { portraitFile } from '../../tools/blender.js';
 
 const ctx = { content, rules: campaign, story };
 const FACTIONS = Object.keys(campaign.factions);
@@ -394,10 +394,9 @@ test('a machine that could be stripped to pay a pilot is not the end', () => {
 });
 
 test('every pilot with a name has a portrait, and there are enough for the others', () => {
-  const ids = campaign.named.map(({ id }) => id).sort();
+  const ids = campaign.named.map(({ id }) => id);
   const others = Object.keys(story.factions).flatMap((faction) => Array.from({ length: campaign.pilots.looks }, (_, i) => `${faction}-${i}`));
-  assert.deepEqual(Object.keys(portraits).sort(), ids);
-  assert.deepEqual(Object.keys(ordinary).sort(), [...others].sort());
+  for (const id of [...ids, ...others]) assert.ok(portraitFile(id), `nothing draws ${id}`);
   assert.deepEqual(readdirSync(new URL('../../assets/portraits/', import.meta.url)).sort(), [...ids, ...others].flatMap((id) => [`${id}.webm`, `${id}.webp`]).sort());
 });
 

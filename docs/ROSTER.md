@@ -9,7 +9,7 @@ Every machine needs a job that no other in its faction does as well, and a reaso
 | Id | Role | Silhouette | Signature |
 |---|---|---|---|
 | `courier` | Light runner | Small box on long legs, one gun arm | **Overrun coil:** walking costs less |
-| `lampman` | Scout | A pole-thin walker carrying one great lantern | **Votive lamp:** sees farther, and finds sleepers and jammed machines |
+| `lampman` | Scout | A pole-thin walker with a head of great searchlights | **Votive lamp:** sees farther, and finds sleepers and jammed machines |
 | `drover` | Medium line machine | The existing model | **Second ledger:** may redline again while still in debt |
 | `sexton` | Support | Hunched, with a crane arm and a rack of salvage | **Last rites:** patches a neighbour's hull each turn |
 | `breaker` | Close assault | Wide shoulders behind a door-like front plate, one huge ram | **Pile ram:** a heavy blow at one hex |

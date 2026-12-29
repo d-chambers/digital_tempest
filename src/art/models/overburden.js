@@ -1,16 +1,16 @@
-// The Overburden: four-square and slab-sided, a siege gun on each shoulder.
+// The Overburden: a four-square bastion that rests on a layer of skulls, with a siege gun on each shoulder.
 import { walker } from '../kits/walker.js';
 
 export const overburden = walker({
   id: 'overburden', speed: 3.2, turnRate: 18, kick: 0.7,
-  legs: { thigh: 2.75, shin: 2.75, hip: 4.95, stride: 1.65, thick: 1.42, foot: 1.36, spread: 2.55, splay: 0.35, hipX: 1.75, pelvis: 1.4 },
-  body: { centre: 5.8, radius: [6, 6.4, 6] },
+  legs: { thigh: 2.75, shin: 2.75, hip: 4.95, stride: 1.65, thick: 1.42, foot: 1.36, spread: 2.55, splay: 0.35, hipX: 1.75, pelvis: 1.4, half: 5.8 },
+  body: { centre: 6.3, radius: [6, 6.9, 6] },
   mounts: {
-    guns: [{ at: [-3.3, 5.7, 3.3], slides: 0.7 }, { at: [3.3, 5.7, 3.3], slides: 0.7 }], energy: [{ at: [3.75, 1.1, 4.0] }], kinetic: [{ at: [-3.75, 1.1, 5.3], slides: 0.7 }], mortar: [{ at: [-3.3, 5.7, 3.3], slides: 0.7 }, { at: [3.3, 5.7, 3.3], slides: 0.7 }],
-    lamps: [{ at: [0, 2.0, 3.9], colour: [1.1, 0.5, 0.13], reach: 5 }, { at: [0, 4.6, -2.2], colour: [1.6, 0.42, 0.07], reach: 6, flicker: true }],
-    stacks: [{ at: [-1.1, 6.1, -2.9], size: 1.2 }, { at: [1.1, 6.1, -2.9], size: 1.2 }],
+    guns: [{ at: [-3.62, 6.05, 3.95], slides: 0.7 }, { at: [3.62, 6.05, 3.95], slides: 0.7 }], energy: [{ at: [3.75, 1.1, 4.0] }], kinetic: [{ at: [-3.75, 1.28, 5.3], slides: 0.7 }], mortar: [{ at: [-3.62, 6.05, 3.95], slides: 0.7 }, { at: [3.62, 6.05, 3.95], slides: 0.7 }],
+    lamps: [{ at: [0, 2.2, 3.8], colour: [1.1, 0.5, 0.13], reach: 5 }, { at: [0, 4.6, -2.2], colour: [1.6, 0.42, 0.07], reach: 6, flicker: true }],
+    stacks: [{ at: [-1.12, 6.6, -3.0], size: 1.2 }, { at: [1.12, 6.6, -3.0], size: 1.2 }],
   },
-  turret: { centre: 2.3, half: 7.6, lift: 1.25, glsl: `
+  turret: { centre: 3.1, half: 7.0, lift: 1.25, glsl: `
 void part(vec3 p){
   /* a slab with a cut-back chin and a heavy brow */
   float d=cb(p-vec3(0,1.75,-.2),vec3(2.65,1.75,2.75),.34); d=max(d,dot(p-vec3(0,.9,2.3),vec3(0,-.7,.71))); U(d,1.,p);

@@ -3,7 +3,7 @@ import { floater } from '../kits/floater.js';
 
 export const stratus = floater({
   id: 'stratus', speed: 4, mark: [0, -1.9, 1.35],
-  shape: { centre: 1.5, half: 5.6, glsl: `
+  shape: { centre: 1.0, half: 5.2, glsl: `
 void part(vec3 p){
   /* two lids laid one on the other, the upper one shorter */
   vec3 q=p-vec3(0,1.05,0); float ax=abs(q.x); float o=max(max(ax-4.3,abs(q.z)-3.1),(ax+abs(q.z)-6.35)*.7071); float s=max(o,abs(q.y)-.30); s=max(s,(o+abs(q.y)-.20)*.7071); U(s,1.,q);
@@ -15,6 +15,6 @@ void part(vec3 p){
   /* a low prow with the guns under it */
   U(slab(p-vec3(0,1.25,2.75),vec3(.75,.42,.75),.18),1.,p); reliquary(p-vec3(0,1.3,3.5),vec3(.42,.28,.14)); head(vec3(abs(p.x)-1.55,p.y-.85,p.z-2.9),1.0);
 }` },
-  mounts: { guns: [{ at: [-1.55, 0.95, 3.9] }, { at: [1.55, 0.95, 3.9] }], lamps: [{ at: [0, 2.2, 0.7], colour: [0.7, 1.4, 1.6], reach: 5, halo: 1.6 }, { at: [0, 0.4, 0], colour: [0.3, 0.7, 0.85], reach: 6 }] },
+  mounts: { guns: [{ at: [-1.55, 0.85, 3.95] }, { at: [1.55, 0.85, 3.95] }], lamps: [{ at: [0, 2.2, 0.7], colour: [0.7, 1.4, 1.6], reach: 5, halo: 1.6 }, { at: [0, 0.4, 0], colour: [0.3, 0.7, 0.85], reach: 6 }] },
   body: { centre: 1.3, radius: [5.2, 1.9, 5.2] },
 });

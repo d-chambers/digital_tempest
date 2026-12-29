@@ -1,17 +1,17 @@
-// The Drover: Caldian's main machine, which began life hauling ore. A wide deck, an autocannon on one
-// side and a cutting laser on the other.
+// The Drover: Caldian's main machine, which began life hauling ore and still has a load of it on fire. The skull of
+// an ox in front, an autocannon on one side and a cutting laser on the other.
 import { walker } from '../kits/walker.js';
 
 export const drover = walker({
   id: 'drover',
-  legs: { thigh: 2.95, shin: 3.05, hip: 5.35, stride: 1.65 },
-  body: { centre: 5.4, radius: [5.1, 5.6, 5.1] },
+  legs: { thigh: 2.95, shin: 3.05, hip: 5.35, stride: 1.65, half: 5.2 },
+  body: { centre: 5.6, radius: [5.1, 5.9, 5.1] },
   mounts: {
-    guns: [{ at: [2.9, 1.25, 3.3] }], kinetic: [{ at: [-2.95, 1.15, 5.95], slides: 0.75 }],
-    lamps: [{ at: [0.8, 2.7, 2.6], colour: [0.8, 0.4, 0.11], reach: 4 }, { at: [0, 3.2, -1.4], colour: [1.2, 0.32, 0.06], reach: 5, flicker: true }],
-    stacks: [{ at: [-0.95, 3.4, -3] }, { at: [0.95, 3.4, -3] }],
+    guns: [{ at: [2.9, 1.25, 3.25] }], kinetic: [{ at: [-2.95, 1.3, 5.95], slides: 0.75 }],
+    lamps: [{ at: [0.72, 2.7, 1.7], colour: [0.8, 0.4, 0.11], reach: 4 }, { at: [0, 3.4, -1.6], colour: [1.2, 0.32, 0.06], reach: 5, flicker: true }],
+    stacks: [{ at: [-0.95, 4.75, -2.95] }, { at: [0.95, 4.75, -2.95] }],
   },
-  turret: { centre: 1.0, half: 6.5, glsl: `
+  turret: { centre: 2.0, half: 7.1, glsl: `
 void part(vec3 p){
   /* hull: a wide chamfered block that narrows to a raked prow */
   float d=cb(p-vec3(0,1.1,-.35),vec3(1.8,.95,2.1),.32);

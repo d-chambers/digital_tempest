@@ -1,15 +1,15 @@
-// The Sexton: hunched, with a crane arm over its shoulder and a rack of what it has dug out of the dead.
+// The Sexton: a hunched gravedigger, with coffins on its back, a crane over its shoulder and a spade under its gun.
 import { walker } from '../kits/walker.js';
 
 export const sexton = walker({
   id: 'sexton', speed: 4.2, turnRate: 28, kick: 0.5,
-  legs: { thigh: 2.35, shin: 2.4, hip: 4.15, stride: 1.1, thick: 0.92, foot: 0.95, spread: 1.95, hipX: 1.3, pelvis: 0.9 },
-  body: { centre: 5.0, radius: [4.8, 5.0, 4.8] },
+  legs: { thigh: 2.35, shin: 2.4, hip: 4.15, stride: 1.1, thick: 0.92, foot: 0.95, spread: 1.95, hipX: 1.3, pelvis: 0.9, half: 4.3 },
+  body: { centre: 5.3, radius: [4.8, 5.5, 4.8] },
   mounts: {
-    guns: [{ at: [-2.35, 0.9, 3.6], slides: 0.5 }], energy: [{ at: [1.0, 0.35, 3.3] }],
-    lamps: [{ at: [0.4, 1.4, 3.1], colour: [0.8, 0.4, 0.11], reach: 4 }, { at: [1.2, 3.3, 4.2], colour: [1.2, 0.55, 0.14], reach: 5, halo: 0.9 }], stacks: [{ at: [-1.5, 4.0, -1.0], size: 0.7 }],
+    guns: [{ at: [-2.35, 1.0, 3.65], slides: 0.5 }], energy: [{ at: [1.15, 0.25, 3.3] }],
+    lamps: [{ at: [0.25, 0.9, 3.2], colour: [0.8, 0.4, 0.11], reach: 4 }, { at: [0.42, 4.5, 2.6], colour: [1.2, 0.55, 0.14], reach: 5, halo: 0.9 }], stacks: [{ at: [-1.12, 4.45, -1.25], size: 0.7 }, { at: [-0.62, 3.95, -1.45], size: 0.5 }],
   },
-  turret: { centre: 2.2, half: 6.0, lift: 0.85, glsl: `
+  turret: { centre: 2.5, half: 5.3, lift: 0.85, glsl: `
 void part(vec3 p){
   /* the hunched back: high behind, head low in front */
   float d=cb(p-vec3(0,1.25,.1),vec3(1.75,1.35,2.2),.45); d=max(d,dot(p-vec3(0,2.1,.3),vec3(0,.80,.60))); U(d,1.,p);
