@@ -37,6 +37,9 @@ let keepBattle = () => {}; // called with the battle after every order, to save 
 let mayQuit = false; // whether the player may leave an unfinished battle
 let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
 let finger = false; // whether the last press on the map was a finger, which has no way to hover
+let target = null; // id of the enemy whose attacks are on offer beside it
+const TWICE = 450; // two presses within this many milliseconds are a double click
+let pressed = { id: null, at: 0 }; // the enemy pressed last, to notice a double click
 let previewed = null; // the order a finger has been shown, see pressing()
 let folded = false; // whether the floating menu of a phone shows no more than its name
 let more = false; // whether the seldom used controls are open
@@ -45,7 +48,7 @@ let finished = null; // tells whoever started the battle that it is over
 let game = 0; // counts battles, so that a running animation notices when a new one starts
 
 const MARKUP = `
-  <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><p id="bark"></p><p id="wait">Loading battlefield…</p><div id="result" hidden><h1></h1><p></p><button></button></div></div>
+  <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><div id="attacks" hidden></div><p id="bark"></p><p id="wait">Loading battlefield…</p><div id="result" hidden><h1></h1><p></p><button></button></div></div>
   <aside>
     <header><strong id="turn"></strong><span id="score"></span></header>
     <section id="unit"></section>
@@ -76,7 +79,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   game += 1;
   mode = 'move';
   relaying = false;
-  leaving = picture = null;
+  leaving = picture = target = null;
   used.clear();
   lastSeen.clear();
   strain.clear();
@@ -128,8 +131,8 @@ function helpText() {
     ['Your task', advice?.task ?? (battle.mission.type === 'seam' ? SEAM : taskText()), battle.mission.relief ? 'You can also win by destroying every enemy, but only once the reinforcements have arrived.' : null],
     ['Tip', advice?.tip],
     ['Controls', ...(touch
-      ? ['Tap a hex or an enemy to see what would happen. Tap it again to do it.', 'Drag to look around. Pinch to zoom.', 'Tap the name of a machine to fold its menu away. Tap the line at the top to read what has happened.']
-      : ['Click a lit hex to walk there, or click a machine to look at it. To shoot, pick a weapon and then click an enemy.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
+      ? ['Tap a hex to see what walking there would do. Tap it again to go.', 'Tap an enemy to see what you can hit it with, then tap an attack. Tap an enemy twice quickly to read about it.', 'Drag to look around. Pinch to zoom.', 'Tap the name of a machine to fold its menu away. Tap the line at the top to read what has happened.']
+      : ['Click a lit hex to walk there.', 'Click an enemy to see what you can hit it with, then click an attack. Double-click an enemy to read about it.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
     ['Good to know', ...MARKS, ...GOOD_TO_KNOW[faction]],
     [unit?.alive ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(unit?.alive ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
   ];
@@ -185,6 +188,7 @@ async function walk(entry) {
 function endTurn() {
   if (busy || !battle || battle.winner !== null) return;
   mode = 'move';
+  target = null;
   command({ type: 'endTurn' });
   if (battle.winner === null) enemyTurn();
 }
@@ -213,7 +217,7 @@ function turn(step) {
 
 function select(id) {
   selected = id;
-  leaving = null;
+  leaving = target = null;
   mode = 'move';
   relaying = false;
   view.camera.show(unitById(battle, id));
@@ -484,7 +488,7 @@ function refresh() {
     const mine = unit.side === ME;
     if (mine && unit.alive && battle.active === ME && battle.winner === null) places = bestPlaces(upright(unit));
     const title = document.createElement('h2');
-    title.onclick = () => { if (aiming()) return unpoint(); folded = !folded; return refresh(); }; // only does anything on a phone, where this menu lies over the map
+    title.onclick = () => { if (aiming() || target) { target = null; unpoint(); return refresh(); } folded = !folded; return refresh(); }; // only does anything on a phone, where this menu lies over the map
     title.textContent = `${content.chassis[unit.chassis].name}${unit.pilot?.name ? `, ${unit.pilot.name}` : ''}${unit.side === ME ? '' : ' (enemy)'}`;
     const vitals = Object.assign(document.createElement('div'), { className: 'vitals' }), bars = document.createElement('div');
     vitals.append(bars);
@@ -564,11 +568,62 @@ function refresh() {
   const aside = panel.parentNode;
   aside.classList.toggle('folded', folded);
   aside.classList.toggle('waiting', battle.active !== ME || battle.winner !== null);
-  // On a phone the controls float over the map, so the camera has to know what they hide.
-  const stage = $('stage').getBoundingClientRect(), floating = getComputedStyle(aside).position === 'absolute';
-  view.camera.cover = floating ? [aside.firstElementChild.getBoundingClientRect().bottom - stage.top, stage.bottom - Math.min(panel.getBoundingClientRect().top || Infinity, $('end').getBoundingClientRect().top)] : [0, 0];
+  view.camera.cover = covered();
   mark();
   explain();
+  offer();
+}
+
+/** Whether the controls float over the map, as they do on a phone. */
+const floating = () => getComputedStyle($('unit').parentNode).position === 'absolute';
+/** How much of the map they hide at the top and at the bottom. */
+function covered() {
+  if (!floating()) return [0, 0];
+  const stage = $('stage').getBoundingClientRect(), menu = $('unit').getBoundingClientRect();
+  return [$('turn').parentNode.getBoundingClientRect().bottom - stage.top, stage.bottom - Math.min(menu.height ? menu.top : Infinity, $('end').getBoundingClientRect().top)];
+}
+
+/** The attacks the selected machine can make on an enemy: [name, chance, weapons]. Without any, what stands in the way. */
+function attacksOn(unit, enemy) {
+  const attacks = new Map(), armed = unit.weapons.map((slot, index) => ({ slot, index, weapon: content.weapons[slot.id] })).filter(({ slot, weapon }) => !weapon.delayed && slot.shots > 0 && slot.ammo !== 0);
+  let aimed = false;
+  for (const { slot, index, weapon } of armed) {
+    const via = relayFor(unit, index, enemy), chance = hitChance(content, battle, slot.id, via ?? unit, enemy);
+    if (chance === null) continue;
+    aimed = true;
+    if (!canFire(content, battle, unit, index, via)) continue;
+    const name = `${weapon.name} ${Math.round(chance)}%`;
+    attacks.set(name, [...(attacks.get(name) ?? []), index]);
+  }
+  if (attacks.size) return { attacks: [...attacks] };
+  const away = distance(unit, enemy), far = away - Math.max(...armed.map(({ slot }) => rangeOf(content, slot.id, unit)));
+  const why = !armed.length ? 'No shots left' : aimed ? 'Not enough power' : far > 0 ? `${far} ${far === 1 ? 'hex' : 'hexes'} too far`
+    : armed.every(({ weapon }) => away < (weapon.minRange ?? 0)) ? 'Too close' : armed.some(({ slot }) => turnsToHit(unit, slot.id, enemy)) ? 'Turn to face it' : 'No clear shot';
+  return { attacks: [], why };
+}
+
+/** Shows them beside the enemy that was clicked, and nothing more. */
+function offer() {
+  const box = $('attacks'), unit = unitById(battle, selected), enemy = target && unitById(battle, target);
+  if (!enemy?.alive || !canSee(enemy) || !unit?.alive || unit.side !== ME || mode !== 'move' || busy || battle.active !== ME || battle.winner !== null) target = null;
+  box.hidden = !target;
+  if (!target) return;
+  if (floating()) $('unit').parentNode.classList.add('aiming'); // the menu makes room
+  const { attacks, why } = attacksOn(unit, enemy);
+  box.replaceChildren(...(attacks.length ? attacks.map(([name, weapons]) => button(weapons.length > 1 ? `${name} ×${weapons.length}` : name, () => {
+    if (performance.now() - pressed.at < TWICE) return select(enemy.id); // the second half of a double click, where this has just appeared
+    command({ type: 'fire', unit: unit.id, weapon: weapons[0], target: enemy.id, via: relayFor(unit, weapons[0], enemy)?.id });
+    return undefined;
+  })) : [Object.assign(document.createElement('span'), { textContent: why })]));
+}
+
+/** Keeps them beside it while the camera moves, and inside the screen. */
+function placeOffer() {
+  const box = $('attacks'), at = !box.hidden && view.where(target, true), [above, below] = at ? covered() : [];
+  if (!at) return;
+  const stage = $('stage'), half = box.offsetWidth / 2 + 6, room = stage.clientHeight - below - box.offsetHeight - 6, under = view.where(target);
+  const y = at.y - box.offsetHeight - 14 > above ? at.y - box.offsetHeight - 14 : under.y + 26;
+  box.style.transform = `translate(${Math.round(Math.max(half, Math.min(stage.clientWidth - half, at.x)) - half + 6)}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
 }
 
 /** The aiming preview, or a hint about the current mode. */
@@ -638,7 +693,7 @@ function explain() {
   aside.classList.remove('aiming');
   box.classList.remove('away');
   box.style.maxHeight = '';
-  if (!finger || !hover || getComputedStyle(aside).position !== 'absolute') return;
+  if (!finger || !hover || !floating()) return;
   const before = menu.offsetHeight;
   aside.classList.toggle('aiming', aiming() && mode !== 'fold'); // folding still needs the buttons that turn
   const room = before - menu.offsetHeight - 6;
@@ -833,7 +888,10 @@ $('field').onclick = (event) => {
   if (mine && mode === 'swap') { if (there?.side === ME && there !== unit && command({ type: 'swap', unit: unit.id, with: there.id })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'guard') { if (distance(unit, hex)) guard(unit, hex); return; }
   if (mine && mode === 'lane') { if (distance(unit, hex) && command({ type: 'lane', unit: unit.id, direction: directionTo(unit, hex, unit.facing) })) { mode = 'move'; refresh(); } return; }
+  target = null;
   if (there && canSee(there)) {
+    const twice = pressed.id === there.id && performance.now() - pressed.at < TWICE;
+    pressed = { id: there.id, at: performance.now() };
     if (mine && there.side !== ME && mode === 'all') {
       salvo(unit, there);
       mode = 'move';
@@ -842,9 +900,13 @@ $('field').onclick = (event) => {
       const via = relayFor(unit, mode, there);
       command({ type: 'fire', unit: unit.id, weapon: mode, target: there.id, via: via?.id });
       if (unit.alive && !canFire(content, battle, unit, mode)) { mode = 'move'; refresh(); }
+    } else if (mine && there.side !== ME && mode === 'move' && !twice) {
+      target = there.id;
+      refresh();
     } else select(there.id);
     return;
   }
+  offer();
   const place = mine && mode === 'move' && places.get(`${hex.q},${hex.r}`);
   if (place) walk(place);
 };
@@ -870,7 +932,7 @@ addEventListener('keydown', (event) => {
   if (key === 'Tab') nextUnit();
   else if (key === 'Enter') endTurn();
   else if (key === 'f' && unit?.side === ME && ready(unit).length) { mode = 'all'; refresh(); }
-  else if (key === 'Escape') { mode = 'move'; leaving = null; refresh(); }
+  else if (key === 'Escape') { mode = 'move'; leaving = target = null; refresh(); }
   else if (unit?.side === ME && 'qe'.includes(key)) turn(key === 'q' ? 'left' : 'right');
   else if (unit?.side === ME && unit.weapons[Number(key) - 1] && canFire(content, battle, unit, Number(key) - 1)) { const index = Number(key) - 1; mode = content.weapons[unit.weapons[index].id].delayed ? 'forecast' : index; refresh(); }
 });
@@ -921,6 +983,7 @@ function drawLabels() {
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!battle || !$('wait').hidden) return;
+  placeOffer();
   const unit = unitById(battle, selected);
   const at = unit?.alive && view.where(unit.id);
   if (at && unit.side === ME) {
