@@ -9,7 +9,7 @@
 //   view.where(id)                                          { x, y } of the ground under a unit as drawn now,
 //                                                            mid-step or mid-lunge; null when it is not shown
 //   view.camera.fit() .zoom(1 | -1, x, y) .pan(dx, dy) .focus(hex)
-//   view.camera.cover = [top, bottom]                        CSS pixels of the canvas that something else lies over
+//   view.camera.cover = [top, bottom, right]                 CSS pixels of the canvas that something else lies over
 //   view.pace = 2;                                           battle speed; view.skip() finishes everything now
 //   await view.ready();                                      every picture on show has loaded; before that,
 //                                                            machines fade in as theirs arrive
@@ -65,7 +65,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
   let now = 0, waiters = [], queue = Promise.resolve(), skipping = false, frame = 0, freed = false, game = 0;
   let levels = [10], level = 0, eye = [0, 0], goal = null; // levels: CSS pixels per unit
-  let wide = 64, high = 64, dense = 1, cover = [0, 0]; // the canvas in CSS pixels, and how many of the screen's own pixels make one of those
+  let wide = 64, high = 64, dense = 1, cover = [0, 0, 0]; // the canvas in CSS pixels, and how many of the screen's own pixels make one of those
 
   // ---- Places
 
@@ -389,10 +389,10 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   function hold([x, y], ppu = levels[level]) {
     // Keep the picture over the map; centre it when the map is smaller.
     const a = plane([(shift[0] - 0.6) * HEX, 0, (shift[1] + battle.rows - 0.3) * ROW]), b = plane([(shift[0] + battle.columns + 0.1) * HEX, 13.5, (shift[1] - 0.7) * ROW]);
-    return [x, y].map((v, i) => { const half = (i ? high : wide) / 2 / ppu, lo = a[i] + half - (i ? cover[1] / ppu : 0), hi = b[i] - half + (i ? cover[0] / ppu : 0); return lo > hi ? (a[i] + b[i]) / 2 : Math.max(lo, Math.min(hi, v)); });
+    return [x, y].map((v, i) => { const half = (i ? high : wide) / 2 / ppu, lo = a[i] + half - (i ? cover[1] / ppu : 0), hi = b[i] - half + cover[i ? 0 : 2] / ppu; return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)); });
   }
   /** Where to look to see a place in the middle of what is not covered. */
-  const clear = (at) => { const [x, y] = plane(at); return [x, y + (cover[0] - cover[1]) / 2 / levels[level]]; };
+  const clear = (at) => { const [x, y] = plane(at); return [x + cover[2] / 2 / levels[level], y + (cover[0] - cover[1]) / 2 / levels[level]]; };
   const camera = {
     get cover() { return cover; },
     set cover(v) { cover = v; },
@@ -410,9 +410,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     focus(hex, { at = false } = {}) { goal = hold(clear(add(place(hex), [0, 3, 0]))); if (at) { eye = goal; goal = null; } },
     /** Moves to a hex if it is off the screen or close to the edge. Says whether it had to. */
     show(hex, at = hex && place(hex)) {
-      if (!at || (level === 0 && !cover[1])) return false; // the whole map is in sight, unless something lies over it
+      if (!at || (level === 0 && !cover[1] && !cover[2])) return false; // the whole map is in sight, unless something lies over it
       const p = onCanvas(at), edge = Math.min(wide, high) * 0.1;
-      if (p.x > edge && p.y > cover[0] + edge * 1.5 && p.x < wide - edge && p.y < high - cover[1] - edge) return false;
+      if (p.x > edge && p.y > cover[0] + edge * 1.5 && p.x < wide - cover[2] - edge && p.y < high - cover[1] - edge) return false;
       const before = goal ?? eye;
       goal = hold(clear(add(at, [0, 3, 0])));
       return Math.hypot(goal[0] - before[0], goal[1] - before[1]) > 1;

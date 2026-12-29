@@ -83,12 +83,18 @@ footer { display: flex; flex-wrap: wrap; gap: 6px; }
   #bark { bottom: auto; top: 15%; font-size: 17px; padding: 0 12px; }
   #result { top: 14%; } #result h1 { font-size: 34px; }
 }
-/* On its side there is little height: the menu keeps to the left and the turn buttons to the right corner. */
-@media (max-height: 500px) {
-  #unit { max-width: calc(100% - 236px); max-height: 60dvh; align-self: flex-start; } #aim { max-width: 46%; }
-  .vitals > div:first-child { grid-template-columns: 1fr 1fr; } .shields { flex-basis: 56px; }
-  footer { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); min-width: 226px; }
-  #aim.away { top: auto; bottom: 62px; }
+/* Held sideways there is little height, and squads stand in a column: the controls keep to a narrow column of their own on the right. */
+@media (max-height: 500px) and (min-width: 561px) {
+  aside { inset: 0 0 0 auto; width: calc(204px + env(safe-area-inset-right)); padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 6px; gap: 4px; pointer-events: auto; background: linear-gradient(90deg, #0b0908c0, #0b0908e8 12px); border-left: 1px solid var(--line2); }
+  header { margin: 0; padding: 0 0 0 4px; background: none; } header strong { font-size: 13px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #score { font-size: 11px; line-height: 1.2; max-height: 2.4em; overflow: hidden; } .what { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+  #unit { flex: 0 1 auto; max-height: none; max-width: none; align-self: stretch !important; overflow: auto; padding: 3px 4px; background: none; border: 0; } #unit h2 { font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .vitals { font-size: 11px; } .vitals > div:first-child { gap: 0 8px; } .shields { display: none; }
+  .lamps { flex-wrap: wrap; gap: 2px 8px; font-size: 11px; } .lamps > div { min-width: 100%; } .lamps > div > div { height: 7px; margin-top: 1px; } .aiming #unit > .lamps { display: flex; min-width: 0; }
+  #unit .main { flex-wrap: wrap; overflow: visible; } #unit .main .open { position: static; box-shadow: none; } #unit button { padding-inline: 7px; min-height: 38px; } #unit.more > :is(.vitals, .lamps, .hint) { display: none; } #unit .main .move.on, #unit:not(.more) > .guns { display: none; }
+  #aim { order: 1; flex: 0 1 auto; margin: 0; max-width: none; max-height: none; align-self: stretch; padding: 4px; background: none; border: 0; } #unit { order: 0; } #aim.away { position: static; }
+  footer { margin-top: auto; gap: 4px; } footer button { padding-inline: 4px; } #end { min-width: 68px; } #pace { min-width: 34px; } #leave { display: none; } #unit.more ~ footer #leave { display: block; }
+  #log { position: fixed; left: max(6px, env(safe-area-inset-left)); top: 4px; max-width: calc(100% - 230px); } #log.open { position: fixed; inset: 6px calc(212px + env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left)); }
+  #bark { padding-right: 212px; }
 }
 @media (pointer: coarse) { button, select { min-height: 42px; min-width: 42px; } #attacks { gap: 8px; } #attacks button, #attacks > span { min-height: 44px; align-items: center; } #attacks > span { display: flex; } .row { gap: 6px; align-items: center; } }
 }

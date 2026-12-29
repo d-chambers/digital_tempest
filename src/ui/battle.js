@@ -123,7 +123,12 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   if (!saved) utter(speakers[setup.seed % speakers.length], 'deploy');
   if (battle.winner === null && battle.active !== ME) enemyTurn();
   refresh();
-  if (selected) view.camera.focus(unitById(battle, selected), { at: true }); // now that it is known what lies over the map
+  // Now that it is known what lies over the map: the squad in the middle of what is free, or at least the one that is selected.
+  const squad = living(battle, ME), middle = (axis) => { const all = squad.map((unit) => unit[axis]); return Math.round((Math.min(...all) + Math.max(...all)) / 2); };
+  if (selected) {
+    view.camera.focus({ q: middle('q'), r: middle('r') }, { at: true });
+    view.camera.show(unitById(battle, selected));
+  }
   return new Promise((resolve) => { finished = resolve; });
 }
 
@@ -629,8 +634,9 @@ function refresh() {
       threshold.append(...[20, 35, 50, 65, 80].map((at) => new Option(`at ${at}%+`, at, false, at === unit.reactAt)));
       threshold.disabled = busy;
       threshold.onchange = () => command({ type: 'reactions', unit: unit.id, at: Number(threshold.value) });
-      weapons.push(button('More…', () => { more = !more; refresh(); }, { on: more }));
-      weapons.at(-1).classList.add('open');
+      extra.push(button('More…', () => { more = !more; refresh(); }, { on: more }));
+      extra.at(-1).classList.add('open');
+      extra[0].classList.add('move');
       weapons.push(...later);
       const seldom = [...(feeding.length ? [row(...feeding)] : []), row('React with', ...reactions, threshold, button('Hold fire', () => unit.weapons.forEach((slot, weapon) => command({ type: 'reactions', unit: unit.id, weapon, on: holds })), { on: holds, title: 'React with nothing, to save power or stay hidden. Press again to react with everything.' }))];
       if (type.arcs === 6) seldom.push(row('Shields', button('Even', () => shields([1, 1, 1, 1, 1, 1])), button('Front', () => shields([4, 2, 0.3, 0.3, 0.3, 2])), button('Toward…', () => { mode = 'guard'; refresh(); }, { on: mode === 'guard', title: 'Pick a hex to shift shields that way, as often as you like.' }), button(`Follow enemy: ${unit.guarding ? 'on' : 'off'}`, () => command({ type: 'guard', unit: unit.id, on: !unit.guarding }), { on: unit.guarding, title: 'Whenever you end your turn, this machine turns its shields toward the enemies it can see. Setting the shields by hand switches this off.' })));
@@ -638,6 +644,8 @@ function refresh() {
       for (const each of seldom) each.hidden = !more && !(leaving?.id === unit.id);
       const main = [row(...extra), row(...weapons)];
       for (const each of main) each.classList.add('main'); // on a phone, one line each
+      main[1].classList.add('guns');
+      panel.classList.toggle('more', more);
       panel.append(...main, ...seldom);
     }
   }
@@ -654,15 +662,17 @@ function refresh() {
 const floating = () => getComputedStyle($('unit').parentNode).position === 'absolute';
 /** How much of the map they hide at the top and at the bottom. */
 function covered() {
-  if (!floating()) return [0, 0];
-  const stage = $('stage').getBoundingClientRect(), menu = $('unit').getBoundingClientRect();
-  return [$('turn').parentNode.getBoundingClientRect().bottom - stage.top, stage.bottom - Math.min(menu.height ? menu.top : Infinity, $('end').getBoundingClientRect().top)];
+  if (!floating()) return [0, 0, 0];
+  const stage = $('stage').getBoundingClientRect(), column = $('unit').parentNode.getBoundingClientRect();
+  if (column.left > stage.left + 1) return [0, 0, stage.right - column.left]; // on a phone held sideways
+  const menu = $('unit').getBoundingClientRect();
+  return [$('turn').parentNode.getBoundingClientRect().bottom - stage.top, stage.bottom - Math.min(menu.height ? menu.top : Infinity, $('end').getBoundingClientRect().top), 0];
 }
 
 /** The enemy whose attacks are on offer. */
 const offeredTo = () => (target ? unitById(battle, target) : null);
 
-/** The attacks the selected machine can make on an enemy: weapon -> { index, name, chance, cost, shots }. Without any, what stands in the way. */
+/** The attacks the selected machine can make on an enemy: weapon -> { index, name, chance, cost, shots }. Without any, what stands in the way, unless every shot has been fired. */
 function attacksOn(unit, enemy) {
   const attacks = new Map(), armed = unit.weapons.map((slot, index) => ({ slot, index, weapon: content.weapons[slot.id] })).filter(({ slot, weapon }) => !weapon.delayed && slot.shots > 0 && slot.ammo !== 0);
   let short = false;
@@ -676,7 +686,7 @@ function attacksOn(unit, enemy) {
   }
   if (attacks.size) return { attacks };
   const away = distance(unit, enemy), far = away - Math.max(...armed.map(({ slot }) => rangeOf(content, slot.id, unit)));
-  const why = !armed.length ? 'No shots left' : short ? 'Not enough power' : far > 0 ? `${far} ${far === 1 ? 'hex' : 'hexes'} too far`
+  const why = !armed.length ? null : short ? 'Not enough power' : far > 0 ? `${far} ${far === 1 ? 'hex' : 'hexes'} too far`
     : armed.every(({ weapon }) => away < (weapon.minRange ?? 0)) ? 'Too close' : armed.some(({ slot }) => turnsToHit(unit, slot.id, enemy)) ? 'Turn to face it' : 'No clear shot';
   return { attacks, why };
 }
@@ -698,6 +708,8 @@ function offer() {
   if (floating()) $('unit').parentNode.classList.add('aiming'); // the menu makes room
   const { attacks, why } = attacksOn(unit, enemy), small = (text, name) => Object.assign(document.createElement('small'), { textContent: text, className: name });
   for (const [id, { name }] of attacks) offered.set(id, name);
+  // With every shot fired there is nothing to say: the weapons stand there greyed out.
+  if (!attacks.size && !why) for (const { id } of unit.weapons) if (!content.weapons[id].delayed) offered.set(id, content.weapons[id].name);
   // What has been used up stays in its place, or the next click would land on something else.
   const rows = [...offered].map(([id, name]) => {
     const attack = attacks.get(id);
@@ -715,7 +727,7 @@ function offer() {
   if (![...attacks.values()].some(({ index }) => index === probing)) probing = null;
   const several = sum([...attacks.values()].map(({ shots }) => shots)) > 1;
   if (several) offered.all = true;
-  if (!attacks.size) rows.push(Object.assign(document.createElement('span'), { textContent: why }));
+  if (why) rows.push(Object.assign(document.createElement('span'), { textContent: why }));
   else if (offered.all) rows.push(button('All', () => salvo(unit, enemy), { off: !several, cost: fromBoth(unit, salvoPlan(unit, enemy).cost), title: 'Fires every weapon that can hit it, those that wear shields down first, until power runs out or it is destroyed' }));
   if (offered.size) {
     const back = small('↩ may shoot back', 'back'), shooters = [...attacks.values()].map(({ index }) => relayFor(unit, index, enemy) ?? unit);
@@ -727,14 +739,14 @@ function offer() {
 
 /** Keeps them beside it while the camera moves, and inside the screen. */
 function placeOffer() {
-  const box = $('attacks'), at = !box.hidden && view.where(target, true), [above, below] = at ? covered() : [];
-  const stage = $('stage'), seen = at && at.x > 0 && at.x < stage.clientWidth && at.y < stage.clientHeight - below && view.where(target).y > above;
+  const box = $('attacks'), at = !box.hidden && view.where(target, true), [above, below, beside] = at ? covered() : [];
+  const stage = $('stage'), right = stage.clientWidth - beside, seen = at && at.x > 0 && at.x < right && at.y < stage.clientHeight - below && view.where(target).y > above;
   box.style.visibility = seen ? '' : 'hidden'; // never beside something else
   if (!seen) return;
   const wide = box.offsetWidth, tall = box.offsetHeight, room = stage.clientHeight - below - tall - 6, under = view.where(target), aside = 3.6 * view.camera.scale + 10;
   // Over the enemy, or under it, or else beside it, but never on it: it can be clicked again.
-  const [x, y] = at.y - tall - 14 > above ? [at.x - wide / 2, at.y - tall - 14] : under.y + 26 < room ? [at.x - wide / 2, under.y + 26] : [under.x + aside + wide < stage.clientWidth ? under.x + aside : under.x - aside - wide, under.y - tall / 2];
-  box.style.transform = `translate(${Math.round(Math.max(6, Math.min(stage.clientWidth - wide - 6, x)))}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
+  const [x, y] = at.y - tall - 14 > above ? [at.x - wide / 2, at.y - tall - 14] : under.y + 26 < room ? [at.x - wide / 2, under.y + 26] : [under.x + aside + wide < right ? under.x + aside : under.x - aside - wide, under.y - tall / 2];
+  box.style.transform = `translate(${Math.round(Math.max(6, Math.min(right - wide - 6, x)))}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
 }
 
 /** What one shot at an enemy would cost and do. */
