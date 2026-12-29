@@ -106,4 +106,4 @@ Not planned: multiplayer, real-time mode.
 
 It is made for a desktop with a mouse and also works on a phone: the first tap on the map shows what would happen, the second does it, dragging looks around and pinching zooms.
 
-Text that a player needs only once or twice stands behind a question mark, one for each panel (`src/ui/help.js`). What stays in sight is names, numbers and buttons.
+In a battle a gear opens the options: the speed, the help, and the way out where there is one. Elsewhere, text that a player needs only once or twice stands behind a question mark, one for each panel (`src/ui/help.js`). What stays in sight is names, numbers and buttons.

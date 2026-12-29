@@ -61,6 +61,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   // Some phones have only the second, which is enough for the pictures used here.
   if (!gl || !(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('This view needs WebGL 2 with floating point pictures');
   const machines = createMachines(gl, { ppu: spritePpu, live });
+  let acting = null; // the kind of event being acted out
   const actors = new Map(), wrecks = new Map(), running = new Set(); // machines on screen, and effects being played
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
   let now = 0, waiters = [], queue = Promise.resolve(), skipping = false, frame = 0, freed = false, game = 0;
@@ -310,7 +311,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
           // Never let something the player can see happen off the screen.
           const about = actors.get(e.target ?? e.unit) ?? actors.get(e.unit);
           if (about && camera.show(about.unit, about.at)) await wait(0.3);
+          acting = e.type;
           await ACTS[e.type](e, seen, dying);
+          acting = null;
         }
         told(i);
       }
@@ -324,6 +327,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   function setBattle(next, units = []) {
     battle = next;
     game += 1;
+    acting = null;
     actors.clear(); running.clear(); wrecks.clear();
     waiters.splice(0).forEach((w) => w.resolve());
     shift = [-(battle.columns >> 1), -((battle.rows >> 1) & ~1)];
@@ -395,7 +399,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   const clear = (at) => { const [x, y] = plane(at); return [x + cover[2] / 2 / levels[level], y + (cover[0] - cover[1]) / 2 / levels[level]]; };
   const camera = {
     get cover() { return cover; },
-    set cover(v) { cover = v; },
+    set cover(v) { cover = v; }, // moves nothing, or a second tap would land beside the first
+    /** Keeps to the map again after the screen has changed its shape. */
+    settle() { [eye, goal] = [hold(eye), goal && hold(goal)]; },
     fit() { level = 0; goal = null; eye = hold([0, 0]); },
     /** The closest step at which a hex is no narrower than this many CSS pixels, or the whole map if it is that large already. */
     near(size) { this.level = Math.max(0, levels.findIndex((ppu) => ppu * HEX >= size)); },
@@ -536,7 +542,11 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const dt = Math.min(0.05, (time - last) / 1000);
       last = time;
       // Nothing to do while another screen covers the battle.
-      if (battle && canvas.offsetParent !== null) { step(dt * view.pace); draw(); }
+      if (battle && canvas.offsetParent !== null) {
+        // Walking goes as fast as was asked, but a flash has to last for a picture or two.
+        step(dt * (acting && acting !== 'step' ? Math.min(view.pace, 4) : view.pace));
+        draw();
+      }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);

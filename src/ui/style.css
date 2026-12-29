@@ -86,19 +86,20 @@ footer { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Held sideways there is little height, and squads stand in a column: the controls keep to a narrow column of their own on the right. */
 @media (max-height: 500px) and (min-width: 561px) {
   aside { inset: 0 0 0 auto; width: calc(204px + env(safe-area-inset-right)); padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 6px; gap: 4px; pointer-events: auto; background: linear-gradient(90deg, #0b0908c0, #0b0908e8 12px); border-left: 1px solid var(--line2); }
-  header { margin: 0; padding: 0 0 0 4px; background: none; } header strong { font-size: 13px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #score { font-size: 11px; line-height: 1.2; max-height: 2.4em; overflow: hidden; } .what { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+  header { margin: 0; padding: 0 0 0 4px; background: none; } header strong { font-size: 13px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #score { font-size: 11px; line-height: 1.2; } .what { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
   #unit { flex: 0 1 auto; max-height: none; max-width: none; align-self: stretch !important; overflow: auto; padding: 3px 4px; background: none; border: 0; } #unit h2 { font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .vitals { font-size: 11px; } .vitals > div:first-child { gap: 0 8px; } .shields { display: none; }
   .lamps { flex-wrap: wrap; gap: 2px 8px; font-size: 11px; } .lamps > div { min-width: 100%; } .lamps > div > div { height: 7px; margin-top: 1px; } .aiming #unit > .lamps { display: flex; min-width: 0; }
-  #unit .main { flex-wrap: wrap; overflow: visible; } #unit .main .open { position: static; box-shadow: none; } #unit button { padding-inline: 7px; min-height: 38px; } #unit.more > :is(.vitals, .lamps, .hint) { display: none; } #unit .main .move.on, #unit:not(.more) > .guns { display: none; }
+  #unit .main { flex-wrap: wrap; overflow: visible; } #unit .main .open { position: static; box-shadow: none; } #unit button { padding-inline: 7px; min-height: 38px; } :not(.aiming) > #unit.more > :is(.vitals, .lamps, .hint) { display: none; } #unit .main .move.on, #unit:not(.more) > .guns { display: none; }
   #aim { order: 1; flex: 0 1 auto; margin: 0; max-width: none; max-height: none; align-self: stretch; padding: 4px; background: none; border: 0; } #unit { order: 0; } #aim.away { position: static; }
-  footer { margin-top: auto; gap: 4px; } footer button { padding-inline: 4px; } #end { min-width: 68px; } #pace { min-width: 34px; } #leave { display: none; } #unit.more ~ footer #leave { display: block; }
+  footer { margin-top: auto; gap: 4px; } footer button { padding-inline: 4px; } #end { min-width: 68px; }
   #log { position: fixed; left: max(6px, env(safe-area-inset-left)); top: 4px; max-width: calc(100% - 230px); } #log.open { position: fixed; inset: 6px calc(212px + env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left)); }
   #bark { padding-right: 212px; }
 }
 @media (pointer: coarse) { button, select { min-height: 42px; min-width: 42px; } #attacks { gap: 8px; } #attacks button, #attacks > span { min-height: 44px; align-items: center; } #attacks > span { display: flex; } .row { gap: 6px; align-items: center; } }
 }
 .what { width: 26px; height: 26px; min-width: 0; min-height: 0; font: 700 14px/1 system-ui, sans-serif; } button.what { padding: 0 !important; border-radius: 50% !important; }
+.what svg { width: 62%; height: 62%; fill: none; stroke: currentColor; pointer-events: none; } #gear { display: grid; place-items: center; }
 .what.new { border-color: var(--lit); color: var(--lit); box-shadow: 0 0 10px var(--accent); }
 @media (pointer: coarse) { .what, .battle .what { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 16px; } }
 dialog.help { box-sizing: border-box; width: min(560px, calc(100vw - 20px)); max-height: min(84vh, 760px); padding: 0; background: linear-gradient(var(--wall1), var(--wall2)); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 0 60px #000; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; overscroll-behavior: contain;
@@ -108,6 +109,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 h2, h3 { margin: 0; font: 600 20px/1.3 Georgia, serif; color: var(--head); } h3 { margin-top: 16px; font-size: 15px; color: var(--accent); }
 > div { padding: 0 18px 16px; overflow: auto; } > div > :first-child { margin-top: 12px; }
 p { margin: 5px 0; } b { color: var(--head); }
+.choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; } .choice + .choice { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line2); }
+.choice button { flex: 1 1 100px; min-height: 44px; font: inherit; color: inherit; background: linear-gradient(var(--key1), var(--key2)); border: 1px solid var(--line); border-radius: var(--corner); cursor: pointer; } .choice .on { border-color: var(--accent); color: var(--lit); }
 header button { min-width: 38px; min-height: 38px; font: inherit; color: inherit; background: var(--key1); border: 1px solid var(--line); border-radius: 2px; cursor: pointer; }
 }
 dialog#setup { background: linear-gradient(var(--wall1), var(--wall2)); color: inherit; border: 2px solid var(--line); box-shadow: 0 0 60px #000; max-width: 420px; }

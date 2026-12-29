@@ -9,7 +9,7 @@ import {
   reachable, renew, seamPoints, shieldAt, shotCost, sideFacing, sideSees, stepsTo, stormStrike, strike, sum, swapProblem, unitAt, unitById, visibleEnemies, wrecksFor,
 } from '../sim/battle.js';
 import { directionTo, distance, neighbour } from '../sim/hex.js';
-import { helpButton } from './help.js';
+import { closeCard, openCard, openHelp } from './help.js';
 
 const $ = (id) => document.getElementById(id);
 const ME = 0;
@@ -58,22 +58,28 @@ let game = 0; // counts battles, so that a running animation notices when a new 
 const MARKUP = `
   <div id="stage"><canvas id="field"></canvas><canvas id="labels"></canvas><div id="attacks" hidden></div><p id="bark"></p><p id="wait">Loading battlefield…</p><div id="result" hidden><h1></h1><p></p><button></button></div></div>
   <aside>
-    <header><strong id="turn"></strong><span id="score"></span></header>
+    <header><strong id="turn"></strong><span id="score"></span><button id="gear" class="what" aria-label="Options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.9" stroke-width="3.6" stroke-dasharray="3.495"/><circle cx="12" cy="12" r="5.6" stroke-width="3.4"/></svg></button></header>
     <section id="unit"></section>
     <section id="aim"></section>
     <ol id="log"></ol>
-    <footer><button id="next" title="Next machine (Tab)">Next</button><button id="end" title="End turn (Enter)">End turn</button><button id="pace" title="Battle speed">1×</button><button id="leave"></button></footer>
+    <footer><button id="next" title="Next machine (Tab)">Next</button><button id="end" title="End turn (Enter)">End turn</button><button id="leave"></button></footer>
   </aside>`;
 
 export function createBattleScreen(root) {
   root.classList.add('battle');
   root.innerHTML = MARKUP;
   view = createBattleView($('field'), { content, me: ME, bars: true });
-  root.querySelector('aside header').append(helpButton('How to play', helpText));
-  root.querySelector('.what').addEventListener('click', (event) => event.target.classList.remove('new'));
+  view.pace = keptSpeed();
   listen();
   // The menu grows and shrinks, and a phone can be turned.
-  const sizes = new ResizeObserver(() => { if (battle) view.camera.cover = covered(); });
+  let shape = '';
+  const sizes = new ResizeObserver(() => {
+    if (!battle) return;
+    view.camera.cover = covered();
+    const now = `${$('stage').clientWidth} ${$('stage').clientHeight}`;
+    if (shape && shape !== now) view.camera.settle();
+    shape = now;
+  });
   for (const each of [$('stage'), $('unit'), $('turn').parentNode]) sizes.observe(each);
   drawLabels();
   return { play };
@@ -103,11 +109,11 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   known = new Set();
   $('log').textContent = '';
   advice = { task, tip };
-  document.querySelector('.battle .what').classList.toggle('new', Boolean(tip)); // something in it is new
+  $('gear').classList.toggle('new', Boolean(tip)); // something in the help is new
   $('leave').textContent = leave;
   $('field').closest('.battle').dataset.faction = battle.units.find((unit) => unit.side === ME).faction;
   $('wait').hidden = false;
-  busy = true;
+  $('gear').disabled = busy = true;
   // Give the message a chance to appear before the ground is built.
   await new Promise((resolve) => { setTimeout(resolve, 30); });
   view.setBattle(battle, shownUnits());
@@ -116,7 +122,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   if (selected) view.camera.focus(unitById(battle, selected), { at: true });
   await view.ready();
   $('wait').hidden = true;
-  busy = false;
+  $('gear').disabled = busy = false;
   drain();
   // Not always the same one, and sometimes nobody.
   const speakers = [...living(battle, ME).filter((unit) => barksOf(unit)), ...(tip ? [] : [null])];
@@ -143,7 +149,28 @@ const GOOD_TO_KNOW = {
 };
 const REACTING = 'During the enemy’s turn, the weapons switched on here may shoot back, if their chance to hit is at least the one you pick. ' + `Nobody shoots back before round ${content.rules.reactionsFrom}.`;
 
-/** What stands behind the question mark: the task, the controls, and every button of the selected machine. */
+const SPEEDS = [[1, 'Normal'], [2, 'Fast'], [4, 'Faster'], [12, 'Fastest']], SPEED = 'digital-tempest-speed';
+/** The speed that was picked last, in this battle or an earlier one. */
+function keptSpeed() {
+  try {
+    const kept = Number(localStorage.getItem(SPEED));
+    return SPEEDS.some(([pace]) => pace === kept) ? kept : 1;
+  } catch { return 1; } // a private window may refuse
+}
+
+/** What stands behind the gear: how fast everything moves, the help, and the way out where there is one. */
+function options() {
+  const heading = Object.assign(document.createElement('h3'), { textContent: 'Speed' }), speeds = Object.assign(document.createElement('div'), { className: 'choice' }), rest = Object.assign(document.createElement('div'), { className: 'choice' });
+  const choices = SPEEDS.map(([pace, name]) => Object.assign(document.createElement('button'), { textContent: name, onclick: () => { view.pace = pace; mark(); try { localStorage.setItem(SPEED, pace); } catch { /* It holds for this visit. */ } } }));
+  const mark = () => choices.forEach((each, i) => { each.className = SPEEDS[i][0] === view.pace ? 'on' : ''; each.setAttribute('aria-pressed', SPEEDS[i][0] === view.pace); });
+  mark();
+  speeds.append(...choices);
+  rest.append(Object.assign(document.createElement('button'), { textContent: 'Help', className: $('gear').classList.contains('new') ? 'on' : '', onclick: () => { $('gear').classList.remove('new'); openHelp('How to play', helpText()); } }));
+  if (mayQuit && battle.winner === null) rest.append(Object.assign(document.createElement('button'), { textContent: $('leave').textContent, onclick: () => { closeCard(); $('leave').onclick(); } }));
+  openCard('Options', heading, speeds, rest);
+}
+
+/** What stands behind Help: the task, the controls, and every button of the selected machine. */
 function helpText() {
   const unit = unitById(battle, selected), { faction } = living(battle, ME)[0] ?? battle.units.find((each) => each.side === ME), mine = unit?.alive && unit.side === ME;
   const touch = finger || matchMedia('(pointer: coarse)').matches;
@@ -534,6 +561,7 @@ function refresh() {
     text.textContent = `${rounds} ${rounds === 1 ? 'round' : 'rounds'}. ${toll()}`;
     button.textContent = $('leave').textContent;
     button.onclick = $('leave').onclick;
+    closeCard(); // or it would lie over the result
     $('result').hidden = false;
     button.focus();
   } else if (!over) $('result').hidden = true;
@@ -542,7 +570,7 @@ function refresh() {
   $('end').textContent = ending ? `End turn? ${idle} idle` : 'End turn';
   $('next').textContent = idle ? `Next (${idle})` : 'Next';
   $('score').textContent = picture?.task ?? taskText();
-  $('leave').hidden = !over && !mayQuit;
+  $('leave').hidden = !over; // before that it is among the options
   $('end').disabled = $('next').disabled = busy || battle.winner !== null;
   // An enemy that slips out of sight can no longer be inspected.
   const chosen = unitById(battle, selected);
@@ -566,6 +594,7 @@ function refresh() {
     const vitals = Object.assign(document.createElement('div'), { className: 'vitals' }), bars = document.createElement('div');
     vitals.append(bars);
     if (unit.shields.length === 6) vitals.append(shieldMap(unit, was.shields));
+    panel.classList.toggle('more', more && mine);
     panel.append(title, vitals);
     bars.append(bar(unit.faction === 'hive' ? 'Body' : 'Hull', was.structure, type.structure, '#c96f4a'));
     if (type.shield) bars.append(bar(type.arcs === 1 ? 'Eye' : 'Shield', sum(was.shields), type.shield, '#4fb4ff'));
@@ -645,7 +674,6 @@ function refresh() {
       const main = [row(...extra), row(...weapons)];
       for (const each of main) each.classList.add('main'); // on a phone, one line each
       main[1].classList.add('guns');
-      panel.classList.toggle('more', more);
       panel.append(...main, ...seldom);
     }
   }
@@ -686,7 +714,7 @@ function attacksOn(unit, enemy) {
   }
   if (attacks.size) return { attacks };
   const away = distance(unit, enemy), far = away - Math.max(...armed.map(({ slot }) => rangeOf(content, slot.id, unit)));
-  const why = !armed.length ? null : short ? 'Not enough power' : far > 0 ? `${far} ${far === 1 ? 'hex' : 'hexes'} too far`
+  const why = !armed.length ? (unit.weapons.every(({ id }) => content.weapons[id].delayed) ? 'No direct weapon' : null) : short ? 'Not enough power' : far > 0 ? `${far} ${far === 1 ? 'hex' : 'hexes'} too far`
     : armed.every(({ weapon }) => away < (weapon.minRange ?? 0)) ? 'Too close' : armed.some(({ slot }) => turnsToHit(unit, slot.id, enemy)) ? 'Turn to face it' : 'No clear shot';
   return { attacks, why };
 }
@@ -1082,10 +1110,7 @@ $('aim').onclick = () => { if (finger) unpoint(); }; // it lies over the map on 
 for (const each of [$('log'), document.querySelector('.battle header')]) each.onclick = (event) => event.target.closest('button') || $('log').classList.toggle('open');
 $('end').onclick = endTurn;
 $('next').onclick = nextUnit;
-$('pace').onclick = () => {
-  view.pace = view.pace >= 4 ? 1 : view.pace * 2;
-  $('pace').textContent = `${view.pace}×`;
-};
+$('gear').onclick = options;
 $('leave').onclick = () => {
   game += 1;
   finished?.(battle);
