@@ -38,6 +38,7 @@ let mayQuit = false; // whether the player may leave an unfinished battle
 let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } or null
 let finger = false; // whether the last press on the map was a finger, which has no way to hover
 let previewed = null; // the order a finger has been shown, see pressing()
+let folded = false; // whether the floating menu of a phone shows no more than its name
 let more = false; // whether the seldom used controls are open
 let advice = null; // { task, tip } for the help card
 let finished = null; // tells whoever started the battle that it is over
@@ -103,6 +104,7 @@ async function play(setup, { leave = 'Leave', quit = false, barks = () => null, 
   if (!saved) utter(speakers[setup.seed % speakers.length], 'deploy');
   if (battle.winner === null && battle.active !== ME) enemyTurn();
   refresh();
+  if (selected) view.camera.focus(unitById(battle, selected), { at: true }); // now that it is known what lies over the map
   return new Promise((resolve) => { finished = resolve; });
 }
 
@@ -126,7 +128,7 @@ function helpText() {
     ['Your task', advice?.task ?? (battle.mission.type === 'seam' ? SEAM : taskText()), battle.mission.relief ? 'You can also win by destroying every enemy, but only once the reinforcements have arrived.' : null],
     ['Tip', advice?.tip],
     ['Controls', ...(touch
-      ? ['Tap a hex or an enemy to see what would happen. Tap it again to do it.', 'Drag to look around. Pinch to zoom.']
+      ? ['Tap a hex or an enemy to see what would happen. Tap it again to do it.', 'Drag to look around. Pinch to zoom.', 'Tap the name of a machine to fold its menu away. Tap the line at the top to read what has happened.']
       : ['Click a lit hex to walk there, or click a machine to look at it. To shoot, pick a weapon and then click an enemy.', 'Scroll to zoom. Drag with the right mouse button to look around.', 'Tab picks the next machine and Enter ends the turn. Q and E turn the machine. A number picks a weapon, F fires them all, and Escape goes back to walking.'])],
     ['Good to know', ...MARKS, ...GOOD_TO_KNOW[faction]],
     [unit?.alive ? content.chassis[unit.chassis].name : null, ...buttons, ...(mine && unit.weapons.length ? [['React with', REACTING]] : []), ...(unit?.alive ? unit.devices.map((id) => [content.devices[id].name, content.devices[id].text]) : [])],
@@ -482,6 +484,7 @@ function refresh() {
     const mine = unit.side === ME;
     if (mine && unit.alive && battle.active === ME && battle.winner === null) places = bestPlaces(upright(unit));
     const title = document.createElement('h2');
+    title.onclick = () => { if (aiming()) return unpoint(); folded = !folded; return refresh(); }; // only does anything on a phone, where this menu lies over the map
     title.textContent = `${content.chassis[unit.chassis].name}${unit.pilot?.name ? `, ${unit.pilot.name}` : ''}${unit.side === ME ? '' : ' (enemy)'}`;
     const vitals = Object.assign(document.createElement('div'), { className: 'vitals' }), bars = document.createElement('div');
     vitals.append(bars);
@@ -503,9 +506,9 @@ function refresh() {
       if (type.battery) bars.append(bar(unit.faction === 'imperion' ? 'Linked batteries' : 'Battery', batteryLeft(content, battle, unit), type.battery + sum(linked(content, battle, unit).map((other) => other.stats.battery)), '#8bc34a'));
       const weapons = unit.weapons.map((slot, index) => {
         const weapon = content.weapons[slot.id];
-        return button(`${index + 1}. ${weapon.name} ${slot.shots}/${weapon.delayed ? unit.stats.storms : weapon.shots}${slot.ammo === null ? '' : `, ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
+        return button(`${index + 1}. ${weapon.name} ${slot.shots}/${weapon.delayed ? unit.stats.storms : weapon.shots}${slot.ammo === null || slot.ammo > 6 ? '' : `, ${slot.ammo} left`}`, () => { mode = weapon.delayed ? 'forecast' : index; refresh(); }, {
           on: mode === index || (mode === 'forecast' && weapon.delayed), off: !canFire(content, battle, unit, index),
-          title: `${Math.round(shotCost(content, battle, unit, slot))} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
+          title: `${slot.ammo === null ? '' : `${slot.ammo} rounds left. `}${Math.round(shotCost(content, battle, unit, slot))} power a shot, range ${rangeOf(content, slot.id, unit)}, ${weapon.kind} damage.\nTakes ${weapon.shield || Math.round(weapon.armor * rules.shieldWear)} from a shield, or ${weapon.armor} from the hull or body behind it, less its armour.${weapon.penetrating ? `\n${weapon.penetrating} more goes straight through a shield.` : ''}`,
         });
       });
       const extra = [button('Move', () => { mode = 'move'; refresh(); }, { on: mode === 'move' }), button('⟲', () => turn('left'), { title: 'Turn left (Q)' }), button('⟳', () => turn('right'), { title: 'Turn right (E)' })];
@@ -558,6 +561,12 @@ function refresh() {
       panel.append(row(...extra), row(...weapons), ...seldom);
     }
   }
+  const aside = panel.parentNode;
+  aside.classList.toggle('folded', folded);
+  aside.classList.toggle('waiting', battle.active !== ME || battle.winner !== null);
+  // On a phone the controls float over the map, so the camera has to know what they hide.
+  const stage = $('stage').getBoundingClientRect(), floating = getComputedStyle(aside).position === 'absolute';
+  view.camera.cover = floating ? [aside.firstElementChild.getBoundingClientRect().bottom - stage.top, stage.bottom - Math.min(panel.getBoundingClientRect().top || Infinity, $('end').getBoundingClientRect().top)] : [0, 0];
   mark();
   explain();
 }
@@ -622,8 +631,30 @@ function explain() {
       }
     } else lines.push('Pick an enemy.');
   }
-  if (finger && previewed === pressing(hover) && acts(unit, hover)) lines.push('Tap again to do it.');
+  if (aiming()) lines.push('Tap again to do it.');
   for (const line of lines) box.append(Object.assign(document.createElement('div'), { textContent: line, className: 'hint' }));
+  // On a phone it takes the place of the menu's buttons, so that together they hide no more of the map than before.
+  const aside = box.parentNode, menu = $('unit');
+  aside.classList.remove('aiming');
+  box.classList.remove('away');
+  box.style.maxHeight = '';
+  if (!finger || !hover || getComputedStyle(aside).position !== 'absolute') return;
+  const before = menu.offsetHeight;
+  aside.classList.toggle('aiming', aiming() && mode !== 'fold'); // folding still needs the buttons that turn
+  const room = before - menu.offsetHeight - 6;
+  if (room > 60) box.style.maxHeight = `${room}px`;
+  // With the menu folded there is no such place, and the box may have to make way for the hex that is to be tapped again.
+  const at = view.project(hover), stage = $('stage').getBoundingClientRect(), { left, right, top, bottom } = box.getBoundingClientRect(), [x, y] = [at.x + stage.left, at.y + stage.top];
+  box.classList.toggle('away', x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 24);
+}
+
+/** Whether a finger has been shown an order that a second tap would give. */
+const aiming = () => finger && previewed !== null && previewed === pressing(hover) && acts(unitById(battle, selected), hover);
+/** Forgets what a finger pointed at. */
+function unpoint() {
+  hover = previewed = null;
+  mark();
+  explain();
 }
 
 /** What pressing this hex stands for right now. Another machine, weapon or turn makes it something else, to be shown again. */
@@ -796,6 +827,7 @@ $('field').onclick = (event) => {
     explain();
     if (acts(unit, hex)) return;
   }
+  if (finger) unpoint(); // done with it: the next order is shown afresh
   if (mine && mode === 'fold') { if (command({ type: 'fold', unit: unit.id, ...hex, facing: foldFacing })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'forecast') { if (command({ type: 'forecast', unit: unit.id, weapon: unit.weapons.findIndex((slot) => content.weapons[slot.id].delayed), ...hex })) { mode = 'move'; refresh(); } return; }
   if (mine && mode === 'swap') { if (there?.side === ME && there !== unit && command({ type: 'swap', unit: unit.id, with: there.id })) { mode = 'move'; refresh(); } return; }
@@ -816,7 +848,7 @@ $('field').onclick = (event) => {
   const place = mine && mode === 'move' && places.get(`${hex.q},${hex.r}`);
   if (place) walk(place);
 };
-$('aim').onclick = () => { if (!finger) return; hover = previewed = null; mark(); explain(); }; // it lies over the map on a phone
+$('aim').onclick = () => { if (finger) unpoint(); }; // it lies over the map on a phone
 $('log').onclick = () => $('log').classList.toggle('open');
 $('end').onclick = endTurn;
 $('next').onclick = nextUnit;
