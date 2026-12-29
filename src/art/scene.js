@@ -88,10 +88,10 @@ void main(){ float sd=texelFetch(uM,ivec2(gl_FragCoord.xy),0).w; float soft=clam
     vec2 s=(gl_FragCoord.xy-uSize*.5)/uPpu+uEye; vec3 ro=uR*s.x+uU*s.y; float T=(uAt.y+.12-ro.y)/uF.y; vec2 q=(ro+uF*T).xz-uAt.xz; vec2 h=abs(q); float sideD=${(HEX / 2).toFixed(2)}-max(h.x,h.x*.5+h.y*.866025); if(sideD<0.) discard;
     float seen=sd>T-.7?1.:0., px=1./uPpu; vec4 r=vec4(0);
     float az=atan(q.x,q.y); float off=az-uHit.x; off=atan(sin(off),cos(off));
-    float w=uExtra.x>.5?max(.075,1.5*px):max(.045,.9*px); float line=smoothstep(w+px,w,abs(sideD-.42)), dark=smoothstep(w+px*3.,w+px,abs(sideD-.42)); float notch=uExtra.y>.5?smoothstep(.0,.06,abs(sin(az*3.))-.30):1.; r=mix(r,vec4(.01,.012,.016,1.),dark*.6*notch); r=mix(r,vec4(uCol,1.),line*notch*(uExtra.x>.5?1.:.8));
+    float w=uExtra.x+uExtra.y>.5?max(.075,1.5*px):max(.045,.9*px); float line=smoothstep(w+px,w,abs(sideD-.42)), dark=smoothstep(w+px*3.,w+px,abs(sideD-.42)); float notch=uExtra.y>.5?smoothstep(.0,.06,abs(sin(az*3.))-.30):1.; r=mix(r,vec4(.01,.012,.016,1.),dark*.6*notch); r=mix(r,vec4(uCol,1.),line*notch*(uExtra.x>.5?1.:.8));
     /* shield strength by side, read clockwise from the front; one unbroken band for an undivided shield */
     if(uExtra.z>0.){ float at=(uHit.x-az)/1.0471976; float id=mod(floor(at+.5),6.), in6=abs(fract(at+.5)-.5); float share=uArc[int(id)]; float bw=max(.12,1.2*px), band=smoothstep(bw+px,bw,abs(sideD-1.05)); float gap=uExtra.z>5.?smoothstep(.46,.43,in6):1.; float lit=share>.01?.22+.78*min(share,1.):0.;
-      vec3 bc=share>.01?mix(vec3(.02,.08,.18),vec3(.09,.48,1.15),lit):vec3(.75,.05,.08); float thin=share>.01?1.:smoothstep(bw*.35+px,bw*.35,abs(sideD-1.05)); r=mix(r,vec4(bc,1.),band*gap*thin*.92); }
+      vec3 bc=share>.01?mix(vec3(.02,.08,.18),uExtra.y>.5?vec3(.05,.24,.58):vec3(.09,.48,1.15),lit):vec3(.75,.05,.08); float thin=share>.01?1.:smoothstep(bw*.35+px,bw*.35,abs(sideD-1.05)); r=mix(r,vec4(bc,1.),band*gap*thin*.92); }
     vec2 f=vec2(sin(uHit.x),cos(uHit.x)); vec2 c=vec2(dot(q,vec2(f.y,-f.x)),dot(q,f)-4.25); float ch=abs(c.y+abs(c.x)*.75)-.24; float cd=max(ch,abs(c.x)-.95); r=mix(r,vec4(.01,.012,.016,1.),smoothstep(.12+px,.12,cd)*.8); r=mix(r,vec4(uCol,1.),smoothstep(px,0.,cd));
     o=r*seen*uP.z; o.rgb*=r.a; }
   else if(uKind==8){ /* a jagged discharge along x */ float y=vP.y, amp=.55*(1.-abs(vP.x)*.6); float path=(n2(vec2(vP.x*5.+seed,floor(t*24.)+seed))-.5)*2.*amp+(n2(vec2(vP.x*17.+seed,floor(t*24.)*3.))-.5)*.5*amp; float e=abs(y-path); o=vec4((uCol*exp(-e*7.)*.8+vec3(.9,.97,1.)*exp(-e*55.)*2.2)*uP.z,0.)*soft; }
@@ -138,7 +138,7 @@ export function createScene(gl, width, height, dense = 1) {
   function effect(e) {
     const c = screen(e.at);
     let x = [e.size * view.ppu, 0], y = [0, e.size * view.ppu];
-    if (e.kind === 'bar') { x = [Math.max(15 * dense, 2.6 * view.ppu * 0.55), 0]; y = [0, 3.5 * dense]; }
+    if (e.kind === 'bar') { x = [Math.max(9 * dense, 2.6 * view.ppu * 0.55), 0]; y = [0, 3.5 * dense]; }
     if (e.to) { // stretched along a line in the world
       const b = screen(e.to), dx = b[0] - c[0], dy = b[1] - c[1], l = Math.hypot(dx, dy) || 1;
       x = [dx / 2, dy / 2];

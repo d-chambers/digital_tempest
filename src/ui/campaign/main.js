@@ -2,7 +2,7 @@
 import { autoplayGently } from './autoplay.js';
 import { emblem, nameplate } from './marks.js';
 import { createMechs } from './mechs.js';
-import { capital, count, h, livePortrait, number, paragraphs, portrait, sure } from './parts.js';
+import { bar, capital, count, h, livePortrait, number, paragraphs, portrait, shot, sure, tile } from './parts.js';
 import { createPilots } from './pilots.js';
 import { helpButton } from '../help.js';
 import { createStorm } from '../../art/title/storm.js';
@@ -18,7 +18,7 @@ const ctx = { content, rules, story };
 const SLOT = 'digital-tempest-campaign';
 const REASONS = {
   no_credits: 'You can’t afford that', no_growth: 'This beast needs more growth', no_room: 'There is no room', locked: 'Your rank does not allow that yet', no_pilot: 'Nobody is assigned to it yet',
-  too_many: 'Your squad exceeds the machine limit for your rank', too_heavy: 'Your squad exceeds the point limit for your rank', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
+  too_many: 'Too many machines for your rank. Leave one behind', too_heavy: 'Too many points for your rank. Leave one behind or send lighter ones', empty_squad: 'Pick at least one machine to send', unarmed: 'It needs at least one weapon',
   twice: 'It already has one of those', nothing_to_do: 'Nothing to improve', would_strand: 'You’d have no way to field a squad', no_fit: 'That does not fit',
 };
 
@@ -39,8 +39,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   };
 
   // The battle in progress is saved after every order, so reloading cannot take anything back.
-  const keep = (mission, battle) => {
-    try { localStorage.setItem(`${SLOT}-battle`, JSON.stringify({ mission, month: state.month, lost: state.lost, battle })); } catch { /* As above. */ }
+  const keep = (mission, battle, marks) => {
+    try { localStorage.setItem(`${SLOT}-battle`, JSON.stringify({ mission, month: state.month, lost: state.lost, battle, marks })); } catch { /* As above. */ }
   };
   const forgetBattle = () => {
     try { localStorage.removeItem(`${SLOT}-battle`); } catch { /* As above. */ }
@@ -48,7 +48,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   const keptBattle = (mission) => {
     try {
       const kept = JSON.parse(localStorage.getItem(`${SLOT}-battle`));
-      return kept?.mission === mission && kept.month === state.month && kept.lost === state.lost ? kept.battle : null;
+      return kept?.mission === mission && kept.month === state.month && kept.lost === state.lost ? kept : null;
     } catch { return null; }
   };
 
@@ -64,7 +64,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     root.querySelector('.notice')?.remove();
     const node = h('div', { class: `notice${bad ? ' wrong' : ''}`, role: 'status' }, text);
     root.append(node);
-    setTimeout(() => node.remove(), 3200);
+    setTimeout(() => node.remove(), bad ? 5000 : 3200);
   }
   /** Draws the base again and gives the keyboard back its place: `focus`, a selector, or else the same button as before. */
   function redraw(focus = null) {
@@ -134,6 +134,7 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     offerId = null;
     store();
     page(words().name, words().voice, words().intro, h('button', { class: 'main', onclick: base }, 'Begin'));
+    root.querySelector('.told').prepend(h('div', { class: 'behind', 'aria-hidden': 'true' }, shot(chassisFor(ctx, faction).at(-1), false)));
   }
 
   /** A page of speech with something to press below it. */
@@ -219,16 +220,15 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       h('div', { class: 'stack' },
         h('div', { class: 'stack strip offers' }, state.offers.map((each) => h('button', { class: `item${each === offer ? ' on' : ''}${each.story ? ' story' : ''}`, onclick: () => pick(each.id) },
           h('span', { class: 'row apart' }, h('b', {}, wordsFor(each).title), h('span', { class: 'read' }, number(each.pay))),
-          h('span', { class: 'small dim' }, `${each.story ? story.acts[chapter.act].title : `${story.risks[each.risk]} risk`}, ${months(each.months)}`)))),
-        h('button', { onclick: () => { const { months: gone } = act({ type: 'wait' }); if (gone?.reprieve && state.status === 'active') relief(); else if (gone) monthNotice(gone); } }, words().wait)),
+          h('span', { class: 'small dim' }, `${each.story ? story.acts[chapter.act].title : `${story.risks[each.risk]} risk`}, ${months(each.months)}`))))),
       h('article', { class: 'plate stack' },
         h('div', { class: 'row apart' }, h('div', {}, h('h2', {}, about.title), h('div', { class: 'dim' }, about.place)), helpButton(about.title, details)),
         h('div', { class: 'speech serif' }, paragraphs(about.lines)),
         h('table', {},
           [['Goal', goalText(offer, story.goalsBrief)], ['Against', `${story.factions[offer.foe].name}, ${foe}`], ['You send', squad.length ? `${count(squad.length, words().machine)}, ${strength} points` : 'Nobody yet'], ['Pay', `${number(offer.pay)} ${words().money}, ${offer.merit} merit`]]
             .map(([name, value]) => h('tr', {}, h('th', {}, name), h('td', {}, value)))),
-        h('div', { class: 'tiles small-tiles strip' }, squad.map((each) => mechs.machineTile(each, { onclick: () => mechs.open(each.id) }, h('span', { class: 'small dim' }, mechs.pilotOf(each).name)))),
-        h('div', { class: 'row' }, h('button', { class: 'main go', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null,
+        h('div', { class: 'tiles small-tiles strip' }, squad.map((each) => mechs.machineTile(each, { onclick: () => mechs.open(each.id) }, bar(each.structure), h('span', { class: 'small dim' }, mechs.pilotOf(each).name)))),
+        h('div', { class: 'row leave' }, h('button', { class: 'main go', disabled: Boolean(problem), onclick: () => depart(offer.id) }, 'Go'), h('button', { onclick: () => { const { months: gone } = act({ type: 'wait' }); if (gone?.reprieve && state.status === 'active') relief(); else if (gone) monthNotice(gone); } }, words().wait), problem ? h('span', { class: 'bad' }, REASONS[problem]) : null,
           idle ? h('span', { class: 'small bad' }, `You lose ${number(idle)} unspent ${words().money} if you go now or wait.`) : null)));
   }
 
@@ -243,8 +243,8 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   function records() {
     const causes = { battle: 'Lost in battle', age: words().retired, left: 'Let go' };
     return h('div', { class: 'plate stack' }, h('p', {}, `${count(state.won, 'mission')} won and ${state.lost} lost.`), h('h3', {}, `Former ${words().pilots}`),
-      state.fallen.length ? h('table', {}, h('tr', {}, ['Month', 'Name', 'Missions', 'Kills', ''].map((label) => h('th', {}, label))),
-        [...state.fallen].reverse().map((each) => h('tr', {}, h('td', {}, String(each.month)), h('td', { class: each.named ? 'read' : null }, each.name), h('td', {}, String(each.missions)), h('td', {}, String(each.kills)), h('td', { class: 'dim small' }, causes[each.cause])))) : h('p', { class: 'dim' }, 'Nobody yet.'));
+      state.fallen.length ? h('div', { class: 'wall' }, [...state.fallen].reverse().map((each) => h('figure', { class: each.cause === 'battle' ? 'fell' : null }, each.named || each.look !== undefined ? portrait(each, state.faction, false) : emblem(state.faction),
+        h('figcaption', {}, h('b', { class: each.named ? 'read' : null }, each.name), h('span', { class: 'small dim' }, `Month ${each.month}, ${count(each.missions, 'mission')}, ${count(each.kills, 'kill')}`), h('span', { class: 'small dim' }, causes[each.cause]))))) : h('p', { class: 'dim' }, 'Nobody yet.'));
   }
 
   // ---- Out and back
@@ -260,9 +260,10 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
   async function fight(setup) {
     const here = state;
     page('In the field', null, ['Waiting for word.']);
+    const kept = keptBattle(here.pending);
     let battle;
     try {
-      battle = await playBattle(setup, { saved: keptBattle(here.pending), keep: (now) => keep(here.pending, now), tip: words().tips[state.won + state.lost] ?? null, task: goalText(here.offers.find((offer) => offer.id === here.pending)), mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
+      battle = await playBattle(setup, { saved: kept?.battle ?? null, marks: kept?.marks ?? [], keep: (now, marks) => keep(here.pending, now, marks), tip: words().tips[state.won + state.lost] ?? null, task: goalText(here.offers.find((offer) => offer.id === here.pending)), mealPay: rules.factions[state.faction].eats?.fresh ?? 0 });
     } catch (error) {
       console.error(error);
       page('Battle interrupted', null, ['The mission is still active. You can try the battle again.'], h('button', { class: 'main', onclick: () => fight(pendingSetup(ctx, here)) }, 'Try again'), h('button', { onclick: title }, 'Leave'));
@@ -278,12 +279,14 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     debrief(report);
   }
 
-  /** What a new rank opens up. */
+  /** What a new rank opens up. The machines are shown apart, with their pictures. */
   function news(rank) {
     const from = (list) => list.filter((each) => unlockRank(ctx, each.id) === rank);
     const mounted = chassisFor(ctx, state.faction).map((type) => type.id);
-    const names = [...from(chassisFor(ctx, state.faction)), ...from(Object.values(content.weapons)).filter((weapon) => weapon.faction === state.faction && (!weapon.only || mounted.includes(weapon.only))), ...from(Object.values(content.devices)).filter((device) => device.faction === state.faction && (!device.only || mounted.includes(device.only)))].map((each) => each.name);
-    return names.length ? `You can now get: ${names.join(', ')}.` : '';
+    const names = [...from(Object.values(content.weapons)).filter((weapon) => weapon.faction === state.faction && (!weapon.only || mounted.includes(weapon.only))), ...from(Object.values(content.devices)).filter((device) => device.faction === state.faction && (!device.only || mounted.includes(device.only)))].map((each) => each.name);
+    return h('div', { class: 'card rise' }, h('span', { class: 'small dim' }, 'You are now'), h('h2', { class: 'read' }, words().ranks[rank]),
+      h('div', { class: 'tiles small-tiles' }, from(chassisFor(ctx, state.faction)).map((type) => tile({ picture: shot(type, false), mark: 'New', name: type.name, onclick: () => {} }))),
+      names.length ? h('p', { class: 'small' }, `You can now get: ${names.join(', ')}.`) : null);
   }
 
   function debrief(report) {
@@ -298,8 +301,10 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
     const joined = report.joined && story.named[report.joined];
     page(`${wordsFor(offer).title}: ${won ? 'done' : 'failed'}`, words().voice, lines,
       report.cause ? h('p', { class: 'bad' }, why[report.cause]) : null,
-      h('table', {}, h('tr', {}, ['', capital(words().pilot), '', 'Kills', words().growth ? 'Body' : 'Hull'].map((label) => h('th', {}, label))), report.machines.map((line) => h('tr', {}, h('td', {}, `${typeName(line.chassis)} ${line.number}`), h('td', { class: line.named ? 'read' : null }, line.pilot),
-        h('td', { class: line.fate === 'dead' ? 'bad' : null }, line.left ? 'Retreated' : fates[line.fate]), h('td', {}, String(line.kills)), h('td', {}, line.fate !== 'home' && !line.wreck ? 'Wreck left behind' : line.wreck ? 'Dragged home' : `${Math.round(line.after * 100)}%`)))),
+      h('div', { class: 'crew' }, report.machines.map((line) => h('div', { class: line.fate }, h('span', { class: 'view' }, shot(content.chassis[line.chassis], false), h('span', { class: 'face' }, portrait(line, state.faction, false))),
+        h('div', { class: 'stack tight' }, h('b', { class: line.named ? 'read' : null }, line.pilot), h('span', { class: 'small dim' }, `${typeName(line.chassis)} ${line.number}${line.kills ? `, ${count(line.kills, 'kill')}` : ''}`),
+          line.fate === 'home' ? bar(line.after) : h('span', { class: 'small' }, line.wreck ? 'Wreck dragged home' : 'Wreck left behind')),
+        h('span', { class: line.fate === 'dead' ? 'bad' : 'small' }, line.fate === 'home' && !line.left ? `${Math.round(line.after * 100)}%` : line.left ? 'Retreated' : fates[line.fate])))),
       dead.filter((line) => !line.named).map((line) => h('div', { class: 'last' }, line.look === undefined ? null : portrait({ look: line.look, name: line.pilot }, state.faction), h('div', { class: 'grave' }, h('b', {}, line.pilot), h('span', { class: 'dim small' }, line.job), h('p', { class: 'serif' }, line.saying)))),
       dead.filter((line) => line.named).map((line) => h('div', { class: 'last' }, portrait(line, state.faction), h('p', { class: 'serif' }, `${line.pilot}: “${story.named[line.named].barks.death}”`))),
       h('table', {}, money.map(([label, value]) => h('tr', {}, h('th', {}, label), h('td', { class: `num ${value < 0 ? 'bad' : 'read'}` }, number(value)))),
@@ -307,9 +312,9 @@ export function startCampaign(root, { playBattle = autoplayGently } = {}) {
       won ? h('p', { class: 'dim' }, `You earned ${offer.merit} merit.${next && report.promoted === null ? ` ${next.merit - state.merit} more to reach ${words().ranks[state.rank + 1]}.` : ''}`) : null,
       report.months?.unpaid ? h('p', { class: 'bad' }, `You couldn’t pay for everything, so your ${words().pilots} lost nerve.`) : null,
       report.months?.retired.length ? h('p', {}, `${report.months.retired.join(', ')}. ${words().retired}`) : null,
-      report.promoted !== null ? h('p', { class: 'good' }, `You are now ${words().ranks[report.promoted]}. ${news(report.promoted)}`) : null,
+      report.promoted !== null ? news(report.promoted) : null,
       joined ? h('div', { class: 'card named' }, livePortrait({ named: report.joined }, state.faction), h('div', {}, h('b', { class: 'read' }, `${joined.name} joins you`), h('span', { class: 'dim small' }, joined.title), h('p', {}, joined.history))) : null,
-      h('button', { class: 'main', onclick: () => { delete state.report; store(); if (report.months?.reprieve && state.status === 'active') relief(); else base(); } }, state.status === 'active' ? 'Return' : 'Go on'));
+      h('button', { class: 'main', onclick: () => { delete state.report; store(); if (report.months?.reprieve && state.status === 'active') relief(); else base(); window.scrollTo(0, 0); } }, state.status === 'active' ? 'Return' : 'Go on'));
   }
 
   /** The company had nothing left to send, and starts over with what it is given. */

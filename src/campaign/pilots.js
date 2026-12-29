@@ -105,8 +105,8 @@ export function age(ctx, pilot) {
 export function bury(ctx, state, pilot, cause) {
   state.pilots = state.pilots.filter((other) => other !== pilot);
   for (const machine of state.machines) if (machine.pilot === pilot.id) machine.pilot = null;
-  const { name, named, job, saying, missions, kills } = pilot;
-  state.fallen.push({ name, named, job, saying, missions, kills, month: state.month, cause });
+  const { name, named, look, job, saying, missions, kills } = pilot;
+  state.fallen.push({ name, named, look, job, saying, missions, kills, month: state.month, cause });
   if (cause === 'left') return;
   const { inherit } = ctx.rules.factions[state.faction];
   if (inherit) {

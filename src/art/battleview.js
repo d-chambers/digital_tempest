@@ -417,6 +417,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       goal = hold(clear(add(at, [0, 3, 0])));
       return Math.hypot(goal[0] - before[0], goal[1] - before[1]) > 1;
     },
+    /** CSS pixels per unit. */
+    get scale() { return levels[level]; },
     get levels() { return levels.length; },
     get level() { return level; },
     set level(v) { level = Math.max(0, Math.min(levels.length - 1, v)); eye = hold(eye); },

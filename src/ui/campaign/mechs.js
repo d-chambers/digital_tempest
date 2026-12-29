@@ -2,6 +2,7 @@
 import { bar, capital, corner, count, h, number, portrait, shot, sure, tile, views } from './parts.js';
 import { buyPrice, changeCost, chassisFor, devicesFor, gearProblem, pointsOf, repairPrice, sellPrice, standard, unlockRank, weaponsFor } from '../../campaign/gear.js';
 import { SKILLS, inBattle } from '../../campaign/pilots.js';
+import { squadOf } from '../../campaign/state.js';
 import { story } from '../../data/story.js';
 import { statsOf } from '../../sim/battle.js';
 
@@ -134,13 +135,14 @@ export function createMechs(ui) {
   // ---- What you could get
 
   function forSale(type) {
+    const heavy = squadOf(ctx, ui.state).reduce((all, each) => all + pointsOf(ctx, each), type.cost) > rules.ranks[ui.state.rank].points;
     const words = ui.words(), price = buyPrice(ctx, ui.state, type.id), shut = locked(type.id), full = ui.state.machines.length >= rules.roster.units, kit = standard(ctx, type.id);
     const gear = [...kit.weapons.filter(Boolean).map((id) => [content.weapons[id].name, weaponBrief(content.weapons[id])]), ...(kit.devices ?? []).map((id) => [content.devices[id].name, null])];
     const { scrap } = rules.factions[ui.state.faction];
     return h('article', { class: 'plate bay' },
       h('div', { class: 'stack parts' }, h('h3', { class: 'label' }, 'Comes with'), gear.map(([name, text]) => h('div', { class: 'part still' }, h('span', { class: 'stack tight' }, h('b', {}, name), text ? h('span', { class: 'small dim' }, text) : null)))),
       h('div', { class: 'stack' },
-        h('figure', { class: shut ? 'shut' : null }, shot(type), h('figcaption', {}, h('h2', {}, type.name), h('span', { class: 'small' }, story.roles[type.id]), h('span', { class: 'small dim' }, `${type.cost} points`)),
+        h('figure', { class: shut ? 'shut' : null }, shot(type), h('figcaption', {}, h('h2', {}, type.name), h('span', { class: 'small' }, story.roles[type.id]), h('span', { class: `small ${ui.state.chosen.length && heavy ? 'bad' : 'dim'}` }, `${type.cost} points${heavy ? ', too many for your squad now' : ''}`)),
           corner(type.name, () => [[words.growth ? 'Mutations' : 'Parts', ...lines(kit.devices ?? []), sizes(type)], ['Money', `If you ${words.growth ? 'eat' : 'sell'} an undamaged ${words.machine}, you get back ${scrap === 1 ? 'what it cost' : `${Math.round(100 * scrap)}% of what it cost`}.`], ['Numbers', ...STAT_HELP[ui.state.faction]]]),
           h('div', { class: 'health' }, h('div', { class: 'row' }, shut ? h('span', { class: 'dim' }, `You can get this once you are ${rankFor(type.id)}.`)
           : h('button', { class: 'main', disabled: full || price > ui.state.credits, onclick: () => ui.act({ type: 'buy', chassis: type.id }, ({ machine }) => { [machineId, view, slot] = [machine, 'own', null]; }) }, `${words.growth ? 'Grow' : 'Buy'} (${number(price)} ${words.money})`),

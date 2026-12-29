@@ -25,6 +25,8 @@ export function openHelp(title, sections) {
       return line;
     }),
   ]));
+  // It lies outside of every screen, so it is told whose colours to wear.
+  card.dataset.faction = document.querySelector('.battle:not([hidden])[data-faction]')?.dataset.faction ?? document.getElementById('app')?.dataset.faction ?? '';
   card.showModal();
   body.scrollTop = 0;
 }
