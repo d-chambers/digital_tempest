@@ -48,6 +48,32 @@ test('a machine told to guard turns its shields toward the enemy when its turn e
   assert.equal(one.guarding, false);
 });
 
+test('a shield drawn toward a point is even in the middle, and takes its shape again each turn after being hit', () => {
+  const { battle, one } = faceOff(5), aim = (focus) => issue(flat, battle, { type: 'shields', unit: one.id, focus });
+  aim([0, -1]); // between two sides of a full shield: what they cannot hold is shared by all the others
+  near(one.shields[4], one.shields[5]);
+  one.shields.slice(0, 4).forEach((side) => near(side, one.shields[0]));
+  one.shields = one.shields.map(() => sum(one.shields) / 12); // or the strongest sides would all be at the limit
+  const total = sum(one.shields);
+  aim([0, 0]);
+  one.shields.forEach((side) => near(side, total / 6));
+  aim([0.5, 0]);
+  const [front, right, , back] = one.shields;
+  assert.ok(front > right && right > back && back > 0);
+  near(one.shields[1], one.shields[5]);
+  near(sum(one.shields), total);
+  aim([Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)]);
+  assert.equal(one.shields.indexOf(Math.max(...one.shields)), 1);
+  aim([0, 0]);
+  one.shields[0] = 0;
+  issue(flat, battle, { type: 'endTurn' });
+  issue(flat, battle, { type: 'endTurn' });
+  assert.ok(one.shields[0] > 0);
+  near(one.shields[0], one.shields[3]);
+  issue(flat, battle, { type: 'guard', unit: one.id, on: true });
+  assert.equal(one.focus, null);
+});
+
 test('unused reactor power charges the battery, then the reactor refills less upkeep', () => {
   const { battle, one } = faceOff(12);
   const type = content.chassis.overburden;

@@ -30,7 +30,7 @@
 //          bars: draw a small hull bar over each machine (false).
 //          paused: do not start the clock; call view.step(seconds) and view.draw() yourself (tests, stills).
 import { DEATH, WINDUP, add, attackState, drawArc, drawBlast, drawDeath, drawDust, drawFlare, drawFold, drawHit, drawMiss, drawStorm, styleOf } from './effects.js';
-import { createGround } from './ground.js';
+import { LEVEL, createGround } from './ground.js';
 import { createMachines } from './machines.js';
 import { createScene } from './scene.js';
 import { TURNS, turnAngle } from './sprites.js';
@@ -60,7 +60,8 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: paused });
   // Some phones have only the second, which is enough for the pictures used here.
   if (!gl || !(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('This view needs WebGL 2 with floating point pictures');
-  const machines = createMachines(gl, { ppu: spritePpu, live });
+  let machines = createMachines(gl, { ppu: spritePpu, live });
+  let plot = null, lost = false, mending = false, losses = 0, revival = null, revive = null; // what the ground is made of; whether the browser has taken the graphics away, or they are back but the pictures are not
   let acting = null; // the kind of event being acted out
   const actors = new Map(), wrecks = new Map(), running = new Set(); // machines on screen, and effects being played
   let scene = null, ground = null, battle = null, shift = [0, 0], marks = { hexes: [], selected: null, storms: [] };
@@ -72,9 +73,11 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
 
   const column = ({ q, r }) => q + (r - (r & 1)) / 2;
   const heightOf = (hex) => battle.hexes[`${hex.q},${hex.r}`]?.height ?? 0;
+  /** The height of the middle of a hex, known also while there is no ground to see. */
+  const levelAt = (col, row) => { const [cells, { first }] = plot; return cells[row - first[1]][col - first[0]][0] * LEVEL; };
   function place(hex) {
     const c = column(hex) + shift[0], r = hex.r + shift[1], [x, z] = hexCentre(c, r);
-    return [x, ground.level(c, r), z];
+    return [x, levelAt(c, r), z];
   }
   const plane = (p) => [dot(CAMERA.r, p), dot(CAMERA.u, p)];
 
@@ -185,7 +188,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       await wait(0.7);
       if (a) a.attack = null;
     },
-    async storm(e) { const at = place(e), seed = now; run(1.9, (t, out) => drawStorm(at, seed, t, out)); await wait(0.35); scene.scorch(at, HEX * 0.7, 0.8); await wait(0.5); },
+    async storm(e) { const at = place(e), seed = now; run(1.9, (t, out) => drawStorm(at, seed, t, out)); await wait(0.35); scorch(at, HEX * 0.7, 0.8); await wait(0.5); },
     async shot(e, seen) {
       const target = visible(e.target, seen), shooter = visible(e.unit, seen), via = e.via ? visible(e.via, seen) : null;
       const weapon = { id: e.weapon, ...content.weapons[e.weapon] }, source = via ?? shooter;
@@ -214,7 +217,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
           run(1.6, (t, out) => drawHit(hit, t, out));
         }
         const splash = weapon.area ? (miss ?? add(target.at, [0, 0.2, 0])) : null;
-        if (splash) { const colour = faction === 'hive' ? [0.9, 0.55, 0.1] : [1, 0.42, 0.12]; run(1.8, (t, out) => drawBlast(splash, colour, 2.6, seed, t, out)); scene.scorch(splash, 5, 0.55); } else if (miss) run(0.9, (t, out) => drawMiss(miss, seed, t, out));
+        if (splash) { const colour = faction === 'hive' ? [0.9, 0.55, 0.1] : [1, 0.42, 0.12]; run(1.8, (t, out) => drawBlast(splash, colour, 2.6, seed, t, out)); scorch(splash, 5, 0.55); } else if (miss) run(0.9, (t, out) => drawMiss(miss, seed, t, out));
         await wait(struck ? 0.32 : 0.22);
       }
       if (source) { const { attack } = source; later(0.6, () => { if (source.attack === attack) source.attack = null; source.lean = null; }); }
@@ -225,7 +228,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const seed = now * 3.1 % 50, size = sizeOf(a);
       a.dead = { start: now, look: { tint: [1, 1, 1], show: 1, sink: 0, state: {} } };
       run(DEATH, (t, out) => { a.dead.look = drawDeath({ at: a.at, faction: a.faction, size, seed }, t, out); });
-      scene.scorch(a.at, size * 1.3, a.faction === 'imperion' ? 0.5 : 0.95);
+      scorch(a.at, size * 1.3, a.faction === 'imperion' ? 0.5 : 0.95);
       later(DEATH, () => {
         if (actors.get(a.id) !== a) return;
         actors.delete(a.id);
@@ -282,7 +285,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const sprites = machines.of(wreck.chassis), { faction } = content.chassis[wreck.chassis], { radius } = sprites.model.body, unit = battle.units.find((each) => each.id === id);
       const { tint, state } = drawDeath({ at: [0, 0, 0], faction, size: radius[0], seed: 1 }, DEATH, { lights: [], effects: [] });
       const turn = facingTurn(unit?.facing ?? 0);
-      wrecks.set(id, { sprites, at: add(place(wreck), [0, -radius[1] * (faction === 'hive' ? 0.45 : 1), 0]), tint: tint.map((v) => v * 0.55), faction, own: unit?.side === me, state: { turn, aim: turn + 0.7, travelled: null, time: 0, crouched: false, ...state }, eaten: null });
+      wrecks.set(id, { chassis: wreck.chassis, sprites, at: add(place(wreck), [0, -radius[1] * (faction === 'hive' ? 0.45 : 1), 0]), tint: tint.map((v) => v * 0.55), faction, own: unit?.side === me, state: { turn, aim: turn + 0.7, travelled: null, time: 0, crouched: false, ...state }, eaten: null });
     }
   }
 
@@ -342,10 +345,9 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       }
       cells.push(line);
     }
-    ground?.free();
-    ground = createGround(gl, cells, { first: [shift[0] - MARGIN, shift[1] - MARGIN - (MARGIN & 1)] });
+    plot = [cells, { first: [shift[0] - MARGIN, shift[1] - MARGIN - (MARGIN & 1)] }];
     resize(true);
-    scene.setGround(ground);
+    unlessLost(build);
     camera.fit();
     const kinds = new Set([...(battle.units ?? []), ...units].map((u) => u.chassis));
     machines.keep(kinds);
@@ -355,9 +357,50 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     setMarks({});
   }
 
+  // ---- The browser may take the graphics away at any time, and give them back empty
+
+  const isLost = () => lost || gl.isContextLost();
+  /** Runs something that draws. It may fail when the graphics go in the middle of it, and is then done again later. */
+  function unlessLost(action) { if (isLost()) return; try { action(); } catch (error) { if (!gl.isContextLost()) throw error; } }
+  function build() {
+    ground?.free();
+    ground = createGround(gl, ...plot);
+    scene.setGround(ground);
+  }
+  function goDark(event) {
+    event.preventDefault(); // or they would never come back
+    if (lost) return;
+    lost = true;
+    losses += 1;
+    revival = new Promise((resolve) => { revive = resolve; });
+    view.onDark(true);
+  }
+  function comeBack() {
+    for (const name of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float']) gl.getExtension(name);
+    try { machines.free(); } catch { /* What it held is gone already. */ }
+    machines = createMachines(gl, { ppu: spritePpu, live });
+    scene = ground = null;
+    lost = false;
+    for (const a of actors.values()) a.sprites = machines.of(a.unit.chassis);
+    for (const wreck of wrecks.values()) wreck.sprites = machines.of(wreck.chassis);
+    if (plot) { resize(true); unlessLost(() => { build(); setMarks(marks); }); }
+    revive();
+    revival = null;
+    mend(losses);
+  }
+  /** Nothing goes on until the machines can be seen again. */
+  async function mend(loss) {
+    mending = true;
+    for (let i = 0; i < 3 && loss === losses; i++) { unlessLost(draw); await machines.ready(); }
+    if (loss !== losses) return;
+    mending = false;
+    view.onDark(false);
+  }
+  const scorch = (...where) => unlessLost(() => scene.scorch(...where));
+
   function setMarks({ hexes = [], selected = null, storms = [] }) {
     marks = { hexes, selected, storms };
-    if (!ground) return;
+    if (!ground || isLost()) return;
     const cells = new Map(), put = (hex, wash, edge) => {
       if (!battle.hexes[`${hex.q},${hex.r}`]) return;
       const id = `${hex.q},${hex.r}`, cell = cells.get(id) ?? { col: column(hex) + shift[0], row: hex.r + shift[1] };
@@ -380,9 +423,12 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     [wide, high, dense] = [w, h, d];
     if (!same) {
       [canvas.width, canvas.height] = dots;
-      scene?.free();
-      scene = createScene(gl, ...dots, dense);
-      if (!force && ground) { scene.setGround(ground); setMarks(marks); }
+      unlessLost(() => {
+        scene?.free();
+        scene = null;
+        scene = createScene(gl, ...dots, dense);
+        if (!force && ground) { scene.setGround(ground); setMarks(marks); }
+      });
     }
     // Steps from the whole map up to sprites at their own size.
     const across = (battle.columns + 1.2) * HEX, tall = (battle.rows + 0.6) * ROW * -CAMERA.f[1] + 13, top = machines.ppu, low = Math.min(top, w / across, h / tall), n = Math.max(1, Math.ceil(Math.log(top / low) / Math.log(1.42)));
@@ -498,11 +544,22 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     get idle() { return waiters.length === 0 && running.size === 0; },
     stats: () => ({ machines: machines.stats(), actors: actors.size }),
     /** Drawing asks for pictures, and a machine's file must be open before it can say which it lacks. */
-    async ready() { for (let i = 0; i < 4; i++) { draw(); await machines.ready(); } },
-    machines, gl,
+    async ready() {
+      for (let i = 0; i < 4; i++) {
+        while (isLost()) { i = 0; await (revival ?? new Promise((resolve) => { setTimeout(resolve, 50); })); }
+        unlessLost(draw);
+        await machines.ready();
+      }
+    },
+    /** Called with true when the browser takes the graphics away, and with false when they are back. */
+    onDark() {},
+    get machines() { return machines; },
+    gl,
     free() { freed = true; game += 1; waiters.splice(0).forEach((w) => w.resolve()); cancelAnimationFrame(frame); listeners.abort(); ground?.free(); scene?.free(); machines.free(); },
   };
   const listeners = new AbortController();
+  canvas.addEventListener('webglcontextlost', goDark, { signal: listeners.signal });
+  canvas.addEventListener('webglcontextrestored', comeBack, { signal: listeners.signal });
   if (controls) {
     const { signal } = listeners;
     const down = new Map(); // fingers, or the mouse with its right or middle button, and where they are
@@ -542,10 +599,10 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
       const dt = Math.min(0.05, (time - last) / 1000);
       last = time;
       // Nothing to do while another screen covers the battle.
-      if (battle && canvas.offsetParent !== null) {
+      if (battle && canvas.offsetParent !== null && !isLost()) {
         // Walking goes as fast as was asked, but a flash has to last for a picture or two.
-        step(dt * (acting && acting !== 'step' ? Math.min(view.pace, 4) : view.pace));
-        draw();
+        if (!mending) step(dt * (acting && acting !== 'step' ? Math.min(view.pace, 4) : view.pace));
+        unlessLost(draw);
       }
       frame = requestAnimationFrame(loop);
     };

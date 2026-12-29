@@ -5,8 +5,15 @@ import { frameBytes, unpackFrame } from './pack.js';
 import { SHADOW_SIZE, TURNS, createSprites } from './sprites.js';
 
 const HOME = new URL('../../assets/sprites/', import.meta.url);
+/** Fetches and reads a file, and asks again when the connection fails: drawing a machine from its model instead is far slower. */
+async function get(url, read, tries = 4) {
+  for (let i = 1; ; i++) {
+    try { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} for ${url}`); return await read(r); } catch (error) { if (i >= tries) throw error; }
+    await new Promise((resolve) => { setTimeout(resolve, 400 * 2 ** i); });
+  }
+}
 /** Which machines are baked: { id: { bytes, hash } }. Empty when nothing is. */
-export const index = await fetch(new URL('index.json', HOME)).then((r) => (r.ok ? r.json() : {}), () => ({}));
+export const index = await get(new URL('index.json', HOME), (r) => r.json()).catch(() => ({}));
 
 /** What all baked sprites of one view may keep on the graphics card. */
 export const createBudget = (limit = 192e6) => ({ limit, bytes: 0, live: new Set() });
@@ -20,7 +27,7 @@ export function createBaked(gl, model, budget, ppu) {
 
   const fail = (error) => { if (freed || drawn) return; console.warn(`Drawing ${model.id} from its model:`, error.message); drawn = createSprites(gl, model, { ppu }); };
 
-  track(fetch(new URL(`${model.id}.bin`, HOME)).then((r) => { if (!r.ok) throw new Error(`No sprites for ${model.id}`); return r.arrayBuffer(); }).then((b) => {
+  track(get(new URL(`${model.id}.bin`, HOME), (r) => r.arrayBuffer()).then((b) => {
     const n = new DataView(b).getUint32(0, true);
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
     file = new Uint8Array(b, 4 + n);

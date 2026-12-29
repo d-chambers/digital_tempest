@@ -89,7 +89,7 @@ function createUnit(content, entry, id, side, hex, facing) {
     stats, devices: fit.devices ?? [], pilot: pilot && { id: pilot.id, name: pilot.name, named: pilot.named ?? null, nerve: pilot.nerve ?? 50 }, mods, tag: fit.tag ?? null, kills: 0,
     faction: stats.faction, building: Boolean(stats.building), crouched: false, alive: true, structure, ceiling: structure + (stats.structure - structure) / 2,
     // Crouched means dormant for the Hiveswarm.
-    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, quiet: false, guarding: false, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
+    debt: 0, repaying: false, lane: null, hide: null, hideToo: null, lunged: false, quiet: false, guarding: false, focus: null, brooding: false, brood: 0, born: false, hidden: false, struckBy: [],
     folded: false, relayed: false, swapped: false, called: false, fired: false, moved: false, left: false, slept: false, fought: false,
     shields: Array(stats.arcs).fill(stats.arcs ? stats.shield / stats.arcs : 0), reactor: stats.reactor - stats.upkeep, battery: stats.battery, fresh: true,
     weapons: fit.weapons.map((weaponId) => {
@@ -319,7 +319,7 @@ function recover(content, battle, unit) {
   unit.reactor = Math.max(0, type.reactor - type.upkeep - unit.debt);
   unit.repaying = unit.debt > 0;
   unit.debt = 0;
-  if (!unit.folded) unit.shields = spreadShields(content, unit, unit.shields, Math.min(type.shield, sum(unit.shields) + type.regen + mood(content, battle, unit, 'regen')));
+  if (!unit.folded) unit.shields = spreadShields(content, unit, unit.focus ? shieldsAt(unit.focus) : unit.shields, Math.min(type.shield, sum(unit.shields) + type.regen + mood(content, battle, unit, 'regen')));
 }
 
 function giveBirth(content, battle, mother) {
@@ -363,6 +363,17 @@ export function shieldsToward(unit, enemies) {
   const weights = Array(6).fill(0.12);
   for (const enemy of enemies) weights[sideFacing(unit, enemy)] += 1 / Math.max(3, distance(unit, enemy));
   return weights;
+}
+
+/**
+ * The weights for a point the shield is drawn toward: [0, 0] is the middle, where every side is the same, and
+ * a length of 1 is as far as it goes. The first number points out of the front, the second out of its right side.
+ */
+export function shieldsAt([x, y]) {
+  const far = Math.min(1, Math.hypot(x, y)), way = Math.atan2(y, x);
+  // The squares of the cosines on one half of a circle add up to 1.5, whichever way the point lies.
+  // Rounded, or a side that should get nothing gets a trace, and with it whatever the full sides cannot hold.
+  return [0, 1, 2, 3, 4, 5].map((side) => Math.round(1e6 * (1 - far + far * 4 * Math.max(0, Math.cos(way - side * Math.PI / 3)) ** 2)) / 1e6);
 }
 
 /** Turns the shields of a unit told to keep doing so. */
@@ -819,12 +830,15 @@ function carryOut(content, battle, command) {
       battle.events.push({ type: 'crouch', unit: unit.id, crouched: unit.crouched });
       return { ok: true };
     case 'shields':
+      // With a point instead of weights, the shield goes back to that shape at the start of every turn.
+      unit.focus = command.focus ? [...command.focus] : null;
       unit.guarding = false;
-      unit.shields = spreadShields(content, unit, command.weights);
+      unit.shields = spreadShields(content, unit, command.focus ? shieldsAt(command.focus) : command.weights);
       battle.events.push({ type: 'shields', unit: unit.id });
       return { ok: true };
     case 'guard': // keep the shields toward the enemy at the end of every turn
       unit.guarding = command.on;
+      unit.focus = null;
       keepGuard(content, battle, unit);
       battle.events.push({ type: 'shields', unit: unit.id });
       return { ok: true };
