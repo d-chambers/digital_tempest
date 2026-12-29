@@ -410,7 +410,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     focus(hex, { at = false } = {}) { goal = hold(clear(add(place(hex), [0, 3, 0]))); if (at) { eye = goal; goal = null; } },
     /** Moves to a hex if it is off the screen or close to the edge. Says whether it had to. */
     show(hex, at = hex && place(hex)) {
-      if (!at || level === 0) return false;
+      if (!at || (level === 0 && !cover[1])) return false; // the whole map is in sight, unless something lies over it
       const p = onCanvas(at), edge = Math.min(wide, high) * 0.1;
       if (p.x > edge && p.y > cover[0] + edge * 1.5 && p.x < wide - edge && p.y < high - cover[1] - edge) return false;
       const before = goal ?? eye;
@@ -505,6 +505,7 @@ export function createBattleView(canvas, { content, me = 0, controls = true, pau
     const inside = (x, y) => { const box = canvas.getBoundingClientRect(); return [x - box.left, y - box.top]; };
     canvas.addEventListener('wheel', (e) => { if (!battle) return; e.preventDefault(); camera.zoom(e.deltaY < 0 ? 1 : -1, ...inside(e.clientX, e.clientY)); }, { signal, passive: false });
     canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && !e.button) [start, moved] = [null, false]; // a press of its own, whatever was dragged before
       if (!battle || (e.pointerType === 'mouse' && !e.button)) return;
       if (!down.size) [start, moved] = [[e.clientX, e.clientY], e.pointerType === 'mouse'];
       down.set(e.pointerId, [e.clientX, e.clientY]);

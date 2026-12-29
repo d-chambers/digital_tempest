@@ -39,7 +39,7 @@ let barksOf = () => null; // unit -> { deploy, kill, hurt, friendLost, death } o
 let finger = false; // whether the last press on the map was a finger, which has no way to hover
 let target = null; // id of the enemy whose attacks are on offer beside it
 const TWICE = 450; // two presses within this many milliseconds are a double click
-let pressed = { id: null, at: 0 }; // the enemy pressed last, to notice a double click
+let pressed = { id: null, at: 0, x: 0, y: 0 }; // the enemy pressed last, to notice a double click
 let previewed = null; // the order a finger has been shown, see pressing()
 let folded = false; // whether the floating menu of a phone shows no more than its name
 let more = false; // whether the seldom used controls are open
@@ -64,6 +64,9 @@ export function createBattleScreen(root) {
   root.querySelector('aside header').append(helpButton('How to play', helpText));
   root.querySelector('.what').addEventListener('click', (event) => event.target.classList.remove('new'));
   listen();
+  // The menu grows and shrinks, and a phone can be turned.
+  const sizes = new ResizeObserver(() => { if (battle) view.camera.cover = covered(); });
+  for (const each of [$('stage'), $('unit'), $('turn').parentNode]) sizes.observe(each);
   drawLabels();
   return { play };
 }
@@ -592,7 +595,7 @@ function attacksOn(unit, enemy) {
     if (chance === null) continue;
     aimed = true;
     if (!canFire(content, battle, unit, index, via)) continue;
-    const name = `${weapon.name} ${Math.round(chance)}%`;
+    const name = `${weapon.name} ${Math.round(chance)}%${via ? ', relayed' : ''}`;
     attacks.set(name, [...(attacks.get(name) ?? []), index]);
   }
   if (attacks.size) return { attacks: [...attacks] };
@@ -610,8 +613,8 @@ function offer() {
   if (!target) return;
   if (floating()) $('unit').parentNode.classList.add('aiming'); // the menu makes room
   const { attacks, why } = attacksOn(unit, enemy);
-  box.replaceChildren(...(attacks.length ? attacks.map(([name, weapons]) => button(weapons.length > 1 ? `${name} ×${weapons.length}` : name, () => {
-    if (performance.now() - pressed.at < TWICE) return select(enemy.id); // the second half of a double click, where this has just appeared
+  box.replaceChildren(...(attacks.length ? attacks.map(([name, weapons]) => button(weapons.length > 1 ? `${name} ×${weapons.length}` : name, (event) => {
+    if (performance.now() - pressed.at < TWICE && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 24) return select(enemy.id); // the second half of a double click, where this has just appeared
     command({ type: 'fire', unit: unit.id, weapon: weapons[0], target: enemy.id, via: relayFor(unit, weapons[0], enemy)?.id });
     return undefined;
   })) : [Object.assign(document.createElement('span'), { textContent: why })]));
@@ -620,8 +623,10 @@ function offer() {
 /** Keeps them beside it while the camera moves, and inside the screen. */
 function placeOffer() {
   const box = $('attacks'), at = !box.hidden && view.where(target, true), [above, below] = at ? covered() : [];
-  if (!at) return;
-  const stage = $('stage'), half = box.offsetWidth / 2 + 6, room = stage.clientHeight - below - box.offsetHeight - 6, under = view.where(target);
+  const stage = $('stage'), seen = at && at.x > 0 && at.x < stage.clientWidth && at.y < stage.clientHeight - below && view.where(target).y > above;
+  box.style.visibility = seen ? '' : 'hidden'; // never beside something else
+  if (!seen) return;
+  const half = box.offsetWidth / 2 + 6, room = stage.clientHeight - below - box.offsetHeight - 6, under = view.where(target);
   const y = at.y - box.offsetHeight - 14 > above ? at.y - box.offsetHeight - 14 : under.y + 26;
   box.style.transform = `translate(${Math.round(Math.max(half, Math.min(stage.clientWidth - half, at.x)) - half + 6)}px, ${Math.round(Math.max(above, Math.min(room, y)))}px)`;
 }
@@ -878,6 +883,8 @@ $('field').onclick = (event) => {
   if (finger && previewed !== pressing(hex)) {
     hover = hex;
     previewed = pressing(hex);
+    target = null;
+    offer();
     mark();
     explain();
     if (acts(unit, hex)) return;
@@ -891,7 +898,7 @@ $('field').onclick = (event) => {
   target = null;
   if (there && canSee(there)) {
     const twice = pressed.id === there.id && performance.now() - pressed.at < TWICE;
-    pressed = { id: there.id, at: performance.now() };
+    pressed = { id: there.id, at: performance.now(), x: event.clientX, y: event.clientY };
     if (mine && there.side !== ME && mode === 'all') {
       salvo(unit, there);
       mode = 'move';
